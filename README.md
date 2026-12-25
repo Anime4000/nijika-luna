@@ -12,7 +12,7 @@ stage are in `CLAUDE.md`, section 4.
 | Stage | State |
 |---|---|
 | 1. Build | done. The image fits and passes test levels 1 to 4 |
-| 2. Boot | not started. The kernel has no board drivers, so the image is a build test that the flasher refuses |
+| 2. Boot | the drivers are there and pass tests without a unit. No boot on a unit yet |
 
 ## Build
 
@@ -37,7 +37,8 @@ An M11x image must never be flashed on a Z110.
 This is a clean start: not a fork, a patch series or an overlay of another firmware.
 [ODI OSS](https://github.com/AndreZiviani/odi-oss) by Andre Ziviani is the working
 reference: it boots, bridges and gives Internet on this hardware. Facts taken from it
-are in `docs/hw/` with the status `odi`.
+are in `docs/hw/` with the status `odi`. The cache, interrupt, timer and flash drivers of the
+kernel are adapted from it (GPL-2.0-or-later). Each file names its source.
 
 ## License
 

@@ -10,6 +10,7 @@ CONFIG_CPU_R3000=y
 CONFIG_CPU_BIG_ENDIAN=y
 CONFIG_HZ_250=y
 CONFIG_HZ_PERIODIC=y
+CONFIG_HIGH_RES_TIMERS=y
 
 # Arguments: the ones of U-Boot win, because the last one of each name counts
 CONFIG_CMDLINE_BOOL=y
@@ -24,7 +25,7 @@ CONFIG_SLUB_TINY=y
 # CONFIG_MODULES is not set
 # CONFIG_KALLSYMS is not set
 
-# Log. A time stamp on each line. The digits need sched_clock of stage 2.
+# Log. A time stamp on each line, from timer 1 of the SoC.
 CONFIG_PRINTK=y
 CONFIG_PRINTK_TIME=y
 CONFIG_LOG_BUF_SHIFT=14
@@ -70,8 +71,17 @@ CONFIG_BLOCK=y
 CONFIG_MTD=y
 CONFIG_MTD_CMDLINE_PARTS=y
 CONFIG_MTD_BLOCK=y
+CONFIG_RTL9602C_FLASH=y
+
+# Watchdog. A boot that starts no service in 120 s ends in a reset.
+CONFIG_WATCHDOG=y
+CONFIG_WATCHDOG_CORE=y
+CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y
+CONFIG_WATCHDOG_OPEN_TIMEOUT=120
+CONFIG_RTL9602C_WDT=y
 
 # Serial console
+CONFIG_EARLY_PRINTK=y
 CONFIG_SERIAL_8250=y
 CONFIG_SERIAL_8250_CONSOLE=y
 CONFIG_SERIAL_8250_NR_UARTS=1

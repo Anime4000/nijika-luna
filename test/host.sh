@@ -1,8 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Test level 1: what runs with the programs of the PC. There is no own C code yet. Its
-# tests, with the sanitizers and the register model, belong here.
+# Test level 1: what runs with the programs of the PC.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 # shellcheck source=test/lib.sh
@@ -45,6 +44,10 @@ else
 	skip "file systems: no kernel is built"
 fi
 
+echo "-- drivers, with register models and sanitizers"
+if out=$(sh test/drivers.sh 2>&1); then echo "$out"; pass "drivers"
+else echo "$out"; bad "drivers"; fi
+
 echo "-- flasher, with $(readlink -f /bin/sh)"
 if out=$(sh test/fwu.sh "$PWD/image/fwu.sh" /bin/sh); then
 	echo "$out"; pass "flasher"
@@ -67,12 +70,10 @@ if [ -f "$image" ]; then
 		tail -c +65 '$d/uImage' | xz --format=lzma -dc | cmp - build/linux.bin"
 	check "image: the time stamp of the log is on" grep -qx CONFIG_PRINTK_TIME=y \
 		build/kernel.config
-	stub() {
-		if grep -qx CONFIG_NIJIKA_BOARD_STUB=y build/kernel.config; then
-			grep -q -- '-stub$' "$d/fwu_ver"
-		else ! grep -q -- '-stub$' "$d/fwu_ver"; fi
-	}
-	check "image: a stub kernel is marked" stub
+	# Without these a trial that hangs does not go back to the committed slot.
+	for o in RTL9602C_WDT=y WATCHDOG_OPEN_TIMEOUT=120 WATCHDOG_HANDLE_BOOT_ENABLED=y; do
+		check "image: watchdog, $o" grep -qx "CONFIG_$o" build/kernel.config
+	done
 else
 	skip "image: none is built"
 fi

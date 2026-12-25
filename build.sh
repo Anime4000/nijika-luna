@@ -55,7 +55,10 @@ fetch() { # fetch <name in sources.conf>
 in_docker() { # in_docker <step>: this script again, in the build root
 	# ssh wants a name for the user
 	echo "nijika:x:$(id -u):$(id -g)::/tmp:/bin/sh" >"build/passwd.$1"
-	docker run --rm --init --network none --user "$(id -u):$(id -g)" \
+	# The driver tests need setarch -R, which the filter of Docker refuses
+	local opt=()
+	[ "$1" != test1 ] || opt=(--security-opt seccomp=unconfined)
+	docker run --rm --init --network none "${opt[@]}" --user "$(id -u):$(id -g)" \
 		-e HOME=/tmp -e NIJIKA_IN_ROOT=1 -e JOBS="$JOBS" -e LC_ALL=C -e TZ=UTC \
 		-e SOURCE_DATE_EPOCH="$EPOCH" -e VERSION="$VERSION" \
 		-e ROOT_PW="${ROOT_PW:-}" -e KCONFIG_ADD="${KCONFIG_ADD:-}" \
@@ -263,7 +266,7 @@ do_dropbear() {
 	cp "$src/dropbearmulti" build/dropbear.elf
 }
 do_rootfs() {
-	local r=build/rootfs a f stub
+	local r=build/rootfs a f
 	say rootfs
 	rm -rf "$r"; umask 022
 	mkdir -p "$r"/{bin,sbin,dev,proc,sys,var,root}
@@ -282,11 +285,8 @@ do_rootfs() {
 	ln -s /var/etc/shadow "$r/etc/shadow"
 	root_password "$r/etc/shadow.default"
 	chmod 755 "$r"/etc/init.d/*
-	stub=no
-	grep -qx CONFIG_NIJIKA_BOARD_STUB=y build/kernel.config && stub=yes
 	{ echo "version=$VERSION"
 		echo "board=$BOARD"
-		echo "board_stub=$stub"
 		echo "kernel=$LINUX_VERSION"
 		echo "busybox=$BUSYBOX_VERSION"
 		echo "dropbear=$DROPBEAR_VERSION"
@@ -325,7 +325,6 @@ do_image() {
 	[ "$bad" = 0 ] || die "the image does not fit"
 	isa_gate
 	name=nijika-luna-$VERSION-$BOARD
-	grep -qx board_stub=no build/rootfs/etc/nijika-release || name=$name-stub
 	rm -rf "$p"; mkdir -p "$p"
 	cp build/uImage "$p/uImage"
 	cp build/rootfs.img "$p/rootfs"

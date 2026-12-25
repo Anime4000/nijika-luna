@@ -5,15 +5,18 @@ in the overlay.
 
 --- a/arch/mips/Kconfig
 +++ b/arch/mips/Kconfig
-@@ -352,6 +352,18 @@
+@@ -352,6 +352,21 @@
  	select SYS_SUPPORTS_LITTLE_ENDIAN
  	select USE_GENERIC_EARLY_PRINTK_8250
  
 +config MACH_RTL9602C
 +	bool "Realtek RTL9602C PON SoC"
++	select BOOT_RAW
 +	select DMA_NONCOHERENT
++	select IRQ_MIPS_CPU
 +	select NO_IOPORT_MAP
 +	select SYS_HAS_CPU_R3000
++	select SYS_HAS_EARLY_PRINTK
 +	select SYS_SUPPORTS_32BIT_KERNEL
 +	select SYS_SUPPORTS_BIG_ENDIAN
 +	select MIPS_L1_CACHE_SHIFT_5
@@ -24,7 +27,7 @@ in the overlay.
  config MACH_DECSTATION
  	bool "DECstations"
  	select BOOT_ELF32
-@@ -1071,6 +1083,7 @@
+@@ -1071,6 +1086,7 @@
  source "arch/mips/mobileye/Kconfig"
  source "arch/mips/pic32/Kconfig"
  source "arch/mips/ralink/Kconfig"

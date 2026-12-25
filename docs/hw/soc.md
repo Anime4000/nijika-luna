@@ -44,6 +44,86 @@ it stops before any console works, so stage 2 needs an entry for 0xdc.
 | Block | Physical address | Note |
 |---|---|---|
 | UART0 | 0x18002000 | 8250 type, one register each 4 bytes, clock 200 MHz, 115200 8N1 |
-| Interrupt controller | 0x18003000 | stage 2 |
-| Timers | 0x18003200 | stage 2 |
-| SPI flash controller | 0x18001200 | stage 2 |
+| Interrupt controller | 0x18003000 | below |
+| Timers | 0x18003200 | below |
+| Watchdog | 0x18003260 | below |
+| SPI flash controller | 0x18001200 | `flash.md` |
+
+The bus clock of UART and timers is 200 MHz.
+
+## Caches
+
+| Item | Value |
+|---|---|
+| Data cache | 32 KB, lines of 32 bytes, write-back, not coherent with DMA |
+| Instruction cache | 64 KB, lines of 32 bytes. The indexing is not known |
+| Whole cache | CP0 register 20. Write 0, then the operation bits |
+| Lines | `cache` instruction with an address |
+
+| Bit of CP0 register 20 | Operation |
+|---|---|
+| 0x001 | data cache: invalidate |
+| 0x002 | instruction cache: invalidate |
+| 0x100 | data cache: write back. Not tried by ODI OSS |
+| 0x200 | data cache: write back and invalidate |
+| 0x020, 0x800 | switch off the two on-chip memory banks, in select 0 and select 1 |
+
+| `cache` operation | Effect |
+|---|---|
+| 0x11 | data line: invalidate |
+| 0x15 | data line: write back and invalidate |
+| 0x1b | data line: write back, instruction line: invalidate |
+
+- Register 20 works only with the coprocessor 3 bit (31) set in Status. Without it a write
+  has no effect and gives no error.
+- At the kernel entry, in this order: the coprocessor 3 bit, both memory banks off, both
+  caches reset. The on-chip banks would else cover normal RAM.
+- A page with new code needs the whole instruction cache invalidated, after a `sync`.
+- `sync` empties the write buffer. A Linux kernel for the R3000 does not issue it by itself.
+- Idle: the instruction word 0x42000038 stops the CPU until the next interrupt.
+
+## Interrupt controller, 0x18003000
+
+| Offset | Register |
+|---|---|
+| 0x00, 0x04 | enable, sources 0 - 31 and 32 - 63 |
+| 0x08, 0x0c | pending, same layout |
+| 0x10 - 0x28 | routing, 4 bits for each source: the CPU line 2 - 7 |
+
+| Source | Block |
+|---|---|
+| 12, 31 | sums of the second bank. They must be enabled, or no source from 32 up reaches the CPU. No handler of their own |
+| 43 | timer 0 |
+| 49 | UART0 |
+
+Routing as read from a unit: all sources on line 2, UART0 on line 3, timer 0 on line 7.
+
+## Timers, 0x18003200
+
+One block of 16 bytes for each timer.
+
+| Offset | Register |
+|---|---|
+| 0x0 | end value, 28 bits |
+| 0x4 | counter, 28 bits |
+| 0x8 | control: bit 28 on, bit 24 periodic, bits 15:0 divider of the bus clock |
+| 0xc | interrupt: bit 20 enable, bit 16 pending, write 1 to clear |
+
+- Write the control register as a whole. After a stop its divider can be 0, and then the
+  counter does not move.
+- A write that clears the pending bit must keep the enable bit.
+- Without the periodic bit, a timer counts to the end value once and stops.
+- Timer 0 is the tick. Timer 1 with divider 64 is the clock: 3.125 MHz, 320 ns for one step,
+  it wraps after 85.9 s.
+
+## Watchdog, 0x18003260
+
+| Offset | Register |
+|---|---|
+| 0x0 | kick: set bit 31 in the value that is there |
+| 0x8 | control: bit 31 on, bits 30:29 divider, bits 26:22 first timeout, bits 19:15 second, bits 1:0 reset mode |
+
+- U-Boot writes 0xe7c00000 before a trial boot: the reset comes 41.6 s after the last kick.
+  Before a boot of the committed slot it leaves the watchdog off.
+- Control 0x80000000 and a kick reset the unit after about 0.33 s. There is no other
+  software reset.

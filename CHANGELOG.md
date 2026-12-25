@@ -13,3 +13,9 @@
 - Image: `.image` for the M110 and its flasher. The flasher refuses the running slot, another
   board, an image that does not fit, and a build test.
 - Tests: levels 1 to 4, all without a unit.
+- Kernel: cache, interrupt, timer and SPI flash driver of the RTL9602C, adapted from ODI OSS
+  (Andre Ziviani, commit 6aa82124). Changed: U-Boot is write protected, and an ID without a
+  usable size is an error. Own board setup and watchdog driver. Not run on a unit yet.
+- Watchdog: a boot that starts no service in 120 s ends in a reset. The image is not marked
+  as a stub any more.
+- Tests: the flash, timer and interrupt drivers against a register model.

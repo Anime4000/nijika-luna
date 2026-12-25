@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 if MACH_RTL9602C
 
-config NIJIKA_BOARD_STUB
-	bool
-	default y
+config RTL9602C_FLASH
+	bool "SPI NOR flash of the RTL9602C"
+	depends on MTD
+	select MTD_CMDLINE_PARTS
 	help
-	  The board code has no interrupt, timer, cache or flash driver. The
-	  kernel links and shows its size, but it does not boot. The image
-	  build reads this symbol and marks the image, and the flasher refuses
-	  a marked image. To be removed when the drivers are there.
+	  The flash behind the SPI controller of the SoC, as one MTD device with
+	  the partitions that U-Boot gives in mtdparts=.
 
 endif

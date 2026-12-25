@@ -72,6 +72,8 @@ wrong_password() { # the server must say it. An ssh that does not start is no pa
 check "a wrong password is refused" wrong_password
 check "SSH listens on the management address only" remote '
 	[ "$(netstat -tln | grep -c ":22 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:22 "'
+check "no watchdog here: its service waits" remote '
+	[ ! -e /dev/watchdog ] && ps | grep -q "[i]nit.d/watchdog"'
 check "the image names its versions" remote 'grep -q ^kernel= /etc/nijika-release'
 
 respawn() {

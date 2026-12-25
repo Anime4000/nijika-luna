@@ -50,7 +50,6 @@ member() { tar -xOf "$tar" "$1"; }
 
 case $(member fwu_ver) in
 *-m110) ;;
-*-stub) stop "this image is a build test. Its kernel cannot start" ;;
 *) stop "this image is not for an M110" ;;
 esac
 

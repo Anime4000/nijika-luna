@@ -34,9 +34,8 @@ Without them it prints `SKIP`, and the level fails.
 | File name | Meaning |
 |---|---|
 | `nijika-luna-test-<date>-<commit>-m110.image` | test image |
-| the same with `-stub` | build test: the kernel has no board drivers and cannot start. `fwu.sh` refuses it |
 
-`CONFIG_NIJIKA_BOARD_STUB` in the kernel decides this. Stage 2 removes it.
+The names of stage 1 end with `-stub`. Their kernel cannot start, and `fwu.sh` refuses them.
 
 ## Target flags
 
@@ -48,15 +47,15 @@ toolchain do not have this flag.
 
 The programs must pass `isa-allowlist`. The kernel must pass `isa-audit`, and what
 `isa-allowlist` reports for it must be in `test/isa-kernel.txt`, with encoding and function.
-That table has two kinds of lines: `sll` and `rfe`, which `objdump` prints under other names,
-and instructions in handlers for exceptions that this CPU does not have. No program may
+That table has three kinds of lines: `sll` and `rfe`, which `objdump` prints under other names,
+the Lexra SLEEP instruction, which ODI OSS ran on a unit, and instructions in handlers for exceptions that this CPU does not have. No program may
 use the table.
 
 ## Tests
 
 | Level | File | What it needs |
 |---|---|---|
-| 1 | `test/host.sh`, `test/fwu.sh`, `test/fs_options.sh` | build root |
+| 1 | `test/host.sh`, `test/fwu.sh`, `test/fs_options.sh`, `test/drivers.sh` with `test/model/` | build root |
 | 2 | `test/isa.sh`, `test/isa_self.sh` | build root |
 | 3 | `test/user.sh`, and `test/fwu.sh` with the MIPS busybox | the PC, see above |
 | 4 | `test/system.sh` | build root |
@@ -64,6 +63,7 @@ use the table.
 Not covered by them:
 
 - The kernel of the unit is built, checked and unpacked, but never started.
+- The cache code, the board setup and the watchdog driver have no model.
 - The settings partition: qemu has no such flash, so level 4 tests the case without it.
 - The time stamps of the kernel log: the test kernel has them off. Level 1 checks that the
   option is on in the unit kernel.

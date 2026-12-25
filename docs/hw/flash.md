@@ -2,8 +2,8 @@
 
 Status words: see CLAUDE.md, section 3. All facts here have the status `odi`. Source: ODI
 OSS, commit `6aa82124`: `docs/FLASHING.md`, `image/`, `kernel/618/config`. The sizes of the
-kernel and rootfs partitions are the same in the M110 budget of CLAUDE.md. The rest of the
-table is not checked on an M110.
+kernel and rootfs partitions are the same in the M110 budget of CLAUDE.md. The partition
+table was also read on a unit of the user, see below.
 
 ## Partitions
 
@@ -20,6 +20,27 @@ table is not checked on an M110.
 
 Then four placeholders of 4 KB, and `linux` and `rootfs`, which are other names of the
 running slot. Find a partition by its name in `/proc/mtd`, never by its number.
+
+`/proc/mtd` of a unit of the user, 2026-12-25: all 14 names in this order, all sizes as in the
+table, erase size 4 KB. The four placeholders are `Partition_008` to `Partition_011`. The
+board and the firmware of that unit are not recorded yet, so the status stays `odi`.
+
+## Controller
+
+SPI controller at 0x18001200 (physical), read window at 0x14000000, 32 MB. U-Boot sets the
+timing register at offset 0x0, which must stay as it is.
+
+| Offset | Register |
+|---|---|
+| 0x4 | read window: bits 31:24 opcode, bits 23:21 size (128 KB shifted by the value), bits 19:18, 17:16 and 12:11 number of wires, bits 15:13 wait, bit 9 addresses of 4 bytes |
+| 0x8 | command: bits 31 and 30 chip select, active low, bits 29:28 bytes for each access minus one, bit 27 ready, bits 26:25 number of wires, bits 11 and 10 chip select is off (status), bit 4 idle |
+| 0xc | data, the first byte in bits 31:24 |
+
+- A command: wait for ready and idle, select off, select on, opcode, address, data, select off.
+- A read through the window can leave a chip select on. Pulse both before a command.
+- Values on the stock firmware: 0x4 = 0x03c00000, 0x8 = 0xc8000c10 at idle.
+- The chip of ODI OSS is a Macronix with the ID 0xc22017, 8 MB. Standard opcodes: 0x03 read,
+  0x02 write a page of 256 bytes, 0x20 erase 4 KB, 0x06 write enable, 0x05 status, 0x9f ID.
 
 ## Slots
 

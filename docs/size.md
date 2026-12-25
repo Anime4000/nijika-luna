@@ -2,12 +2,18 @@
 
 Measured on 2026-12-25 with Linux 6.18.71, nijika-toolchain 1.
 
+| State | uImage | Free |
+|---|---|---|
+| Stage 1, no board drivers | 1,010,982 | 348,890 |
+| Stage 2: cache, interrupts, timers, flash, watchdog, early console | 1,025,778 | 334,094 |
+
+The rest of this page is stage 1.
+
 | Part | Size | Partition | Free |
 |---|---|---|---|
 | uImage | 1,010,982 | 1,359,872 | 348,890 |
 | rootfs | 405,504 | 2,572,288 | 2,166,784 |
 
-- The kernel has no board drivers yet: no flash, NIC, switch, GPON, L34 and watchdog.
 - Programs before the compression: busybox 676,428, dropbear 538,196.
 
 ## Kernel options
@@ -23,6 +29,6 @@ Measured on 2026-12-25 with Linux 6.18.71, nijika-toolchain 1.
 | without `-fno-schedule-insns2` | 1,068,873 | +57,886 |
 
 - The base for the differences is 1,010,987: the script sets no fixed date.
-- With all of the Half-Bridge on, 175,699 bytes are free for the board drivers.
+- With all of the Half-Bridge on, 175,699 bytes are free for all board drivers. Those of stage 2 use about 15,000 of them.
 - `-fno-schedule-insns2` makes the kernel smaller: the code before the compression has nearly
   the same size (3,252,804 and 3,252,868), but it compresses better.

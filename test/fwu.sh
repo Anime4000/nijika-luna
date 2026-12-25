@@ -91,7 +91,7 @@ refuse "partitions of another board" 1 "not those of an M110"
 setup; sed '/"k1"/d' "$t/mtd" >"$t/m"; mv "$t/m" "$t/mtd"
 refuse "a partition is missing" 1 "slot 1: want"
 setup; echo nijika-luna-x-m110-stub >"$t/img/fwu_ver"; pack
-refuse "a build test image" 1 "build test"
+refuse "a build test image of stage 1" 1 "not for an M110"
 setup; echo nijika-luna-x-z110 >"$t/img/fwu_ver"; pack
 refuse "an image of another board" 1 "not for an M110"
 setup; sed 's/^[0-9a-f]\{8\}\(.*rootfs\)/00000000\1/' "$t/img/md5.txt" >"$t/m"

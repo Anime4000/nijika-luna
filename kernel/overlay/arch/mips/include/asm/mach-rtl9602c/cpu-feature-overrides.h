@@ -48,6 +48,9 @@
 #define cpu_has_vtag_icache		0
 #define cpu_has_ic_fills_f_dc		0
 #define cpu_has_inclusive_pcaches	0
+#define cpu_has_dc_aliases		0
+#define cpu_has_pindexed_dcache		0
+#define cpu_has_clo_clz			0
 #define cpu_has_mips_2			0
 #define cpu_has_mips_3			0
 #define cpu_has_mips_4			0

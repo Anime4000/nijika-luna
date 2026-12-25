@@ -1,0 +1,40 @@
+Subject: mtd, watchdog: add the entries of the RTL9602C drivers
+
+The drivers are in the overlay.
+
+--- a/drivers/mtd/devices/Makefile
++++ b/drivers/mtd/devices/Makefile
+@@ -18,6 +18,7 @@
+ obj-$(CONFIG_MTD_BCM47XXSFLASH)	+= bcm47xxsflash.o
+ obj-$(CONFIG_MTD_ST_SPI_FSM)    += st_spi_fsm.o
+ obj-$(CONFIG_MTD_POWERNV_FLASH)	+= powernv_flash.o
++obj-$(CONFIG_RTL9602C_FLASH)	+= rtl9602c-flash.o
+ obj-$(CONFIG_MTD_INTEL_DG)	+= mtd_intel_dg.o
+ 
+ 
+--- a/drivers/watchdog/Kconfig
++++ b/drivers/watchdog/Kconfig
+@@ -1809,6 +1809,13 @@
+ 
+ # MIPS Architecture
+ 
++config RTL9602C_WDT
++	bool "Realtek RTL9602C watchdog"
++	depends on MACH_RTL9602C
++	select WATCHDOG_CORE
++	help
++	  The watchdog of the RTL9602C. It is also the only reset by software.
++
+ config ATH79_WDT
+ 	tristate "Atheros AR71XX/AR724X/AR913X hardware watchdog"
+ 	depends on ATH79 || (ARM && COMPILE_TEST)
+--- a/drivers/watchdog/Makefile
++++ b/drivers/watchdog/Makefile
+@@ -167,6 +167,7 @@
+ obj-$(CONFIG_XILINX_WINDOW_WATCHDOG) += xilinx_wwdt.o
+ 
+ # MIPS Architecture
++obj-$(CONFIG_RTL9602C_WDT) += rtl9602c_wdt.o
+ obj-$(CONFIG_ATH79_WDT) += ath79_wdt.o
+ obj-$(CONFIG_BCM47XX_WDT) += bcm47xx_wdt.o
+ obj-$(CONFIG_RC32434_WDT) += rc32434_wdt.o
