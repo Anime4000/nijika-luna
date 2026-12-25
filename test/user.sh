@@ -85,6 +85,21 @@ own_password() {
 }
 check "the password of the user wins" own_password
 
+# The first mode to try, by the lines of rcS itself: the own file, else the stock key
+first_mode() {
+	sed -n '/first=.*host_last/,/head -n 1)$/p' rootfs/etc/init.d/rcS >"$t/root/root/first"
+	[ "$(wc -l <"$t/root/root/first")" = 4 ] || { echo "not the lines of rcS"; return 1; }
+	shell 'mount -t tmpfs none /var && mkdir -p /var/config/nijika; conf=/etc/config/nijika
+		key() { echo "  <Value Name=\"LAN_SDS_MODE\" Value=\"$1\"/>" >/etc/config/lastgood_hs.xml; }
+		want() { . /root/first; [ "$first" = "$1" ] || { echo "$2: \"$first\""; exit 1; }; }
+		want "" "no file"
+		for v in 1 2 3 4 5 6 7; do key $v; want $v "stock key $v"; done
+		for v in 0 8 44 x; do key "$v"; want "" "stock key $v"; done
+		key 3; echo 4 >$conf/host_last; want 4 "own file"
+		echo rubbish >$conf/host_last; want 3 "own file without a mode"'
+}
+check "first mode of the host port: own file, else LAN_SDS_MODE" first_mode
+
 check "host key: made and read" shell 'mount -t tmpfs none /var && mkdir /var/tmp &&
 	dropbearkey -t ed25519 -f /tmp/k >/dev/null 2>&1 && dropbearkey -y -f /tmp/k |
 	grep -q "^ssh-ed25519 "'

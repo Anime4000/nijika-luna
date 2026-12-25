@@ -42,6 +42,7 @@ struct seq_file { int x; };
 /* ---- the lane. The host has one mode, and it is in sync after some time. */
 static u32 r[0x40000 / 4];
 static struct { int mode; bool on, talks; u32 delay; } peer;
+static bool lenient;		/* a 2.5G host that takes both 2.5G modes */
 static u32 since, writes, count;	/* since: the mode or the host changed */
 
 static int our_mode(void)
@@ -94,7 +95,8 @@ static void run(u32 ms)
 
 	while ((int)(end - jiffies) > 0) {
 		jiffies += 100;
-		if (peer.on && peer.talks && sync_now() && our_mode() == peer.mode)
+		if (peer.on && peer.talks && sync_now() &&
+		    (our_mode() == peer.mode || (lenient && is_2500(our_mode()))))
 			count += 3;
 		if (scheduled) {
 			scheduled = false;
@@ -202,6 +204,21 @@ int main(void)
 	/* Out of it only by the user */
 	CHECK(set("auto") == 0 && writes == w); run(60000);
 	CHECK(good(FIBER_1G));
+
+	/* The start value of the last boot or of the stock firmware never changes the result.
+	 * Mode 6 can be in sync with the same host, but it is used only when it is set.
+	 */
+	lenient = true;
+	for (i = 0; i <= 7; i++) {
+		char v[2] = { '0' + i };
+
+		unplug(); boot();
+		CHECK(hint_set(v, NULL) == 0);
+		plug(HISGMII, true, 1000); run(40000);
+		CHECK(good(HISGMII));
+	}
+	lenient = false;
+	unplug(); boot(); plug(FIBER_1G, true, 1000); run(40000);
 
 	/* What is not verified is refused, and so is nonsense */
 	w = writes;

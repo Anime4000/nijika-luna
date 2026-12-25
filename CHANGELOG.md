@@ -44,3 +44,7 @@
 - Host port tests passed on an M110 with image 82a66fb: fall back from a fixed mode after 60 s,
   no write in mode 8 (short run), none by a restart of services or a save of settings.
 - Host port, silent host test passed on an M110: 16 minutes without a frame, no write.
+- Host port: the start value 6 does not lead to mode 6 any more. The detection uses it only when
+  it is set. Found by the boot test with all start values.
+- hostport service: no write to the settings at a shutdown.
+- Boot test: up to 25 hours.

@@ -5,8 +5,8 @@
 # only when the mode is another one. The detection itself is in the kernel.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 file=/etc/config/nijika/host_last
-while :; do
-	sleep 60
+# At a shutdown init ends the sleep first. Then there is nothing to keep any more.
+while sleep 60; do
 	good=$(sed -n 's/^good \([1-7]\)$/\1/p' /proc/nijika_host 2>/dev/null)
 	[ -n "$good" ] || continue
 	[ "$good" = "$(cat $file 2>/dev/null)" ] || { echo "$good" >$file.new && mv $file.new $file; }

@@ -7,7 +7,7 @@
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 time=$(sed -n 's/.*nijika\.boottest=\([0-9][0-9]*\).*/\1/p' /proc/cmdline)
 [ -n "$time" ] || exit 0
-[ "$time" -le 3600 ] || time=3600
+[ "$time" -le 90000 ] || time=90000
 
 say() { echo "boottest: $*" >/dev/kmsg; }
 clock() { say "clock $(cut -d' ' -f1 /proc/uptime)"; }
@@ -35,7 +35,8 @@ say "state root=$root services=$services settings=$settings watchdog=$watchdog f
 while [ "$time" -gt 0 ]; do
 	clock
 	step=10
-	[ "$time" -ge 10 ] || step=$time
+	[ "$time" -le 3600 ] || step=60
+	[ "$time" -ge "$step" ] || step=$time
 	sleep "$step"
 	time=$((time - step))
 done

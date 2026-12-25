@@ -141,9 +141,15 @@ static void write_mode(int m, const char *why)
 	pr_info("nijika-host: mode %d, %s\n", m, why);
 }
 
+/* Not tried in this round, usable, and one that the detection knows: not mode 6 */
 static bool can_try(int m)
 {
-	return m >= 1 && m <= 7 && (USABLE & BIT(m)) && !(tried & BIT(m));
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(order); i++)
+		if (order[i] == m)
+			return (USABLE & BIT(m)) && !(tried & BIT(m));
+	return false;
 }
 
 static int next_mode(void)
