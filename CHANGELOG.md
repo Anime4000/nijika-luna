@@ -43,3 +43,4 @@
   1G, ping back after 8 to 17 s, limit 40 s.
 - Host port tests passed on an M110 with image 82a66fb: fall back from a fixed mode after 60 s,
   no write in mode 8 (short run), none by a restart of services or a save of settings.
+- Host port, silent host test passed on an M110: 16 minutes without a frame, no write.

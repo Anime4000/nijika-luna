@@ -166,11 +166,17 @@ Tests of the host port table in CLAUDE.md, the same unit and converter at 2.5G, 
 |---|---|
 | Fixed mode 1, which the host does not have | after 60 s mode 4 and the detection, no ping for 61 s. The setting stays 1 |
 | Mode 8 | one write of the mode. None after that in 33 s, with the same value again, a restart of syslogd, klogd and the watchdog service, and a save of settings. Change to auto: none |
+| Host at 2.5G that sends nothing: PC cable out of the converter for 16 min 14 s | no write, no mode change, ping at once after it |
 | The same setting again, restart of services, a save, in auto | no write |
 | Modes 3, 7 and values that do not exist | refused, no write |
 
-Open: mode 8 for 24 h, 20 cuts of the signal, a host that sends nothing for 10 minutes, a host
-that comes 15 minutes after the boot, and each value of `LAN_SDS_MODE`.
+In the silent time the converter kept its signal to the stick: 5 minutes without a signal would
+have started a new round, with writes.
+
+Open: mode 8 for 24 h, 20 cuts of the signal, a host that comes 15 minutes after the boot, and
+each value of `LAN_SDS_MODE`. The converter also powers the stick, so the cuts and the late host
+need another host, for example a router that can switch its SFP port off by command, or a
+board with its own supply.
 
 ## Open, to check on a unit
 
