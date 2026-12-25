@@ -285,6 +285,7 @@ do_rootfs() {
 	ln -s /var/tmp "$r/tmp"
 	ln -s /var/config "$r/etc/config"
 	ln -s /var/etc/shadow "$r/etc/shadow"
+	ln -s /var/etc/motd "$r/etc/motd"
 	root_password "$r/etc/shadow.default"
 	chmod 755 "$r"/etc/init.d/*
 	{ echo "version=$VERSION"
@@ -303,15 +304,18 @@ do_rootfs() {
 		-p "dev/console c 600 0 0 5 1" -p "dev/null c 666 0 0 1 3"
 }
 
-root_password() { # one password for each out/ directory, never in the repository
-	local pw=${ROOT_PW:-} f=out/root-password.txt salt
-	if [ -z "$pw" ] && [ -f "$f" ]; then pw=$(cat "$f"); fi
-	[ -n "$pw" ] || pw=$(openssl rand -hex 8)
-	(umask 077; printf '%s\n' "$pw" >"$f")
-	# From the password, so the same password gives the same image.
-	salt=$(printf 'nijika-luna %s' "$pw" | sha256sum | cut -c1-16)
-	printf 'root:%s:0:0:99999:7:::\n' \
-		"$(printf '%s\n' "$pw" | openssl passwd -6 -salt "$salt" -stdin)" >"$1"
+# Test images have an empty root password, as OpenWrt has. ROOT_PW sets one. An image
+# that is no test image must have one.
+root_password() {
+	local pw=${ROOT_PW:-} hash='' salt
+	if [ -n "$pw" ]; then
+		# From the password, so the same password gives the same image.
+		salt=$(printf 'nijika-luna %s' "$pw" | sha256sum | cut -c1-16)
+		hash=$(printf '%s\n' "$pw" | openssl passwd -6 -salt "$salt" -stdin)
+	else
+		case $VERSION in test-*) ;; *) die "ROOT_PW is not set" ;; esac
+	fi
+	printf 'root:%s:0:0:99999:7:::\n' "$hash" >"$1"
 	chmod 600 "$1"
 }
 

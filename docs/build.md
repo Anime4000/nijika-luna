@@ -25,8 +25,9 @@ Without them it prints `SKIP`, and the level fails.
   `NIJIKA_TOOLCHAIN`. The hash in `sources.conf` is checked in both cases.
 - The name and all dates in the image come from the last commit. A tree with changes gives
   a name with `-dirty`.
-- The root password is made at the first build and stays in `out/root-password.txt`.
-  `ROOT_PW` sets another one. The image has only its SHA-512 crypt hash.
+- A test image has an empty root password, for development: the serial console and SSH on the
+  management address let everyone in. `ROOT_PW` sets a password, of which the image has only the
+  SHA-512 crypt hash. A build that is no test image stops without `ROOT_PW`.
 - With the same commit and password, the image has the same bytes.
 
 ## Image

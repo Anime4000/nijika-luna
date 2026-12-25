@@ -36,6 +36,10 @@ else
 	cp /etc/shadow.default /var/etc/shadow
 fi
 umask 022
+cp /etc/motd.default /var/etc/motd
+if grep -q '^root::' /var/etc/shadow; then
+	printf 'WARNING: root has no password. For development only.\n\n' >>/var/etc/motd
+fi
 
 hostname "$(cat /etc/hostname)"
 

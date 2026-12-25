@@ -43,7 +43,7 @@ wait_for() { # wait_for <seconds> <pattern in the console>
 	return 1
 }
 remote() {
-	timeout 30 sshpass -f out/root-password.txt ssh -q -p 2222 -o StrictHostKeyChecking=no \
+	timeout 30 sshpass -p "$password" ssh -q -p 2222 -o StrictHostKeyChecking=no \
 		-o UserKnownHostsFile="$t/known" -o PreferredAuthentications=password \
 		-o ConnectTimeout=20 root@127.0.0.1 "$@" </dev/null
 }
@@ -58,7 +58,8 @@ if wait_for 60 'rcS: done'; then pass "init runs rcS to its end"; else
 fi
 check "the management address is set" grep -q 'rcS: management address 192.168.1.1' "$t/console"
 check "no settings partition: rcS says so and goes on" grep -q 'rcS: settings: no config' "$t/console"
-check "SSH: login with the password of the image" remote_retry true
+password=
+check "SSH: login without a password, as a test image has none" remote_retry true
 [ "$failed" = 0 ] || { tail -n 30 "$t/console"; finish "test level 4"; exit 1; }
 check "SSH: the host key is Ed25519" grep -q ' ssh-ed25519 ' "$t/known"
 check "pid 1 is init, on a read-only squashfs" remote '
@@ -75,7 +76,20 @@ wrong_password() { # the server must say it. An ssh that does not start is no pa
 		-o NumberOfPasswordPrompts=1 root@127.0.0.1 true </dev/null 2>&1 |
 		grep "Permission denied"
 }
+check "the login text warns of the missing password" remote 'grep -q WARNING /etc/motd'
+serial() {
+	printf '\r' >&9; wait_for 15 'login:' || return 1
+	printf 'root\r' >&9; sleep 3
+	printf 'echo serial-$((40 + 2))\r' >&9; wait_for 15 'serial-42'
+}
+check "serial port: login after Enter" serial
+
+# From here on with a password, as a user sets it
+hash=$(echo test-1234 | openssl passwd -6 -stdin)
+check "a password is set" remote "sed 's|^root::|root:$hash:|' /etc/shadow >/tmp/s && cat /tmp/s >/etc/shadow"
+password=test-1234
 check "a wrong password is refused" wrong_password
+check "the right password is accepted" remote true
 check "SSH listens on the management address only" remote '
 	[ "$(netstat -tln | grep -c ":22 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:22 "'
 check "no watchdog here: its service waits" remote '
@@ -101,13 +115,6 @@ respawn_ssh() {
 }
 check "init starts dropbear again, with the same host key" respawn_ssh
 
-serial() {
-	printf '\r' >&9; wait_for 15 'login:' || return 1
-	printf 'root\r' >&9; wait_for 15 'Password:' || return 1
-	printf '%s\r' "$(cat out/root-password.txt)" >&9; sleep 3
-	printf 'echo serial-$((40 + 2))\r' >&9; wait_for 15 'serial-42'
-}
-check "serial port: login after Enter" serial
 quiet() { ! grep -E ': not found|applet not|Oops|Kernel panic|segfault|Segmentation' "$t/console"; }
 check "no error on the console" quiet
 

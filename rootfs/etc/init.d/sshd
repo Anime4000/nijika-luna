@@ -16,5 +16,6 @@ if [ ! -s "$key" ]; then
 	rm -f "$key.new"
 	dropbearkey -t ed25519 -f "$key.new" >/dev/null && mv "$key.new" "$key"
 fi
-# -D: the file authorized_keys of the user is in this directory too
-exec dropbear -F -r "$key" -D "$dir" -p "$addr:22"
+# -D: the file authorized_keys of the user is in this directory too. -B: a test image has
+# no root password. With a password set it has no effect.
+exec dropbear -F -B -r "$key" -D "$dir" -p "$addr:22"
