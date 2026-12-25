@@ -34,5 +34,7 @@
   PON and the CPU is closed from the start.
 - Host port: own driver with detection of the SerDes mode, `HOST_MODE` in
   `/etc/config/nijika/settings` (auto, 1, 4, 6, 8) and the state in `/proc/nijika_host`. The
-  SGMII modes 3 and 7 are not tried yet. Not run on a unit yet.
+  SGMII modes 3 and 7 are not tried yet.
 - Log: klogd waits for syslogd. Before, the kernel log of the boot could be missing in logread.
+- First network trial on an M110, image 1e122cc: 2.5G host found 11 s after the kernel start,
+  ping without loss, SSH answers.

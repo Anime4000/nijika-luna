@@ -115,6 +115,19 @@ the modes 7, 1, 3, 4, 7.
 A note in ODI OSS says that the stock firmware detects nothing. That is not correct for
 these images.
 
+## Seen on a unit
+
+M110 of the user, image `1e122cc`, 2026-12-25, host: a media converter at 2.5G. Status `verified`
+for mode 4 and for the two signals:
+
+| Time after the kernel start | State |
+|---|---|
+| 0.5 s | mode 1: signal (bit 18), no sync (bit 17) |
+| 10.6 s | mode 4 written |
+| 11.0 s | sync, and frames from the host |
+
+After that there was no more write in 172 s. So sync in mode 4 took less than 0.4 s.
+
 ## Open, to check on a unit
 
 | Question | How |

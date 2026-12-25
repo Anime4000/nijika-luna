@@ -1,5 +1,10 @@
 # Switch core and network device
 
+**Checked on a unit.** M110 of the user, image `1e122cc`, 2026-12-25, in a media converter at
+2.5G, 1G to the PC. The start of the switch, the table engine and the network device work: 1500
+pings of 1472 bytes and 700 of 5000 bytes with no loss, 0.3 to 0.7 ms. The SSH handshake works
+too. Not checked: the closed way to the PON, because there was no fibre, and a long full load.
+
 Status `odi` for all facts: ODI OSS, commit `6aa82124`, `docs/SWITCH.md` and
 `kernel/extra/drivers/net/ethernet/odi/`. The kernel of the earlier firmware of the user, made
 from the same source, ran on an HSGQ stick with ping, SSH and web UI through the host port
