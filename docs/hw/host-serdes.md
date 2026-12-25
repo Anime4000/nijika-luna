@@ -128,6 +128,22 @@ for mode 4 and for the two signals:
 
 After that there was no more write in 172 s. So sync in mode 4 took less than 0.4 s.
 
+Registers of the stock firmware 230303 in mode 4 on the same unit, read with its `diag`, status
+`observed`. All are the values that the own driver writes:
+
+| Register | Value | Register | Value |
+|---|---|---|---|
+| 0x214 | 0x00260112 | 0x21698 | 0x68 |
+| 0x110 | 1 | 0x215b8 | 0x98c5 |
+| 0x21c00 | 0x1940 | 0x215b4 | 0x1564 |
+| 0x22e4c | 0x431b | 0x215bc | 0x400f |
+| 0x21808 | 0x71e0 | 0x215e4 | 0xfc00 |
+| 0x180, 0x198 | 0x16 | 0x21700 | 0x1800 |
+| 0x1b4 | 0xfff | 0x2170c | 0x7b01 |
+| 0x21680, 0x2168c | 0, 0x3001 | 0x21718 | 0x168 |
+
+The port is forced at 1000 Mbit/s (0x16) in mode 4, as ODI OSS reads it, not at 2.5G.
+
 Rate change, the same unit, image and converter, 2026-12-25. The converter was switched four
 times while the unit ran, no reboot. Modes 1 and 4 have the status `verified` with it.
 
