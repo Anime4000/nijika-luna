@@ -20,7 +20,8 @@
   as a stub any more.
 - Tests: the flash, timer and interrupt drivers against a register model.
 - Flash driver: the name of the flash comes from `mtdparts=`. U-Boot of the M110 calls it
-  `physmap-flash`, and with a fixed name no partition was found.
+  `physmap-flash` in slot 1 and `rtk_spi_nor_mtd` in slot 0. A fixed name works in one slot only.
 - `docs/hw/flash.md`: partitions, U-Boot and boot slots as read on a unit with stock 230303.
 - Serial console: byte access to the UART, as the HSGQ sticks need it. The first trial boot
-  on a unit had no output and ended in a watchdog reset. A second trial is open.
+  on a unit had no output and ended in a watchdog reset. The second trial, image a122690, comes up to the login on the serial port.
+- Early console: no lost characters. The limit for the wait was used up by a long log.

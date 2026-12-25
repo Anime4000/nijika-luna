@@ -7,8 +7,9 @@ table was also read on a unit of the user, see below.
 
 ## Partitions
 
-8 MB SPI NOR. Its device name in the `mtdparts=` argument of U-Boot is not the same on each
-unit: `rtk_spi_nor_mtd` on that of ODI OSS, `physmap-flash` on the one below.
+8 MB SPI NOR. Its device name in the `mtdparts=` argument of U-Boot is `rtk_spi_nor_mtd` or
+`physmap-flash`. On the unit below it is the first one in slot 0 and the second one in slot 1,
+so a kernel must take the name from the argument.
 
 | Name | Offset | Size | Content |
 |---|---|---|---|
@@ -41,6 +42,12 @@ Trial of 2026-12-25 on this unit, status `verified`: `fwu.sh` of this repository
 0 from the stock firmware. `sw_tryactive=0` started slot 0 one time. The kernel did not come up
 to its services, and the watchdog reset the unit 44 s after "Starting kernel". The next start
 was slot 1, without any action.
+
+Second trial, the same day, with byte access to the UART: the kernel starts, finds the flash
+ID C22017 and all 14 partitions, mounts the rootfs of slot 0 and the settings partition, and
+init starts the services 2 s after the kernel. With that the driver facts on this page and
+those for interrupts, timers and UART in `soc.md` work on this unit. Erase and write by the
+own driver were used by the settings partition only.
 
 ## Controller
 

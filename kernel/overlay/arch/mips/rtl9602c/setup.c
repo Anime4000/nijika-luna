@@ -72,16 +72,19 @@ void __init prom_init(void)
 
 /*
  * Console before the serial driver. Each UART register is one byte in bits 31:24 of
- * its word, which is the byte at the word address. The time of all waits together is
- * limited: a UART that does not answer must not use up the time of the watchdog.
+ * its word, which is the byte at the word address. After one wait without an answer
+ * there is no more wait: such a UART must not use up the time of the watchdog.
  */
 void prom_putchar(char c)
 {
-	static int patience = 1000000;
+	static bool dead;
+	int i;
 
-	while (!(__raw_readb(reg(RTL9602C_UART0_LSR)) & RTL9602C_UART0_LSR_THRE))
-		if (patience <= 0 || !--patience)
+	for (i = 0; !dead; i++) {
+		if (__raw_readb(reg(RTL9602C_UART0_LSR)) & RTL9602C_UART0_LSR_THRE)
 			break;
+		dead = i > 1000000;
+	}
 	__raw_writeb(c, reg(RTL9602C_UART0_THR));
 }
 

@@ -12,7 +12,7 @@ stage are in `CLAUDE.md`, section 4.
 | Stage | State |
 |---|---|
 | 1. Build | done. The image fits and passes test levels 1 to 4 |
-| 2. Boot | the drivers are there and pass tests without a unit. The first trial on a unit did not come up |
+| 2. Boot | the drivers are there and pass tests without a unit. A unit starts it up to the login on the serial port. Open: 20 boots of 20, and the clock over 5 minutes |
 
 ## Build
 
