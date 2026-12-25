@@ -3,7 +3,8 @@
 // Source: https://github.com/AndreZiviani/odi-oss, kernel/extra/drivers/mtd/devices/rtl8686-spiflash.c,
 // commit 6aa8212479e2f3312003a5075f4791d95570694a.
 // Changed for Nijika Luna, 2026-12-25: names, debug output removed, U-Boot is
-// write protected, an ID without a usable size is an error.
+// write protected, an ID without a usable size is an error, the name of the flash
+// comes from mtdparts=.
 /*
  * SPI NOR flash of the ODI DFP-34X-2C2 (Realtek RTL9602C).
  *
@@ -48,6 +49,7 @@
 #include <linux/sched.h>
 #include <linux/sizes.h>
 #include <linux/slab.h>
+#include <linux/string.h>
 #include <linux/io.h>
 
 #include <asm/mach-rtl9602c/regs.h>
@@ -367,6 +369,28 @@ static int rtl9602c_sf_erase(struct mtd_info *mtd, struct erase_info *instr)
  */
 static const char * const rtl9602c_sf_parsers[] = { "cmdlinepart", NULL };
 
+/* The partitions are found by the name in mtdparts=<name>:. U-Boot has another name
+ * for the flash on each board (docs/hw/flash.md), so take it from there. The last
+ * mtdparts= counts, as in the parser.
+ */
+static const char * __init rtl9602c_sf_name(void)
+{
+	static char name[32] = "rtk_spi_nor_mtd";
+	const char *p = saved_command_line, *last = NULL;
+	size_t n;
+
+	while ((p = strstr(p, "mtdparts=")))
+		last = p += strlen("mtdparts=");
+	if (last) {
+		n = strcspn(last, ": ");
+		if (n && n < sizeof(name) && last[n] == ':') {
+			memcpy(name, last, n);
+			name[n] = 0;
+		}
+	}
+	return name;
+}
+
 static int __init rtl9602c_sf_init(void)
 {
 	struct rtl9602c_sf *sf;
@@ -411,8 +435,7 @@ static int __init rtl9602c_sf_init(void)
 		goto out_window;
 	}
 
-	/* The device name the mtdparts= on the command line refers to. */
-	sf->mtd.name = "rtk_spi_nor_mtd";
+	sf->mtd.name = rtl9602c_sf_name();
 	sf->mtd.type = MTD_NORFLASH;
 	sf->mtd.flags = MTD_CAP_NORFLASH;
 	sf->mtd.size = bytes;

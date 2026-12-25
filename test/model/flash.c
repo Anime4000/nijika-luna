@@ -34,6 +34,7 @@ static unsigned long now;
 #define udelay(n) do { } while (0)
 #define readl_poll_timeout(a, v, c, s, t) ({ (v) = readl(a); (c) ? 0 : -ETIMEDOUT; })
 static struct mtd_info *mtd;
+static const char *saved_command_line = "";
 static int mtd_device_parse_register(struct mtd_info *m, const char * const *p,
 				     void *a, void *b, int n)
 {
@@ -152,6 +153,14 @@ static bool only_changed(u32 from, u32 to)
 	return true;
 }
 
+static bool name_is(const char *line, const char *want)
+{
+	saved_command_line = line;
+	strcpy((char *)rtl9602c_sf_name(), "rtk_spi_nor_mtd");	/* as at boot */
+	start();
+	return rtl9602c_sf_init() == 0 && !strcmp(mtd->name, want);
+}
+
 int main(void)
 {
 	static u8 in[1000], back[1000];
@@ -164,7 +173,17 @@ int main(void)
 	start();
 	CHECK(rtl9602c_sf_init() == 0 && mtd);
 	CHECK(mtd->size == 8 << 20 && mtd->erasesize == 4096);
-	CHECK(!strcmp(mtd->name, "rtk_spi_nor_mtd"));
+	/* No name given, the line of an M110, the last one counts, no usable name */
+	CHECK(name_is("console=ttyS0", "rtk_spi_nor_mtd"));
+	CHECK(name_is("console=ttyS0,115200   mtdparts=physmap-flash:256K(boot),8K(env) root=31:7",
+		      "physmap-flash"));
+	CHECK(name_is("mtdparts=a:1K(x) mtdparts=rtk_spi_nor_mtd:256K(boot)", "rtk_spi_nor_mtd"));
+	CHECK(name_is("mtdparts= root=31:7", "rtk_spi_nor_mtd"));
+	CHECK(name_is("mtdparts=broken root=31:7", "rtk_spi_nor_mtd"));
+	CHECK(name_is("mtdparts=a_name_that_is_longer_than_the_buffer_of_it:1K(x)", "rtk_spi_nor_mtd"));
+	saved_command_line = "";
+	start();
+	CHECK(rtl9602c_sf_init() == 0 && mtd);
 
 	memset(cell, 0x5a, sizeof(cell));
 	CHECK(mtd->_erase(mtd, &e) == 0 && erases == 2);

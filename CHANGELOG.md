@@ -19,3 +19,6 @@
 - Watchdog: a boot that starts no service in 120 s ends in a reset. The image is not marked
   as a stub any more.
 - Tests: the flash, timer and interrupt drivers against a register model.
+- Flash driver: the name of the flash comes from `mtdparts=`. U-Boot of the M110 calls it
+  `physmap-flash`, and with a fixed name no partition was found.
+- `docs/hw/flash.md`: partitions, U-Boot and boot slots as read on a unit with stock 230303.

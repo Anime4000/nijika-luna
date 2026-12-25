@@ -7,7 +7,8 @@ table was also read on a unit of the user, see below.
 
 ## Partitions
 
-8 MB SPI NOR, device name `rtk_spi_nor_mtd` in the `mtdparts=` argument of U-Boot.
+8 MB SPI NOR. Its device name in the `mtdparts=` argument of U-Boot is not the same on each
+unit: `rtk_spi_nor_mtd` on that of ODI OSS, `physmap-flash` on the one below.
 
 | Name | Offset | Size | Content |
 |---|---|---|---|
@@ -21,9 +22,20 @@ table was also read on a unit of the user, see below.
 Then four placeholders of 4 KB, and `linux` and `rootfs`, which are other names of the
 running slot. Find a partition by its name in `/proc/mtd`, never by its number.
 
-`/proc/mtd` of a unit of the user, 2026-12-25: all 14 names in this order, all sizes as in the
-table, erase size 4 KB. The four placeholders are `Partition_008` to `Partition_011`. The
-board and the firmware of that unit are not recorded yet, so the status stays `odi`.
+Read on a unit of the user on 2026-12-25 over the serial console, status `observed`: stock
+version 230303 with changes of the user, Linux 2.6.30.9. The label of the board is not
+confirmed.
+
+| Item | Value |
+|---|---|
+| `/proc/mtd` | all 14 names in this order, sizes as in the table, erase size 4 KB. The placeholders are `Partition_008` to `Partition_011` |
+| Flash | ID C22017, 8 MB. U-Boot reports MXIC |
+| RAM, clocks | 32 MB DDR2, CPU 300 MHz, bus 200 MHz |
+| U-Boot | 2011.12, 14 July 2020, 5 s to stop it with a key |
+| Start of slot 1 | `bootm` at 0x94440000, `root=31:7` |
+| Trial | `boot_by_tryactive` sets `sw_tryactive` to 2, saves, writes 0xe7c00000 to 0xb8003268, then boots the slot |
+| Commit | `boot_by_commit` boots the slot of `sw_commit` and does not start the watchdog |
+| Shell | busybox 1.12.4 with all commands that `fwu.sh` needs. No `dd`, `head`, `free`, `wget`. `tftp` and `nc` are there |
 
 ## Controller
 

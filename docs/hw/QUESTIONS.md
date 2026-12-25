@@ -6,4 +6,4 @@ section 10. An answer goes to a page in `docs/hw/`, and the question gets a link
 | Nr | Question | Needed for | Already searched | Answer |
 |---|---|---|---|---|
 | Q1 | How does a program on a running stock system tell an M110, M114 and Z110 apart? For example a U-Boot variable, a `/proc` file or a flash value | the flasher must refuse an M11x image on a Z110. Until then it checks only the partition names and sizes | `docs/`, ODI OSS (one board only) | open |
-| Q2 | Is the partition table of `flash.md` the same on an M110 and an M114? | stage 2 | ODI OSS | partly: one unit has the same table (`flash.md`, "Partitions"). Open: which board it is, and the other board |
+| Q2 | Is the partition table of `flash.md` the same on an M110 and an M114? | stage 2 | ODI OSS | partly: a unit with stock 230303 has the same table (`flash.md`, "Partitions"). Open: the M114 |
