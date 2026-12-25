@@ -53,3 +53,4 @@
 - `tools/host-soak.sh`: long run of the host port over SSH.
 - `docs/hw/board-v2802rh-clone.md`: pins, parts and straps of a DIY ONT box, read in its design
   files. Not checked on a unit. Its 4 MB flash is too small for this firmware.
+- `.gitignore`: `/docs/board/`, the design files of other boards stay local.
