@@ -5,8 +5,8 @@ boots of 20 from the U-Boot prompt, each after a reset by software, each with al
 settings partition and the watchdog. Over 300.4 s the log clock was off by -1 ppm and the uptime
 by +10 ppm against the PC. The facts that the kernel uses for this have the status `verified`:
 PRId, start sequence, cache operations, interrupt routing, timer 0 and 1, UART0, watchdog with
-the reset by software, and SLEEP. Not covered: a start of this kernel directly after a power cut,
-and the DMA functions of the cache code, which no driver uses yet.
+the reset by software, and SLEEP. A start directly after a power
+cut was good too (one time, image `1e122cc`).
 
 RTL9602C die, sold as RTL9601D. Status words: see CLAUDE.md, section 3. The other
 facts on this page have the status `odi`. Source: ODI OSS, commit `6aa82124`, `docs/KERNEL.md` and

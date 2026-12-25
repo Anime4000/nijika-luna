@@ -128,6 +128,21 @@ for mode 4 and for the two signals:
 
 After that there was no more write in 172 s. So sync in mode 4 took less than 0.4 s.
 
+Rate change, the same unit, image and converter, 2026-12-25. The converter was switched four
+times while the unit ran, no reboot. Modes 1 and 4 have the status `verified` with it.
+
+| Change | No ping for | Sync after the write of the mode |
+|---|---|---|
+| 2.5G to 1G | 16.6 s | 8.1 s |
+| 1G to 2.5G | 8.1 s | 0.3 s |
+| 2.5G to 1G | 16.1 s | 8.1 s |
+| 1G to 2.5G | 9.0 s | 0.9 s |
+
+- The limit is 40 s. 5 s of each gap are the wait of the driver before it takes a loss for a
+  change of the host.
+- Six writes of a mode in 604 s: two at the start, one for each change. None in the last 376 s.
+- At the start after a power cut, sync in mode 4 took 4.3 s.
+
 ## Open, to check on a unit
 
 | Question | How |

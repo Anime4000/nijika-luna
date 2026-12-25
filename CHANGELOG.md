@@ -39,3 +39,5 @@
 - First network trial on an M110, image 1e122cc: 2.5G host found 11 s after the kernel start,
   ping without loss, SSH answers.
 - Test images have an empty root password, with a warning at the login. `ROOT_PW` sets one.
+- Host port, rate change test passed on an M110 with image 1e122cc: four changes between 2.5G and
+  1G, ping back after 8 to 17 s, limit 40 s.

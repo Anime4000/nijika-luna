@@ -13,7 +13,7 @@ stage are in `CLAUDE.md`, section 4.
 |---|---|
 | 1. Build | done. The image fits and passes test levels 1 to 4 |
 | 2. Boot | done on an M110: 20 boots of 20, and the clock is off by 1 ppm over 5 minutes. |
-| 3. Host port | works on an M110 with a 2.5G host: ping and SSH. The tests of the host port table in `CLAUDE.md` are open |
+| 3. Host port | works on an M110: ping, SSH, and it follows a host between 1G and 2.5G in 8 to 17 s. Other tests of the host port table in `CLAUDE.md` are open |
 
 ## Build
 
