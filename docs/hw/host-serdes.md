@@ -167,9 +167,7 @@ Tests of the host port table in CLAUDE.md, the same unit and converter at 2.5G, 
 | Fixed mode 1, which the host does not have | after 60 s mode 4 and the detection, no ping for 61 s. The setting stays 1 |
 | Mode 8 | one write of the mode. None after that in 33 s, with the same value again, a restart of syslogd, klogd and the watchdog service, and a save of settings. Change to auto: none |
 | Host at 2.5G that sends nothing: PC cable out of the converter for 16 min 14 s | no write, no mode change, ping at once after it |
-| Start value 0, 1, 3, 4, 5, 7, one boot each | mode 4 after 10.7 to 11.1 s in each |
-| Start value 6 | failed: stayed in mode 6, with sync and ping. Mode 6 is for a set mode only. Fixed after that image, to be repeated |
-| Start value 2 | not run, to be repeated |
+| Start value 0 to 7, one boot each. 2 and 6 with image `77e3c1b` | mode 4 in each. 11 to 14 s with traffic, 21 s with a host that sends nothing |
 | The same setting again, restart of services, a save, in auto | no write |
 | Modes 3, 7 and values that do not exist | refused, no write |
 
@@ -179,8 +177,11 @@ have started a new round, with writes.
 The start value was given in `host_last`, which goes before `LAN_SDS_MODE`. The reading of the
 stock key is tested without a unit (`test/user.sh`). The converter works in mode 4 and in mode 6.
 
-Open: mode 8 for 24 h, 20 cuts of the signal, a host that comes 15 minutes after the boot, and
-the two start values above. The converter also powers the stick, so the cuts and the late host
+With the image before, the start value 6 led to mode 6, with sync and ping. Mode 6 is for a set
+mode only, so that was a fault of the driver.
+
+Open: mode 8 for 24 h, 20 cuts of the signal, and a host that comes 15 minutes after the boot.
+The converter also powers the stick, so the cuts and the late host
 need another host, for example a router that can switch its SFP port off by command, or a
 board with its own supply.
 

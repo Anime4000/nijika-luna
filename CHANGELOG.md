@@ -48,3 +48,4 @@
   it is set. Found by the boot test with all start values.
 - hostport service: no write to the settings at a shutdown.
 - Boot test: up to 25 hours.
+- Host port, start value test passed on an M110: mode 4 with each value from 0 to 7.
