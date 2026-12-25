@@ -1,7 +1,15 @@
 # SoC: CPU, memory, boot
 
-RTL9602C die, sold as RTL9601D. Status words: see CLAUDE.md, section 3. All facts on
-this page have the status `odi`. Source: ODI OSS, commit `6aa82124`, `docs/KERNEL.md` and
+**Checked on a unit.** M110 of the user, image `644c677`, 2026-12-25, `tools/boot-test.py`: 20
+boots of 20 from the U-Boot prompt, each after a reset by software, each with all services, the
+settings partition and the watchdog. Over 300.4 s the log clock was off by -1 ppm and the uptime
+by +10 ppm against the PC. The facts that the kernel uses for this have the status `verified`:
+PRId, start sequence, cache operations, interrupt routing, timer 0 and 1, UART0, watchdog with
+the reset by software, and SLEEP. Not covered: a start after a power cut (one was seen, not
+counted), and the DMA functions of the cache code, which no driver uses yet.
+
+RTL9602C die, sold as RTL9601D. Status words: see CLAUDE.md, section 3. The other
+facts on this page have the status `odi`. Source: ODI OSS, commit `6aa82124`, `docs/KERNEL.md` and
 `kernel/extra/arch/mips/`. Its unit is an ODI DFP-34X-2C2, not an M110.
 
 ## CPU

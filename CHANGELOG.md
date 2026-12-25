@@ -27,3 +27,5 @@
 - Early console: no lost characters. The limit for the wait was used up by a long log.
 - Boot test: `nijika.boottest=<seconds>` on the kernel command line reports the state, runs for
   that time and reboots. `tools/boot-test.py` does it many times from the U-Boot prompt.
+- Stage 2 passed on an M110 with image 644c677: 20 boots of 20, log clock off by 1 ppm over
+  5 minutes.

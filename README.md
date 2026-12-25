@@ -6,13 +6,14 @@ Half-Bridge on the L34 engine, TR-069.
 
 ## State
 
-Nothing here runs on a unit yet. The order of work and the pass condition of each
+The firmware starts on an M110, but has no network yet. The order of work and the pass condition of each
 stage are in `CLAUDE.md`, section 4.
 
 | Stage | State |
 |---|---|
 | 1. Build | done. The image fits and passes test levels 1 to 4 |
-| 2. Boot | the drivers are there and pass tests without a unit. A unit starts it up to the login on the serial port. Open: 20 boots of 20, and the clock over 5 minutes |
+| 2. Boot | done on an M110: 20 boots of 20, and the clock is off by 1 ppm over 5 minutes. Serial console only |
+| 3. Host port | not started |
 
 ## Build
 
