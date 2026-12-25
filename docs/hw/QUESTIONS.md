@@ -1,0 +1,9 @@
+# Open questions
+
+Questions of implementation sessions. A research session answers them, see CLAUDE.md,
+section 10. An answer goes to a page in `docs/hw/`, and the question gets a link to it.
+
+| Nr | Question | Needed for | Already searched | Answer |
+|---|---|---|---|---|
+| Q1 | How does a program on a running stock system tell an M110, M114 and Z110 apart? For example a U-Boot variable, a `/proc` file or a flash value | the flasher must refuse an M11x image on a Z110. Until then it checks only the partition names and sizes | `docs/`, ODI OSS (one board only) | open |
+| Q2 | Is the partition table of `flash.md` the same on an M110 and an M114? | stage 2 | ODI OSS | open. Read `/proc/mtd` on a unit |
