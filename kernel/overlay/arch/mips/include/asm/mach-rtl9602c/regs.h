@@ -14,7 +14,7 @@
 
 #define RTL9602C_PHYS(kseg1_addr)	((kseg1_addr) & 0x1fffffff)
 
-/* UART0 -- 8250-compatible, 32-bit register stride (regshift 2) */
+/* UART0 -- 8250-compatible, one byte in bits 31:24 of each 32-bit word */
 #define RTL9602C_UART0_BASE	RTL9602C_PHYS(0xB8002000)
 #define RTL9602C_UART0_THR	(RTL9602C_UART0_BASE + 0x000)
 #define RTL9602C_UART0_LSR	(RTL9602C_UART0_BASE + 0x014)

@@ -37,6 +37,11 @@ confirmed.
 | Commit | `boot_by_commit` boots the slot of `sw_commit` and does not start the watchdog |
 | Shell | busybox 1.12.4 with all commands that `fwu.sh` needs. No `dd`, `head`, `free`, `wget`. `tftp` and `nc` are there |
 
+Trial of 2026-12-25 on this unit, status `verified`: `fwu.sh` of this repository wrote slot
+0 from the stock firmware. `sw_tryactive=0` started slot 0 one time. The kernel did not come up
+to its services, and the watchdog reset the unit 44 s after "Starting kernel". The next start
+was slot 1, without any action.
+
 ## Controller
 
 SPI controller at 0x18001200 (physical), read window at 0x14000000, 32 MB. U-Boot sets the

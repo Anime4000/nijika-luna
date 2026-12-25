@@ -22,3 +22,5 @@
 - Flash driver: the name of the flash comes from `mtdparts=`. U-Boot of the M110 calls it
   `physmap-flash`, and with a fixed name no partition was found.
 - `docs/hw/flash.md`: partitions, U-Boot and boot slots as read on a unit with stock 230303.
+- Serial console: byte access to the UART, as the HSGQ sticks need it. The first trial boot
+  on a unit had no output and ended in a watchdog reset. A second trial is open.

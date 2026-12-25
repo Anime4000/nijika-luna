@@ -43,13 +43,18 @@ it stops before any console works, so stage 2 needs an entry for 0xdc.
 
 | Block | Physical address | Note |
 |---|---|---|
-| UART0 | 0x18002000 | 8250 type, one register each 4 bytes, clock 200 MHz, 115200 8N1 |
+| UART0 | 0x18002000 | 8250 type, one register each 4 bytes, clock 200 MHz, 115200 8N1. Access below |
 | Interrupt controller | 0x18003000 | below |
 | Timers | 0x18003200 | below |
 | Watchdog | 0x18003260 | below |
 | SPI flash controller | 0x18001200 | `flash.md` |
 
 The bus clock of UART and timers is 200 MHz.
+
+Each UART register is one byte in bits 31:24 of its word, so it is read and written as a
+byte at the word address. Status `verified` by the earlier firmware of the user on an HSGQ
+stick, 2026-11-13 (rtl9601-nijika-luna, `patches/odi-oss/0001`). The board file of ODI OSS
+writes 32-bit words. On an HSGQ stick that gives no readable output.
 
 ## Caches
 

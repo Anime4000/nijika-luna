@@ -12,7 +12,7 @@ stage are in `CLAUDE.md`, section 4.
 | Stage | State |
 |---|---|
 | 1. Build | done. The image fits and passes test levels 1 to 4 |
-| 2. Boot | the drivers are there and pass tests without a unit. No boot on a unit yet |
+| 2. Boot | the drivers are there and pass tests without a unit. The first trial on a unit did not come up |
 
 ## Build
 

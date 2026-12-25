@@ -70,15 +70,19 @@ void __init prom_init(void)
 	}
 }
 
-/* Console before the serial driver. A dead UART must not stop the boot. */
+/*
+ * Console before the serial driver. Each UART register is one byte in bits 31:24 of
+ * its word, which is the byte at the word address. The time of all waits together is
+ * limited: a UART that does not answer must not use up the time of the watchdog.
+ */
 void prom_putchar(char c)
 {
-	int i;
+	static int patience = 1000000;
 
-	for (i = 0; i < 100000; i++)
-		if (__raw_readl(reg(RTL9602C_UART0_LSR)) & RTL9602C_UART0_LSR_THRE)
+	while (!(__raw_readb(reg(RTL9602C_UART0_LSR)) & RTL9602C_UART0_LSR_THRE))
+		if (patience <= 0 || !--patience)
 			break;
-	__raw_writel((unsigned char)c, reg(RTL9602C_UART0_THR));
+	__raw_writeb(c, reg(RTL9602C_UART0_THR));
 }
 
 /* Called before the init code is freed: no line of it may stay in the cache */
@@ -128,7 +132,7 @@ static struct plat_serial8250_port uart_data[] = {
 		.irq		= RTL9602C_VIRQ(RTL9602C_IRQ_UART0),
 		.uartclk	= RTL9602C_LX_HZ,
 		.regshift	= 2,
-		.iotype		= UPIO_MEM32,
+		.iotype		= UPIO_MEM,	/* bytes, see prom_putchar() */
 		.flags		= UPF_SKIP_TEST | UPF_IOREMAP | UPF_FIXED_TYPE,
 		.type		= PORT_16550A,
 	},
