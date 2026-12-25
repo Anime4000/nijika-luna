@@ -35,3 +35,4 @@
 - Host port: own driver with detection of the SerDes mode, `HOST_MODE` in
   `/etc/config/nijika/settings` (auto, 1, 4, 6, 8) and the state in `/proc/nijika_host`. The
   SGMII modes 3 and 7 are not tried yet. Not run on a unit yet.
+- Log: klogd waits for syslogd. Before, the kernel log of the boot could be missing in logread.

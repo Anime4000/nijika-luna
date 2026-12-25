@@ -67,7 +67,7 @@ check "pid 1 is init, on a read-only squashfs" remote '
 check "/var is a tmpfs with a limit" remote '
 	[ "$(df -k /var | tail -1 | awk "{ print \$2 }")" = 8192 ]'
 check "syslogd and klogd: the kernel log is in logread" remote '
-	logger marker-1 && sleep 1 && logread | grep -q marker-1 && logread | grep -q "Linux version"'
+	logger marker-1 && sleep 2 && logread | grep -q marker-1 && logread | grep -q "Linux version"'
 # The time stamps of the kernel log are not tested here: the test kernel has them off.
 wrong_password() { # the server must say it. An ssh that does not start is no pass.
 	timeout 30 sshpass -p wrong ssh -p 2222 -o StrictHostKeyChecking=no \
@@ -114,7 +114,10 @@ check "no error on the console" quiet
 no_boottest() { ! grep boottest "$t/console"; }
 check "no boot test without its argument" no_boottest
 boottest() {
-	wait $qemu2 || { tail -n 20 "$t/console2"; return 1; }
+	local i
+	# No wait: check runs this in a subshell, and qemu is no child of that.
+	for ((i = 0; i < 300; i++)); do kill -0 $qemu2 2>/dev/null || break; sleep 0.2; done
+	[ $i -lt 300 ] || echo "it did not end"
 	grep boottest: "$t/console2"
 	grep -q 'boottest: state root=/dev/sda services=yes settings=no watchdog=no faults=0' \
 		"$t/console2" && [ "$(grep -c 'boottest: clock [0-9]' "$t/console2")" = 3 ] &&

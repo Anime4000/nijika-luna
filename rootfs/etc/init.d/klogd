@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# init starts the services at the same time. Before syslogd listens, the messages of the
+# kernel would be lost.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+until [ -S /dev/log ]; do sleep 1; done
+exec klogd -n
