@@ -232,6 +232,11 @@ static void step_stay(bool sync, bool signal)
 
 	if (sync) {
 		bad_since = 0;
+		/* A host that was silent sends now: the mode is proven. */
+		if (last_good != mode && rx_frames() != frames) {
+			last_good = mode;
+			reason = "host found";
+		}
 		return;
 	}
 	if (!bad_since || dark != !signal) {

@@ -178,7 +178,10 @@ int main(void)
 	unplug(); boot(); plug(HISGMII, false, 1000); run(60000);
 	CHECK(good(HISGMII));
 	w = writes; run(600000);
-	CHECK(good(HISGMII) && writes == w);
+	CHECK(good(HISGMII) && writes == w && last_good == 0);
+	/* When it sends at last, the mode is noted as good, still without a write */
+	peer.talks = true; run(2000);
+	CHECK(good(HISGMII) && writes == w && last_good == HISGMII);
 
 	/* The same value again, and auto while it is auto, write nothing */
 	CHECK(set("auto") == 0 && writes == w);
