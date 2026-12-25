@@ -1,0 +1,79 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Test level 1: what runs with the programs of the PC. There is no own C code yet. Its
+# tests, with the sanitizers and the register model, belong here.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+# shellcheck source=test/lib.sh
+. test/lib.sh
+
+check "shellcheck: scripts of the PC" shellcheck -x -S warning build.sh test/*.sh
+check "shellcheck: scripts of the unit" shellcheck -s sh -S warning -e SC2046,SC2154 \
+	image/fwu.sh rootfs/etc/init.d/*
+
+no_apostrophe() { ! grep -nE "^[[:space:]]*#.*'" "$@"; }
+check "no apostrophe in a shell comment" no_apostrophe build.sh image/fwu.sh \
+	rootfs/etc/init.d/* test/*.sh sources.conf
+
+ascii() { ! LC_ALL=C grep -rnP '[^\x00-\x7f]' "$@"; }
+check "only ASCII" ascii build.sh sources.conf README.md CHANGELOG.md docs image kernel \
+	packages rootfs test tools
+
+pinned() {
+	# shellcheck source=sources.conf
+	. ./sources.conf
+	for s in $(sed -n 's/^\([A-Z]*\)_FILE=.*/\1/p' sources.conf); do
+		eval "f=\$${s}_FILE h=\$${s}_SHA256 u=\$${s}_URL v=\$${s}_VERSION"
+		# shellcheck disable=SC2154 # set by the eval
+		[ "${#h}" = 64 ] || { echo "$s: no SHA-256"; return 1; }
+		# shellcheck disable=SC2154
+		case $f in *"$v"*) ;; *) echo "$s: $f is not version $v"; return 1 ;; esac
+		# shellcheck disable=SC2154
+		case $u in ""|https://*/"$f") ;; *) echo "$s: URL and file"; return 1 ;; esac
+	done
+}
+check "each source has a version and a hash" pinned
+
+if [ -f build/kernel.config ]; then
+	check "file systems: unit kernel and test kernel" sh test/fs_options.sh \
+		build/kernel.config /opt/nijika/share/nijika/malta/config
+	check "a missing file system is found" sh -c '
+		grep -v ^CONFIG_TMPFS=y build/kernel.config >/tmp/config
+		! sh test/fs_options.sh /tmp/config'
+else
+	skip "file systems: no kernel is built"
+fi
+
+echo "-- flasher, with $(readlink -f /bin/sh)"
+if out=$(sh test/fwu.sh "$PWD/image/fwu.sh" /bin/sh); then
+	echo "$out"; pass "flasher"
+else echo "$out"; bad "flasher"; fi
+
+image=$(ls out/*.image 2>/dev/null)
+if [ -f "$image" ]; then
+	d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+	tar xf "$image" -C "$d"
+	check "image: five members in order" test "$(tar tf "$image" | tr '\n' ' ')" = \
+		"fwu.sh fwu_ver md5.txt rootfs uImage "
+	# The old tar of the stock firmware wants the magic and the mode of GNU tar.
+	check "image: GNU tar header" test "$(dd if="$image" bs=1 skip=257 count=8 2>/dev/null |
+		od -An -tx1 | tr -d ' ')" = 7573746172202000
+	check "image: checksums" sh -c "cd '$d' && md5sum -c md5.txt"
+	check "image: kernel fits" test "$(stat -c %s "$d/uImage")" -le 1359872
+	check "image: rootfs fits" test "$(stat -c %s "$d/rootfs")" -le 2572288
+	check "image: U-Boot header and data checksum" mkimage -l "$d/uImage"
+	check "image: kernel unpacks to the built one" sh -c "
+		tail -c +65 '$d/uImage' | xz --format=lzma -dc | cmp - build/linux.bin"
+	check "image: the time stamp of the log is on" grep -qx CONFIG_PRINTK_TIME=y \
+		build/kernel.config
+	stub() {
+		if grep -qx CONFIG_NIJIKA_BOARD_STUB=y build/kernel.config; then
+			grep -q -- '-stub$' "$d/fwu_ver"
+		else ! grep -q -- '-stub$' "$d/fwu_ver"; fi
+	}
+	check "image: a stub kernel is marked" stub
+else
+	skip "image: none is built"
+fi
+finish "test level 1"

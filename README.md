@@ -9,6 +9,19 @@ Half-Bridge on the L34 engine, TR-069.
 Nothing here runs on a unit yet. The order of work and the pass condition of each
 stage are in `CLAUDE.md`, section 4.
 
+| Stage | State |
+|---|---|
+| 1. Build | done. The image fits and passes test levels 1 to 4 |
+| 2. Boot | not started. The kernel has no board drivers, so the image is a build test that the flasher refuses |
+
+## Build
+
+```
+./build.sh
+```
+
+Needs, steps, tests and names of the image: `docs/build.md`. Sizes: `docs/size.md`.
+
 ## Targets
 
 | Target | Form | Order |

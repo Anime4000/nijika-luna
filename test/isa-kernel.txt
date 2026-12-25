@@ -1,0 +1,13 @@
+# Instructions of vmlinux that isa-allowlist reports as not verified, and that are
+# accepted. Encoding, function ("*" is any), reason. test/isa.sh refuses each other
+# one. This is no part of the allow list: no program may use this table.
+#
+# These three are names that objdump has for instructions on the allow list.
+00000040 *                  sll $0,$0,1, printed as ssnop
+000000c0 *                  sll $0,$0,3, printed as ehb
+42000010 *                  rfe, printed as c0 0x10
+# These are in handlers for exceptions that this CPU does not have. They never run.
+4200001f ejtag_return       deret, debug exception of EJTAG
+783e1059 do_msa_fpe         MSA vector unit
+787e0859 handle_msa_fpe_int MSA vector unit
+41012801 do_mt              MIPS MT threads

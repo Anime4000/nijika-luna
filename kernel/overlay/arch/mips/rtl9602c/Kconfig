@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+if MACH_RTL9602C
+
+config NIJIKA_BOARD_STUB
+	bool
+	default y
+	help
+	  The board code has no interrupt, timer, cache or flash driver. The
+	  kernel links and shows its size, but it does not boot. The image
+	  build reads this symbol and marks the image, and the flasher refuses
+	  a marked image. To be removed when the drivers are there.
+
+endif

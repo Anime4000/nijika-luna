@@ -1,0 +1,87 @@
+# Build
+
+```
+./build.sh
+```
+
+It needs an x86-64 PC with Docker, `git` and `curl`, and about 3 GB of disk. No root, but
+the user must be allowed to use Docker. Test level 3 also needs `bwrap` and the binfmt
+entry `qemu-mips` with flag F (Debian and Ubuntu: `qemu-user-static` or `qemu-user-binfmt`).
+Without them it prints `SKIP`, and the level fails.
+
+| Step | Result |
+|---|---|
+| `toolchain` | nijika-toolchain, unpacked in `build/nijika` |
+| `kernel`, `busybox`, `dropbear` | `build/uImage`, `build/vmlinux`, `build/*.elf`. `packages` runs the three at the same time |
+| `rootfs` | `build/rootfs`, `build/rootfs.img` |
+| `image` | size check, test level 2, then `out/*.image` with `SHA256SUMS` and `size.txt` |
+| `test` | the test levels 1 to 4 at the same time. `test1` to `test4` run one |
+
+- A finished package step runs again when its inputs or its code changed. To start from
+  zero, delete `build/`.
+- The sources are fetched on the PC. The build runs in `tools/root/Dockerfile`, a Debian
+  image by digest with packages of one date, without a network.
+- The toolchain is not published. Put its archive in `dl/`, or give the path in
+  `NIJIKA_TOOLCHAIN`. The hash in `sources.conf` is checked in both cases.
+- The name and all dates in the image come from the last commit. A tree with changes gives
+  a name with `-dirty`.
+- The root password is made at the first build and stays in `out/root-password.txt`.
+  `ROOT_PW` sets another one. The image has only its SHA-512 crypt hash.
+- With the same commit and password, the image has the same bytes.
+
+## Image
+
+| File name | Meaning |
+|---|---|
+| `nijika-luna-test-<date>-<commit>-m110.image` | test image |
+| the same with `-stub` | build test: the kernel has no board drivers and cannot start. `fwu.sh` refuses it |
+
+`CONFIG_NIJIKA_BOARD_STUB` in the kernel decides this. Stage 2 removes it.
+
+## Target flags
+
+`flags.mk` of the toolchain, plus `-fno-schedule-insns2` until the probe of the toolchain
+for a load after a multiply or divide ran on a unit. The compiled libc and libgcc of the
+toolchain do not have this flag.
+
+## Instruction gate
+
+The programs must pass `isa-allowlist`. The kernel must pass `isa-audit`, and what
+`isa-allowlist` reports for it must be in `test/isa-kernel.txt`, with encoding and function.
+That table has two kinds of lines: `sll` and `rfe`, which `objdump` prints under other names,
+and instructions in handlers for exceptions that this CPU does not have. No program may
+use the table.
+
+## Tests
+
+| Level | File | What it needs |
+|---|---|---|
+| 1 | `test/host.sh`, `test/fwu.sh`, `test/fs_options.sh` | build root |
+| 2 | `test/isa.sh`, `test/isa_self.sh` | build root |
+| 3 | `test/user.sh`, and `test/fwu.sh` with the MIPS busybox | the PC, see above |
+| 4 | `test/system.sh` | build root |
+
+Not covered by them:
+
+- The kernel of the unit is built, checked and unpacked, but never started.
+- The settings partition: qemu has no such flash, so level 4 tests the case without it.
+- The time stamps of the kernel log: the test kernel has them off. Level 1 checks that the
+  option is on in the unit kernel.
+- `fwu.sh` with the shell and commands of the stock firmware.
+
+## Sources
+
+Each hash in `sources.conf` is written only after the archive passed `gpg --verify` with
+the signature of its project. Checked on 2026-12-25, all good:
+
+| Archive | Signer | Primary key |
+|---|---|---|
+| `linux-6.18.71.tar.xz` (over the unpacked `.tar`) | Greg Kroah-Hartman | `647F28654894E3BD457199BE38DBBDC86092693E` |
+| `busybox-1.38.0.tar.bz2` | Denis Vlasenko | `C9E9416F76E610DBD09D040F47B70C55ACC9965B` |
+| `dropbear-2026.95.tar.bz2` | Dropbear SSH Release Signing | `F7347EF2EE2E07A267628CA944931494F29C6773` |
+
+The hash of the kernel is also in `sha256sums.asc` of kernel.org. The dropbear key comes
+from the server of the project and is the same on `keyserver.ubuntu.com`.
+
+For a new version: get archive and signature, compare the primary key with the table,
+verify, write the hash, update this page.

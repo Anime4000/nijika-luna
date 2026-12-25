@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# SSH server, on the management address only. init starts it again when it ends.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+dir=/etc/config/nijika/ssh
+addr=192.168.1.1
+
+until ip addr show | grep -q "inet $addr/"; do sleep 5; done
+
+mkdir -p "$dir"
+chmod 700 "$dir"
+key=$dir/host_ed25519
+if [ ! -s "$key" ]; then
+	# A name of its own until it is complete: a power cut leaves no half key.
+	rm -f "$key.new"
+	dropbearkey -t ed25519 -f "$key.new" >/dev/null && mv "$key.new" "$key"
+fi
+# -D: the file authorized_keys of the user is in this directory too
+exec dropbear -F -r "$key" -D "$dir" -p "$addr:22"

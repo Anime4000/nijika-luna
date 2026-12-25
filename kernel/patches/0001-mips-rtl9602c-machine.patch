@@ -1,0 +1,44 @@
+Subject: mips: add the entry points of the RTL9602C machine
+
+The machine choice, its Kconfig file and its platform directory. The code is
+in the overlay.
+
+--- a/arch/mips/Kconfig
++++ b/arch/mips/Kconfig
+@@ -352,6 +352,18 @@
+ 	select SYS_SUPPORTS_LITTLE_ENDIAN
+ 	select USE_GENERIC_EARLY_PRINTK_8250
+ 
++config MACH_RTL9602C
++	bool "Realtek RTL9602C PON SoC"
++	select DMA_NONCOHERENT
++	select NO_IOPORT_MAP
++	select SYS_HAS_CPU_R3000
++	select SYS_SUPPORTS_32BIT_KERNEL
++	select SYS_SUPPORTS_BIG_ENDIAN
++	select MIPS_L1_CACHE_SHIFT_5
++	help
++	  Realtek RTL9602C, sold as RTL9601D: a GPON ONU SoC with a Lexra
++	  RLX5281 CPU, an R3000 with some MIPS II instructions.
++
+ config MACH_DECSTATION
+ 	bool "DECstations"
+ 	select BOOT_ELF32
+@@ -1071,6 +1083,7 @@
+ source "arch/mips/mobileye/Kconfig"
+ source "arch/mips/pic32/Kconfig"
+ source "arch/mips/ralink/Kconfig"
++source "arch/mips/rtl9602c/Kconfig"
+ source "arch/mips/sgi-ip27/Kconfig"
+ source "arch/mips/sibyte/Kconfig"
+ source "arch/mips/txx9/Kconfig"
+--- a/arch/mips/Kbuild.platforms
++++ b/arch/mips/Kbuild.platforms
+@@ -23,6 +23,7 @@
+ platform-$(CONFIG_PIC32MZDA)		+= pic32/
+ platform-$(CONFIG_RALINK)		+= ralink/
+ platform-$(CONFIG_MIKROTIK_RB532)	+= rb532/
++platform-$(CONFIG_MACH_RTL9602C)	+= rtl9602c/
+ platform-$(CONFIG_SGI_IP22)		+= sgi-ip22/
+ platform-$(CONFIG_SGI_IP27)		+= sgi-ip27/
+ platform-$(CONFIG_SGI_IP28)		+= sgi-ip22/

@@ -1,0 +1,376 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Builds the firmware image and runs the tests that need no unit.
+#
+#     ./build.sh                build the image, then test levels 1 to 4
+#     ./build.sh <step...>      only these steps
+#
+# Steps: toolchain kernel busybox dropbear rootfs image test
+#        test1 test2 test3 test4 (one level each)
+#
+# On the PC it gets the sources (sources.conf) and makes the build root
+# (tools/root/Dockerfile). The build runs in that root, as the calling user and
+# without a network. kernel, busybox and dropbear run at the same time. All
+# output is in build/ and out/. A finished step runs again when its inputs
+# changed. Details: docs/build.md.
+#
+# Environment: JOBS, ROOT_PW, KCONFIG_ADD (options for a size measurement),
+# NIJIKA_TOOLCHAIN (path of the toolchain archive).
+set -euo pipefail
+cd "$(dirname "$0")"
+TOP=$PWD
+# shellcheck source=sources.conf
+. ./sources.conf
+
+JOBS=${JOBS:-$(nproc)}
+KERNEL_PART=1359872
+ROOTFS_PART=2572288
+BOARD=m110
+
+say() { printf '== %s\n' "$*"; }
+die() { echo "build.sh: $*" >&2; exit 1; }
+
+# ------------------------------------------------------------------ on the PC
+
+check_hash() { [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]; }
+
+fetch() { # fetch <name in sources.conf>
+	local url=$1_URL sha=$1_SHA256 file=$1_FILE f
+	url=${!url}; sha=${!sha:-}; f=dl/${!file}
+	[ -n "$sha" ] || die "$1: no hash in sources.conf"
+	if [ ! -f "$f" ] && [ "$1" = TOOLCHAIN ] && [ -n "${NIJIKA_TOOLCHAIN:-}" ]; then
+		cp "$NIJIKA_TOOLCHAIN" "$f"
+	fi
+	if [ ! -f "$f" ]; then
+		[ -n "$url" ] || die "$f is missing and has no URL, see docs/build.md"
+		say "fetch ${f#dl/}"
+		curl -fsSL --retry 5 -o "$f.part" "$url"
+		check_hash "$f.part" "$sha" || die "$f.part: wrong SHA-256"
+		mv "$f.part" "$f"
+	fi
+	check_hash "$f" "$sha" || die "$f: wrong SHA-256"
+}
+
+in_docker() { # in_docker <step>: this script again, in the build root
+	# ssh wants a name for the user
+	echo "nijika:x:$(id -u):$(id -g)::/tmp:/bin/sh" >"build/passwd.$1"
+	docker run --rm --init --network none --user "$(id -u):$(id -g)" \
+		-e HOME=/tmp -e NIJIKA_IN_ROOT=1 -e JOBS="$JOBS" -e LC_ALL=C -e TZ=UTC \
+		-e SOURCE_DATE_EPOCH="$EPOCH" -e VERSION="$VERSION" \
+		-e ROOT_PW="${ROOT_PW:-}" -e KCONFIG_ADD="${KCONFIG_ADD:-}" \
+		-v "$PWD:/src:ro" -v "$PWD/build:/src/build" -v "$PWD/out:/src/out" \
+		-v "$PWD/build/passwd.$1:/etc/passwd:ro" \
+		-v "$PWD/build/nijika:/opt/nijika:ro" -w /src "$ROOT_TAG" \
+		bash ./build.sh "$1"
+}
+
+on_pc() {
+	local s pids=() p rc=0
+	mkdir -p dl build/logs build/nijika out
+	for s in TOOLCHAIN LINUX BUSYBOX DROPBEAR; do fetch $s; done
+	ROOT_TAG=nijika-luna-root:$({ cat tools/root/Dockerfile
+		echo "$ROOT_IMAGE $ROOT_SNAPSHOT"; } | sha256sum | cut -c1-12)
+	if ! docker image inspect "$ROOT_TAG" >/dev/null 2>&1; then
+		say "build root $ROOT_TAG"
+		docker build -q -t "$ROOT_TAG" --build-arg ROOT_IMAGE="$ROOT_IMAGE" \
+			--build-arg ROOT_SNAPSHOT="$ROOT_SNAPSHOT" tools/root
+	fi
+	# The date and the name come from the commit, not from the clock.
+	EPOCH=$(git log -1 --format=%ct)
+	VERSION=test-$(date -u -d "@$EPOCH" +%y%m%d)-$(git describe --always --dirty --abbrev=7)
+	if [ "$(cat build/nijika/.sha256 2>/dev/null)" != "$TOOLCHAIN_SHA256" ]; then
+		say toolchain
+		find build/nijika -mindepth 1 -delete
+		tar xf "dl/$TOOLCHAIN_FILE" -C build/nijika --strip-components=1
+		echo "$TOOLCHAIN_SHA256" >build/nijika/.sha256
+	fi
+	for s in "$@"; do
+		case $s in
+		toolchain) ;;
+		packages)
+			for p in kernel busybox dropbear; do in_docker "$p" & pids+=($!); done
+			for p in "${pids[@]}"; do wait "$p" || rc=1; done
+			[ "$rc" = 0 ] || die "a package failed" ;;
+		kernel|busybox|dropbear|rootfs|image) in_docker "$s" ;;
+		test1|test2|test4) in_docker "$s" ;;
+		test3) say "test level 3"; sh test/user.sh ;;
+		test) all_tests ;;
+		*) die "no step $s" ;;
+		esac
+	done
+}
+
+all_tests() { # the levels do not depend on each other: all at the same time
+	local n rc=0 pids=()
+	for n in 1 2 3 4; do
+		./build.sh "test$n" >"build/logs/test$n.log" 2>&1 & pids+=($!)
+	done
+	for n in 1 2 3 4; do
+		if wait "${pids[n - 1]}"; then
+			echo "level $n: $(tail -1 "build/logs/test$n.log")"
+			grep '^SKIP' "build/logs/test$n.log" || true
+		else
+			rc=1
+			echo "level $n: FAILED, end of build/logs/test$n.log:"
+			tail -30 "build/logs/test$n.log"
+		fi
+	done
+	[ "$rc" = 0 ] || die "tests failed"
+}
+
+# ---------------------------------------------------------------- in the root
+
+CROSS=/opt/nijika/bin/mips-linux-uclibc-
+
+run() { # run <log name> <command...>: full log in a file, its end on an error
+	local log=$TOP/build/logs/$1.log
+	shift
+	if ! "$@" >"$log" 2>&1; then
+		echo "FAILED: $* -- end of $log:" >&2
+		tail -40 "$log" >&2
+		exit 1
+	fi
+}
+
+# The flags of the toolchain, and one more until its probe for a load after a
+# multiply or divide ran on a unit (CLAUDE.md, section 9).
+target_flags() {
+	# shellcheck disable=SC2016 # for make
+	make -s -f /opt/nijika/share/nijika/flags.mk \
+		--eval='print: ; @echo $(NIJIKA_UCLIBC_ARCH_FLAGS) -fno-schedule-insns2' print
+}
+
+option_name() {
+	printf '%s\n' "$1" | sed -nE 's/^([A-Za-z0-9_]+)=.*/\1/p
+		s/^# ([A-Za-z0-9_]+) is not set$/\1/p'
+}
+check_options() { # check_options <.config> <options>: a dropped option is an error
+	local line name bad=0
+	while IFS= read -r line; do
+		name=$(option_name "$line")
+		[ -n "$name" ] || continue
+		grep -qxF -- "$line" "$1" && continue
+		# An option that is off can also be absent: its parent is off.
+		if [ "$line" = "# $name is not set" ] && ! grep -q "^$name=" "$1"; then
+			continue
+		fi
+		echo "want: $line" >&2
+		echo "have: $(grep -E "^(# )?${name}[= ]" "$1" || echo nothing)" >&2
+		bad=1
+	done <"$2"
+	[ "$bad" = 0 ] || die "$1 is not as $2 wants it"
+}
+
+fresh() { # fresh <step> <input file...>: false when the last build had these inputs
+	local step=$1
+	shift
+	KEY=$({ declare -f "do_$step" target_flags
+		# Only the kernel has the date in it.
+		[ "$step" != kernel ] || echo "$SOURCE_DATE_EPOCH ${KCONFIG_ADD:-}"
+		cat /opt/nijika/.sha256 "$@"; } | sha256sum)
+	if [ "$(cat "build/$step.key" 2>/dev/null)" = "$KEY" ]; then
+		say "$step: finished before"
+		return 1
+	fi
+	say "$step"
+	rm -f "build/$step.key"
+}
+finished() { echo "$KEY" >"build/$1.key"; }
+
+unpack() { # unpack <archive> <directory>
+	rm -rf "$2"; mkdir -p "$2"
+	tar xf "dl/$1" -C "$2" --strip-components=1
+}
+
+do_kernel() {
+	local src=build/linux m entry p tree
+	# A new tree only for a new version, a changed patch, or a file that came to or
+	# went from the overlay. Else make sees what changed.
+	tree=$({ echo "$LINUX_SHA256 $TOOLCHAIN_SHA256"; cat kernel/patches/*.patch
+		find kernel/overlay -type f | sort; } | sha256sum)
+	if [ "$(cat "$src/.nijika-tree" 2>/dev/null)" != "$tree" ]; then
+		unpack "$LINUX_FILE" "$src"
+		for p in kernel/patches/*.patch; do
+			patch -d "$src" -p1 --batch --forward --fuzz=0 <"$p" >/dev/null ||
+				die "$p does not apply"
+		done
+		echo "$tree" >"$src/.nijika-tree"
+	fi
+	rsync -rc kernel/overlay/ "$src/"
+	m=(make -C "$src" ARCH=mips CROSS_COMPILE="$CROSS" KCFLAGS="$(target_flags)"
+		KBUILD_BUILD_USER=nijika KBUILD_BUILD_HOST=nijika KBUILD_BUILD_VERSION=1
+		KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$SOURCE_DATE_EPOCH")")
+	{ cat kernel/config; printf '%b\n' "$KCONFIG_ADD"; } >build/kernel.options
+	run kernel-config "${m[@]}" KCONFIG_ALLCONFIG="$PWD/build/kernel.options" allnoconfig
+	check_options "$src/.config" build/kernel.options
+	run kernel-build "${m[@]}" -j"$JOBS" vmlinux
+	"${CROSS}objcopy" -O binary -R .note -R .comment -S "$src/vmlinux" build/linux.bin
+	xz --format=lzma -9 -c build/linux.bin >build/linux.bin.lzma
+	# The entry is not the load address, see docs/hw/soc.md.
+	entry=$(sed -n 's/^\([0-9a-f]*\) T kernel_entry$/\1/p' "$src/System.map")
+	[ -n "$entry" ] || die "no kernel_entry in System.map"
+	run uimage mkimage -A mips -O linux -T kernel -C lzma -a 80000000 -e "$entry" \
+		-n "Linux $LINUX_VERSION nijika" -d build/linux.bin.lzma build/uImage
+	cp "$src/.config" build/kernel.config
+	cp "$src/vmlinux" build/vmlinux
+}
+
+do_busybox() {
+	local src=build/busybox b
+	unpack "$BUSYBOX_FILE" "$src"
+	b=(make -C "$src" ARCH=mips CROSS_COMPILE="$CROSS" KCONFIG_NOTIMESTAMP=1)
+	{ cat packages/busybox/config
+		echo "CONFIG_EXTRA_CFLAGS=\"$(target_flags)\""; } >build/busybox.options
+	# Its allnoconfig takes no list. So: all off, add the list, and turn off again
+	# what came in with a default.
+	run busybox-allno "${b[@]}" allnoconfig
+	printf '%2000s' '' | tr ' ' '\n' >build/newlines
+	busybox_only "$src/.config"
+	run busybox-config1 "${b[@]}" oldconfig <build/newlines
+	busybox_only "$src/.config"
+	run busybox-config2 "${b[@]}" oldconfig <build/newlines
+	check_options "$src/.config" build/busybox.options
+	run busybox-build "${b[@]}" -j"$JOBS" busybox
+	cp "$src/busybox" build/busybox.elf
+}
+
+busybox_only() { # turn off each option that is on and not in the list, set the list
+	awk -F= 'NR == FNR { if (/^CONFIG_/) { want[$1] = $0 }; next }
+		/^CONFIG_/ && $1 in want { next }
+		/^# CONFIG_.* is not set$/ { split($0, w, " "); if (w[2] in want) next }
+		/^CONFIG_[A-Z0-9_]*=y$/ { print "# " $1 " is not set"; next }
+		{ print }
+		END { for (o in want) print want[o] }' build/busybox.options "$1" >"$1.new"
+	mv "$1.new" "$1"
+}
+
+do_dropbear() {
+	local src=build/dropbear
+	unpack "$DROPBEAR_FILE" "$src"
+	cp packages/dropbear/localoptions.h "$src/"
+	cd "$src"
+	# No login records: the libc has none and /var is RAM.
+	run dropbear-configure ./configure --host=mips-linux-uclibc \
+		--enable-static --enable-bundled-libtom --disable-zlib --disable-lastlog \
+		--disable-utmp --disable-utmpx --disable-wtmp --disable-wtmpx \
+		--disable-pututline --disable-pututxline \
+		CC="${CROSS}gcc" AR="${CROSS}ar" RANLIB="${CROSS}ranlib" STRIP="${CROSS}strip" \
+		CFLAGS="$(target_flags) -Os -ffile-prefix-map=$PWD=."
+	run dropbear-build make -j"$JOBS" MULTI=1 PROGRAMS="dropbear dropbearkey"
+	"${CROSS}strip" dropbearmulti
+	cd ../..
+	cp "$src/dropbearmulti" build/dropbear.elf
+}
+do_rootfs() {
+	local r=build/rootfs a f stub
+	say rootfs
+	rm -rf "$r"; umask 022
+	mkdir -p "$r"/{bin,sbin,dev,proc,sys,var,root}
+	cp -r rootfs/. "$r/"
+	install -m 755 build/busybox.elf "$r/bin/busybox"
+	# The names come from the program itself, so no link is without an applet.
+	qemu-mips-static build/busybox.elf --list-full >build/applets
+	while IFS= read -r a; do
+		mkdir -p "$r/$(dirname "$a")"
+		[ "$a" = bin/busybox ] || ln -s /bin/busybox "$r/$a"
+	done <build/applets
+	install -m 755 build/dropbear.elf "$r/sbin/dropbear"
+	ln -s dropbear "$r/sbin/dropbearkey"
+	ln -s /var/tmp "$r/tmp"
+	ln -s /var/config "$r/etc/config"
+	ln -s /var/etc/shadow "$r/etc/shadow"
+	root_password "$r/etc/shadow.default"
+	chmod 755 "$r"/etc/init.d/*
+	stub=no
+	grep -qx CONFIG_NIJIKA_BOARD_STUB=y build/kernel.config && stub=yes
+	{ echo "version=$VERSION"
+		echo "board=$BOARD"
+		echo "board_stub=$stub"
+		echo "kernel=$LINUX_VERSION"
+		echo "busybox=$BUSYBOX_VERSION"
+		echo "dropbear=$DROPBEAR_VERSION"
+		echo "toolchain=$TOOLCHAIN_VERSION"; } >"$r/etc/nijika-release"
+	for f in "$r/bin/busybox" "$r/sbin/dropbear"; do
+		! "${CROSS}readelf" -l "$f" | grep -q INTERP || die "$f is not static"
+	done
+	rm -f build/rootfs.img
+	run squashfs env -u SOURCE_DATE_EPOCH mksquashfs "$r" build/rootfs.img \
+		-comp xz -b 262144 -all-root -no-xattrs -noappend \
+		-mkfs-time "$SOURCE_DATE_EPOCH" -all-time "$SOURCE_DATE_EPOCH" \
+		-p "dev/console c 600 0 0 5 1" -p "dev/null c 666 0 0 1 3"
+}
+
+root_password() { # one password for each out/ directory, never in the repository
+	local pw=${ROOT_PW:-} f=out/root-password.txt salt
+	if [ -z "$pw" ] && [ -f "$f" ]; then pw=$(cat "$f"); fi
+	[ -n "$pw" ] || pw=$(openssl rand -hex 8)
+	(umask 077; printf '%s\n' "$pw" >"$f")
+	# From the password, so the same password gives the same image.
+	salt=$(printf 'nijika-luna %s' "$pw" | sha256sum | cut -c1-16)
+	printf 'root:%s:0:0:99999:7:::\n' \
+		"$(printf '%s\n' "$pw" | openssl passwd -6 -salt "$salt" -stdin)" >"$1"
+	chmod 600 "$1"
+}
+
+do_image() {
+	local p=build/pack k r name bad=0
+	say image
+	k=$(stat -c %s build/uImage); r=$(stat -c %s build/rootfs.img)
+	{ printf '%-7s %8d of %8d bytes, %8d free\n' uImage "$k" $KERNEL_PART $((KERNEL_PART - k))
+		printf '%-7s %8d of %8d bytes, %8d free\n' rootfs "$r" $ROOTFS_PART $((ROOTFS_PART - r))
+	} | tee out/size.txt
+	[ "$k" -le $KERNEL_PART ] || { echo "the kernel does not fit" >&2; bad=1; }
+	[ "$r" -le $ROOTFS_PART ] || { echo "the rootfs does not fit" >&2; bad=1; }
+	[ "$bad" = 0 ] || die "the image does not fit"
+	isa_gate
+	name=nijika-luna-$VERSION-$BOARD
+	grep -qx board_stub=no build/rootfs/etc/nijika-release || name=$name-stub
+	rm -rf "$p"; mkdir -p "$p"
+	cp build/uImage "$p/uImage"
+	cp build/rootfs.img "$p/rootfs"
+	install -m 755 image/fwu.sh "$p/fwu.sh"
+	echo "$name" >"$p/fwu_ver"
+	(cd "$p" && md5sum fwu.sh fwu_ver rootfs uImage >md5.txt)
+	rm -f out/*.image
+	tar --format=gnu --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 \
+		--numeric-owner --mode=go-w -cf "out/$name.image" -C "$p" \
+		fwu.sh fwu_ver md5.txt rootfs uImage
+	(cd out && sha256sum "$name.image" | tee SHA256SUMS)
+}
+
+isa_gate() { # test level 2: a hit stops the build
+	run isa env OBJDUMP="${CROSS}objdump" READELF="${CROSS}readelf" \
+		sh test/isa.sh build/rootfs build/vmlinux
+	tail -1 build/logs/isa.log
+}
+
+in_root() {
+	export PATH=/opt/nijika/bin:$PATH
+	case $1 in
+	kernel) mapfile -t overlay < <(find kernel/overlay -type f | sort)
+		if fresh kernel kernel/config kernel/patches/* "${overlay[@]}" sources.conf; then
+			do_kernel; finished kernel
+		fi ;;
+	busybox) if fresh busybox packages/busybox/config sources.conf; then
+			do_busybox; finished busybox
+		fi ;;
+	dropbear) if fresh dropbear packages/dropbear/localoptions.h sources.conf; then
+			do_dropbear; finished dropbear
+		fi ;;
+	rootfs|image) "do_$1" ;;
+	test1) say "test level 1"; sh test/host.sh ;;
+	test2) say "test level 2"
+		env CROSS="$CROSS" OBJDUMP="${CROSS}objdump" READELF="${CROSS}readelf" \
+			sh test/isa_self.sh
+		isa_gate ;;
+	test4) say "test level 4"; bash test/system.sh ;;
+	esac
+}
+
+if [ "${NIJIKA_IN_ROOT:-}" = 1 ]; then
+	in_root "$1"
+else
+	[ $# -gt 0 ] || set -- toolchain packages rootfs image test
+	on_pc "$@"
+fi

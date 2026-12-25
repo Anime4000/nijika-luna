@@ -1,0 +1,10 @@
+# busybox init. rcS runs first and init waits for it, so nothing in it may block.
+::sysinit:/etc/init.d/rcS
+# A login on the serial port, after Enter
+ttyS0::askfirst:/bin/login
+# init starts a service again when it ends
+::respawn:/sbin/syslogd -n -C64
+::respawn:/sbin/klogd -n
+::respawn:/etc/init.d/sshd
+::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/umount -a -r

@@ -1,0 +1,97 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Test level 3: the MIPS programs with qemu-mips-static, in a copy of the staged
+# rootfs. bubblewrap makes the root directory, so no root rights are needed. A
+# program started by a shell needs the binfmt entry of the PC, with flag F.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+# shellcheck source=test/lib.sh
+. test/lib.sh
+
+if ! grep -qs '^flags:.*F' /proc/sys/fs/binfmt_misc/qemu-mips; then
+	skip "no binfmt entry qemu-mips with flag F on this PC"
+	finish "test level 3"; exit 1
+fi
+command -v bwrap >/dev/null || { skip "no bwrap"; finish "test level 3"; exit 1; }
+[ -d build/rootfs ] || { bad "no build/rootfs"; finish "test level 3"; exit 1; }
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+cp -a build/rootfs "$t/root"
+cp -r image/fwu.sh test "$t/root/root/"
+
+# unit <command...>: in the rootfs, read-only as on the unit
+unit() {
+	timeout 60 bwrap --unshare-all --uid 0 --gid 0 --cap-add ALL --die-with-parent \
+		--ro-bind "$t/root" / --dev /dev --proc /proc --ro-bind /sys /sys --clearenv \
+		--setenv PATH /sbin:/bin:/usr/sbin:/usr/bin --chdir / "$@" </dev/null
+}
+shell() { unit /bin/sh -c "$1"; }
+
+check "the shell is big-endian MIPS" sh -c \
+	"readelf -h '$t/root/bin/busybox' | grep -q 'big endian'"
+links() {
+	n=0
+	find "$t/root" -type l >"$t/links"
+	while IFS= read -r l; do
+		to=$(readlink "$l")
+		case $to in
+		/var/*) continue ;; # made by rcS, tested below
+		/*) to=$t/root$to ;;
+		*) to=$(dirname "$l")/$to ;;
+		esac
+		[ -e "$to" ] || { echo "$l points to nothing"; return 1; }
+		n=$((n + 1))
+	done <"$t/links"
+	[ $n -gt 50 ]
+}
+check "no link points to nothing" links
+
+# Each word at the start of a command in our scripts must be something that this
+# shell can run.
+commands() {
+	sed -E 's/#.*//; s/"[^"]*"//g' rootfs/etc/init.d/* image/fwu.sh |
+		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
+		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
+		sort -u |
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear'
+}
+known() {
+	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
+	[ -z "$miss" ] || { echo "not in busybox: $miss"; return 1; }
+	[ "$(commands | wc -l)" -gt 15 ]
+}
+check "each command of the scripts is there" known
+
+boot() { # the first script, with real mounts in a namespace of its own
+	shell '
+		/etc/init.d/rcS || exit 1
+		[ -d /var/config/nijika ] || { echo "no settings directory"; exit 1; }
+		cmp /etc/shadow /etc/shadow.default || exit 1
+		[ "$(ls -ld /tmp/. | cut -c1-10)" = drwxrwxrwt ] || { echo "/tmp"; exit 1; }
+		echo x >/tmp/x || exit 1
+		grep -q "^tmpfs /var tmpfs" /proc/mounts || { echo "no tmpfs"; exit 1; }
+		ip addr show lo | grep -q 127.0.0.1 || { echo "lo"; exit 1; }
+		[ "$(hostname)" = nijika-luna ] || { echo "host name"; exit 1; }' >"$t/boot" 2>&1 ||
+		{ cat "$t/boot"; return 1; }
+	! grep -iE 'not found|applet|invalid|usage|mount:|denied' "$t/boot"
+}
+check "rcS runs without an error" boot
+
+own_password() {
+	shell 'mount -t tmpfs none /var && mkdir -p /var/config/nijika &&
+		echo "root:other:0:0:99999:7:::" >/var/config/nijika/shadow &&
+		sed "/^mount -t tmpfs/d" /etc/init.d/rcS | sh >/dev/null 2>&1
+		grep -q "^root:other:" /etc/shadow'
+}
+check "the password of the user wins" own_password
+
+check "host key: made and read" shell 'mount -t tmpfs none /var && mkdir /var/tmp &&
+	dropbearkey -t ed25519 -f /tmp/k >/dev/null 2>&1 && dropbearkey -y -f /tmp/k |
+	grep -q "^ssh-ed25519 "'
+
+echo "-- flasher, with the MIPS busybox"
+if out=$(shell 'mount -t tmpfs none /var && mkdir /var/tmp &&
+	sh /root/test/fwu.sh /root/fwu.sh /bin/sh'); then
+	echo "$out"; pass "flasher"
+else echo "$out"; bad "flasher"; fi
+finish "test level 3"

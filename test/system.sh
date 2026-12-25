@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Test level 4: the squashfs of the image with its init and services, in
+# qemu-system-mips -M malta with the test kernel of the toolchain. It says nothing
+# about the RTL9602C kernel and its drivers.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+# shellcheck source=test/lib.sh
+. test/lib.sh
+kernel=/opt/nijika/share/nijika/malta/vmlinux
+t=$(mktemp -d)
+trap 'kill $qemu 2>/dev/null; rm -rf "$t"' EXIT
+[ -f build/rootfs.img ] || { bad "no build/rootfs.img"; finish "test level 4"; exit 1; }
+# A disk has whole sectors.
+cp build/rootfs.img "$t/disk"; truncate -s %4096 "$t/disk"
+
+# The unit has 32 MB. This kernel is bigger, so its limit is 64.
+mkfifo "$t/serial.in" "$t/serial.out"
+cat "$t/serial.out" >"$t/console" &
+qemu-system-mips -M malta -m 64 -display none -vga none -no-reboot \
+	-serial "pipe:$t/serial" -monitor none \
+	-kernel "$kernel" -drive "file=$t/disk,format=raw,if=ide,snapshot=on" \
+	-append "console=ttyS0 root=/dev/sda ro panic=-1" \
+	-netdev "user,id=n,net=192.168.1.0/24,host=192.168.1.2,restrict=on,hostfwd=tcp:127.0.0.1:2222-192.168.1.1:22" \
+	-device pcnet,netdev=n,romfile= >"$t/qemu" 2>&1 &
+qemu=$!
+exec 9>"$t/serial.in"
+
+wait_for() { # wait_for <seconds> <pattern in the console>
+	local i
+	for ((i = 0; i < $1 * 5; i++)); do
+		grep -qE "$2" "$t/console" && return 0
+		kill -0 $qemu 2>/dev/null || return 1
+		sleep 0.2
+	done
+	return 1
+}
+remote() {
+	timeout 30 sshpass -f out/root-password.txt ssh -q -p 2222 -o StrictHostKeyChecking=no \
+		-o UserKnownHostsFile="$t/known" -o PreferredAuthentications=password \
+		-o ConnectTimeout=20 root@127.0.0.1 "$@" </dev/null
+}
+remote_retry() {
+	local i
+	for ((i = 0; i < 15; i++)); do remote "$@" && return 0; sleep 1; done
+	return 1
+}
+
+if wait_for 60 'rcS: done'; then pass "init runs rcS to its end"; else
+	bad "no end of rcS"; tail -n 30 "$t/console" "$t/qemu"; finish "test level 4"; exit 1
+fi
+check "the management address is set" grep -q 'rcS: management address 192.168.1.1' "$t/console"
+check "no settings partition: rcS says so and goes on" grep -q 'rcS: settings: no config' "$t/console"
+check "SSH: login with the password of the image" remote_retry true
+[ "$failed" = 0 ] || { tail -n 30 "$t/console"; finish "test level 4"; exit 1; }
+check "SSH: the host key is Ed25519" grep -q ' ssh-ed25519 ' "$t/known"
+check "pid 1 is init, on a read-only squashfs" remote '
+	[ "$(cat /proc/1/comm)" = init ] && grep -q " / squashfs ro" /proc/mounts &&
+	! touch /etc/x 2>/dev/null'
+check "/var is a tmpfs with a limit" remote '
+	[ "$(df -k /var | tail -1 | awk "{ print \$2 }")" = 8192 ]'
+check "syslogd and klogd: the kernel log is in logread" remote '
+	logger marker-1 && sleep 1 && logread | grep -q marker-1 && logread | grep -q "Linux version"'
+# The time stamps of the kernel log are not tested here: the test kernel has them off.
+wrong_password() { # the server must say it. An ssh that does not start is no pass.
+	timeout 30 sshpass -p wrong ssh -p 2222 -o StrictHostKeyChecking=no \
+		-o UserKnownHostsFile="$t/known" -o PreferredAuthentications=password \
+		-o NumberOfPasswordPrompts=1 root@127.0.0.1 true </dev/null 2>&1 |
+		grep "Permission denied"
+}
+check "a wrong password is refused" wrong_password
+check "SSH listens on the management address only" remote '
+	[ "$(netstat -tln | grep -c ":22 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:22 "'
+check "the image names its versions" remote 'grep -q ^kernel= /etc/nijika-release'
+
+respawn() {
+	local old new
+	old=$(remote 'pidof syslogd') || return 1
+	remote "kill $old"
+	sleep 2
+	new=$(remote 'pidof syslogd') || return 1
+	echo "$old, then $new"
+	[ -n "$new" ] && [ "$old" != "$new" ]
+}
+check "init starts syslogd again" respawn
+respawn_ssh() {
+	# The first dropbear is the server. Its end does not end this session.
+	remote 'p=$(ps | awk "/[d]ropbear -F/ { print \$1; exit }"); (sleep 1; kill $p) >/dev/null 2>&1 &' ||
+		return 1
+	sleep 3
+	remote_retry true
+}
+check "init starts dropbear again, with the same host key" respawn_ssh
+
+serial() {
+	printf '\r' >&9; wait_for 15 'login:' || return 1
+	printf 'root\r' >&9; wait_for 15 'Password:' || return 1
+	printf '%s\r' "$(cat out/root-password.txt)" >&9; sleep 3
+	printf 'echo serial-$((40 + 2))\r' >&9; wait_for 15 'serial-42'
+}
+check "serial port: login after Enter" serial
+quiet() { ! grep -E ': not found|applet not|Oops|Kernel panic|segfault|Segmentation' "$t/console"; }
+check "no error on the console" quiet
+
+remote reboot
+down() { local i; for ((i = 0; i < 75; i++)); do kill -0 $qemu 2>/dev/null || return 0; sleep 0.2; done; return 1; }
+check "reboot ends the system" down
+[ "$failed" = 0 ] || { echo "-- console"; tail -60 "$t/console"; }
+finish "test level 4"

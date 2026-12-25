@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Realtek RTL9602C with a Lexra RLX5281
+#
+# The target flags of the toolchain (flags.mk) come from build.sh in KCFLAGS.
+cflags-$(CONFIG_MACH_RTL9602C)	+= -I$(srctree)/arch/mips/include/asm/mach-rtl9602c
+# With -march=mips2 GCC says "MIPS II" and asm/bug.h builds BUG_ON() on tne,
+# which this CPU does not have. For the C code the CPU is a MIPS I.
+cflags-$(CONFIG_MACH_RTL9602C)	+= -U_MIPS_ISA -D_MIPS_ISA=_MIPS_ISA_MIPS1
+load-$(CONFIG_MACH_RTL9602C)	+= 0xffffffff80000000

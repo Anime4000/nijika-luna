@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# First program of the boot. No step may block, and a step that fails does not
+# stop the ones after it: a unit with a login is better than one without.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+
+# The kernel log is there before syslogd runs.
+log() { echo "rcS: $*" >/dev/kmsg 2>/dev/null || echo "rcS: $*"; }
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+# The kernel mounts devtmpfs on /dev. It has no directory for the terminals.
+mkdir -p /dev/pts
+mount -t devpts -o mode=600 devpts /dev/pts
+mount -t tmpfs -o size=8m,mode=755 tmpfs /var
+mkdir -p /var/tmp /var/run /var/log /var/etc /var/config
+chmod 1777 /var/tmp
+
+# The settings, on a partition that the stock firmware uses too. All files of this
+# firmware are in the directory nijika. Without the partition they are in RAM.
+if grep -q '"config"' /proc/mtd 2>/dev/null &&
+   mount -t jffs2 mtd:config /var/config; then
+	log "settings: config partition"
+else
+	log "settings: no config partition, changes are lost at a reboot"
+fi
+mkdir -p /etc/config/nijika
+chmod 700 /etc/config/nijika
+
+# The password: the one of the user, else the one of the image
+umask 077
+if [ -s /etc/config/nijika/shadow ]; then
+	cp /etc/config/nijika/shadow /var/etc/shadow
+else
+	cp /etc/shadow.default /var/etc/shadow
+fi
+umask 022
+
+hostname "$(cat /etc/hostname)"
+
+# The host port gets the management address. A kernel without its driver has no eth0.
+ip link set lo up
+if [ -e /sys/class/net/eth0 ]; then
+	ip addr add 192.168.1.1/24 dev eth0
+	ip link set eth0 up
+	log "management address 192.168.1.1 on eth0"
+else
+	log "no host port"
+fi
+log "done"
