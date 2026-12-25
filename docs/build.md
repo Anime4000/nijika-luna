@@ -73,6 +73,9 @@ starts after the last boot. The watchdog runs in each boot.
 Without the argument, the program ends at once. Who can give the argument has the U-Boot
 prompt, and with it the whole unit.
 
+`tools/host-soak.sh <log directory> 24 8` watches the host port of a running unit over SSH for 24 hours
+in mode 8: ping, write counter, uptime, with restarts of services and traffic pauses.
+
 ## Not covered by the tests
 
 - The kernel of the unit is built, checked and unpacked, but the tests never start it.

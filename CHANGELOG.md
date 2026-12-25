@@ -50,3 +50,4 @@
 - Boot test: up to 25 hours.
 - Host port, start value test passed on an M110: mode 4 with each value from 0 to 7.
 - Host port: the mode of a host that sends its first frame late is kept for the next boot too.
+- `tools/host-soak.sh`: long run of the host port over SSH.
