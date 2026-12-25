@@ -159,6 +159,19 @@ times while the unit ran, no reboot. Modes 1 and 4 have the status `verified` wi
 - Six writes of a mode in 604 s: two at the start, one for each change. None in the last 376 s.
 - At the start after a power cut, sync in mode 4 took 4.3 s.
 
+Tests of the host port table in CLAUDE.md, the same unit and converter at 2.5G, image `82a66fb`,
+2026-12-25. The write counter is in `/proc/nijika_host`:
+
+| Test | Result |
+|---|---|
+| Fixed mode 1, which the host does not have | after 60 s mode 4 and the detection, no ping for 61 s. The setting stays 1 |
+| Mode 8 | one write of the mode. None after that in 33 s, with the same value again, a restart of syslogd, klogd and the watchdog service, and a save of settings. Change to auto: none |
+| The same setting again, restart of services, a save, in auto | no write |
+| Modes 3, 7 and values that do not exist | refused, no write |
+
+Open: mode 8 for 24 h, 20 cuts of the signal, a host that sends nothing for 10 minutes, a host
+that comes 15 minutes after the boot, and each value of `LAN_SDS_MODE`.
+
 ## Open, to check on a unit
 
 | Question | How |
