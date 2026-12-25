@@ -29,6 +29,8 @@ faults=$(dmesg | grep -cE 'Oops|BUG|WARNING:|unhandled|segfault|jffs2: .*(error|
 root=$(sed -n 's/.*root=\([^ ]*\).*/\1/p' /proc/cmdline)
 say "state root=$root services=$services settings=$settings watchdog=$watchdog faults=$faults"
 
+[ ! -r /proc/nijika_host ] || say "host $(tr '\n' ' ' </proc/nijika_host)"
+
 # The time at the start of each step, so that the PC can compare the clocks
 while [ "$time" -gt 0 ]; do
 	clock
@@ -38,5 +40,6 @@ while [ "$time" -gt 0 ]; do
 	time=$((time - step))
 done
 clock
+[ ! -r /proc/nijika_host ] || say "host $(tr '\n' ' ' </proc/nijika_host)"
 say "end"
 reboot

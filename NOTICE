@@ -1,0 +1,14 @@
+Nijika Luna
+GPL-2.0-only for the whole, see LICENSE.
+
+ODI OSS, https://github.com/AndreZiviani/odi-oss
+Copyright 2026 Andre Ziviani, GPL-2.0-or-later
+Commit 6aa8212479e2f3312003a5075f4791d95570694a
+
+  Taken: the register tables kernel/tables/sdkinit.txt and board.txt.
+  Adapted, in kernel/overlay: the cache, interrupt and timer code and the headers
+  regs.h, irq.h, rlx5281.h and kernel-entry-init.h of the RTL9602C machine, the SPI
+  flash driver, and nic.c, nic.h and nic_hw.h of the network driver.
+  Adapted: kernel/patches/0002-mips-r3k-probe-rlx5281.patch.
+
+Each of these files names its source and what was changed.

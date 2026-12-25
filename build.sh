@@ -201,6 +201,8 @@ do_kernel() {
 		echo "$tree" >"$src/.nijika-tree"
 	fi
 	rsync -rc kernel/overlay/ "$src/"
+	run switch-table python3 tools/switch-table.py kernel/tables \
+		"$src/drivers/net/ethernet/nijika/switch_table.inc"
 	m=(make -C "$src" ARCH=mips CROSS_COMPILE="$CROSS" KCFLAGS="$(target_flags)"
 		KBUILD_BUILD_USER=nijika KBUILD_BUILD_HOST=nijika KBUILD_BUILD_VERSION=1
 		KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$SOURCE_DATE_EPOCH")")
@@ -348,7 +350,8 @@ in_root() {
 	export PATH=/opt/nijika/bin:$PATH
 	case $1 in
 	kernel) mapfile -t overlay < <(find kernel/overlay -type f | sort)
-		if fresh kernel kernel/config kernel/patches/* "${overlay[@]}" sources.conf; then
+		if fresh kernel kernel/config kernel/patches/* \
+				kernel/tables/* tools/switch-table.py "${overlay[@]}" sources.conf; then
 			do_kernel; finished kernel
 		fi ;;
 	busybox) if fresh busybox packages/busybox/config sources.conf; then

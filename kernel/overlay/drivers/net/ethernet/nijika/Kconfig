@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config NIJIKA_NET
+	bool "Switch, host port and network device of the RTL9602C"
+	depends on MACH_RTL9602C
+	help
+	  The switch core with its start sequence, the SerDes of the host port with
+	  the detection of its mode, and the network device of the CPU port (eth0).

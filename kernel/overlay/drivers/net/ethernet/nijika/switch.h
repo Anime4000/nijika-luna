@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* The switch core, for the drivers of this directory. */
+#ifndef NIJIKA_SWITCH_H
+#define NIJIKA_SWITCH_H
+
+#include <linux/types.h>
+
+/* A register by its offset in the switch core. 0 before the switch is mapped. */
+u32 nj_switch_read(u32 off);
+void nj_switch_write(u32 off, u32 val);
+/* The bits of mask become those of val */
+void nj_switch_update(u32 off, u32 mask, u32 val);
+/* False when the start of the switch failed: no register may be used then */
+bool nj_switch_ready(void);
+
+#endif

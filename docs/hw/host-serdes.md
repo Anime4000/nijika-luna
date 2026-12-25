@@ -52,6 +52,27 @@ status `odi`. For the SGMII modes, status `image` (M110 230303 kernel, function 
 - Mode 4 already has the in-band negotiation off (0x21808 bit 8). A link that drops in mode
   4 is not caused by a negotiation, but by a new write of the sequence or by the host.
 
+The whole sequence, in this order. Status `odi`:
+
+| Step | Register | Mode 1 | Mode 4 | Mode 6 |
+|---|---|---|---|---|
+| 1 | 0x214 bit 13 | 1 | 1 | 1 |
+| 2 | 0x214 bit 15, bits 4:0 (parked) | 0, 0x1f | 0, 0x1f | 0, 0x1f |
+| 3 | 0x21c00 bit 11, PCS off | 0 | 1 | 0 |
+| 4 | 0x22e4c bits 15:14 | 0 | 1 | 1 |
+| 5 | 0x21680, 0x2168c, 0x21698, 0x215b8 | 0, 0x3001, 0x68, 0x98c5 | same | same |
+| 6 | 0x215b4, 0x215bc, 0x215e4 | 0x1264, 0x400f, 0xfc00 | 0x1564, same | 0x1764, same |
+| 7 | 0x21700, 0x2170c, 0x21718 | - | 0x1800, 0x7b01, 0x168 | same as mode 4 |
+| 8 | 0x214 bits 15, 13, 8, 4:0 | 0x4 | 0x112 | 0x16 |
+| 9 | 0x110 bit 0 | 1 | 1 | 1 |
+| 10 | 0x21500 | - | 0x10, 0x30, 0 | same as mode 4 |
+| 11 | 0x21808 bit 8 | 0 | 1 | 0 |
+| 12 | 0x180, then 0x1b4 | 0, 0x40 | 0x16, 0xfff | same as mode 4 |
+| 13 | 0x21c00 bit 12, auto-negotiation | 1 | 1 | 0 |
+
+The driver uses modes 1, 4, 6 and 8 only. Modes 2, 3, 5 and 7 have the status `image`, so
+they are refused until a read on a unit confirms them.
+
 ## Signals
 
 | Signal | Meaning | Seen in | Status |

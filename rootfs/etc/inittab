@@ -8,6 +8,7 @@ ttyS0::askfirst:/bin/login
 ::respawn:/etc/init.d/watchdog
 ::respawn:/sbin/syslogd -n -C64
 ::respawn:/sbin/klogd -n
+::respawn:/etc/init.d/hostport
 ::respawn:/etc/init.d/sshd
 ::ctrlaltdel:/sbin/reboot
 ::shutdown:/bin/umount -a -r

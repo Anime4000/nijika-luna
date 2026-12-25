@@ -16,7 +16,7 @@ check "no apostrophe in a shell comment" no_apostrophe build.sh image/fwu.sh \
 	rootfs/etc/init.d/* test/*.sh sources.conf
 
 ascii() { ! LC_ALL=C grep -rnP '[^\x00-\x7f]' "$@"; }
-check "only ASCII" ascii build.sh sources.conf README.md CHANGELOG.md docs image kernel \
+check "only ASCII" ascii build.sh sources.conf README.md CHANGELOG.md NOTICE docs image kernel \
 	packages rootfs test tools
 
 pinned() {

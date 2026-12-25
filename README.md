@@ -13,7 +13,7 @@ stage are in `CLAUDE.md`, section 4.
 |---|---|
 | 1. Build | done. The image fits and passes test levels 1 to 4 |
 | 2. Boot | done on an M110: 20 boots of 20, and the clock is off by 1 ppm over 5 minutes. Serial console only |
-| 3. Host port | not started |
+| 3. Host port | the drivers are there and pass tests without a unit. No link on a unit yet |
 
 ## Build
 
@@ -38,8 +38,9 @@ An M11x image must never be flashed on a Z110.
 This is a clean start: not a fork, a patch series or an overlay of another firmware.
 [ODI OSS](https://github.com/AndreZiviani/odi-oss) by Andre Ziviani is the working
 reference: it boots, bridges and gives Internet on this hardware. Facts taken from it
-are in `docs/hw/` with the status `odi`. The cache, interrupt, timer and flash drivers of the
-kernel are adapted from it (GPL-2.0-or-later). Each file names its source.
+are in `docs/hw/` with the status `odi`. The cache, interrupt, timer, flash and network
+drivers of the kernel are adapted from it (GPL-2.0-or-later). The register tables in `kernel/tables` are
+taken from it. Each file names its source.
 
 ## License
 

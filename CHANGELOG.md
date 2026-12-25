@@ -29,3 +29,9 @@
   that time and reboots. `tools/boot-test.py` does it many times from the U-Boot prompt.
 - Stage 2 passed on an M110 with image 644c677: 20 boots of 20, log clock off by 1 ppm over
   5 minutes.
+- Network: eth0 on the host port. The network driver is adapted from ODI OSS (Andre Ziviani,
+  commit 6aa82124), the start of the switch is its recorded register table. The way between the
+  PON and the CPU is closed from the start.
+- Host port: own driver with detection of the SerDes mode, `HOST_MODE` in
+  `/etc/config/nijika/settings` (auto, 1, 4, 6, 8) and the state in `/proc/nijika_host`. The
+  SGMII modes 3 and 7 are not tried yet. Not run on a unit yet.
