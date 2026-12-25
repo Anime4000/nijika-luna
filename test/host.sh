@@ -48,6 +48,10 @@ echo "-- drivers, with register models and sanitizers"
 if out=$(sh test/drivers.sh 2>&1); then echo "$out"; pass "drivers"
 else echo "$out"; bad "drivers"; fi
 
+echo "-- tool for the boot test"
+if out=$(python3 test/boot_test_tool.py 2>&1); then echo "$out"; pass "boot test tool"
+else echo "$out"; bad "boot test tool"; fi
+
 echo "-- flasher, with $(readlink -f /bin/sh)"
 if out=$(sh test/fwu.sh "$PWD/image/fwu.sh" /bin/sh); then
 	echo "$out"; pass "flasher"

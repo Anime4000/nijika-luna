@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Boot test, only with the kernel argument nijika.boottest=<seconds>. It reports the state
+# of the system in the kernel log, runs for that time and reboots. tools/boot-test.py
+# gives the argument in U-Boot and reads the lines.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+time=$(sed -n 's/.*nijika\.boottest=\([0-9][0-9]*\).*/\1/p' /proc/cmdline)
+[ -n "$time" ] || exit 0
+[ "$time" -le 3600 ] || time=3600
+
+say() { echo "boottest: $*" >/dev/kmsg; }
+clock() { say "clock $(cut -d' ' -f1 /proc/uptime)"; }
+
+# init starts the services after this program. Give them time.
+n=0
+until pidof syslogd >/dev/null && pidof klogd >/dev/null; do
+	n=$((n + 1))
+	[ $n -lt 20 ] || break
+	sleep 1
+done
+services=no
+[ $n -ge 20 ] || services=yes
+settings=no
+grep -q ' /var/config jffs2 rw' /proc/mounts && settings=yes
+watchdog=no
+[ -c /dev/watchdog ] && pidof watchdog >/dev/null && watchdog=yes
+faults=$(dmesg | grep -cE 'Oops|BUG|WARNING:|unhandled|segfault|jffs2: .*(error|CRC)')
+root=$(sed -n 's/.*root=\([^ ]*\).*/\1/p' /proc/cmdline)
+say "state root=$root services=$services settings=$settings watchdog=$watchdog faults=$faults"
+
+# The time at the start of each step, so that the PC can compare the clocks
+while [ "$time" -gt 0 ]; do
+	clock
+	step=10
+	[ "$time" -ge 10 ] || step=$time
+	sleep "$step"
+	time=$((time - step))
+done
+clock
+say "end"
+reboot

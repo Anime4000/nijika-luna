@@ -60,9 +60,21 @@ use the table.
 | 3 | `test/user.sh`, and `test/fwu.sh` with the MIPS busybox | the PC, see above |
 | 4 | `test/system.sh` | build root |
 
-Not covered by them:
+## Boot test on a unit
 
-- The kernel of the unit is built, checked and unpacked, but never started.
+`tools/boot-test.py --log log/boots.txt --count 20` starts a slot from the U-Boot prompt with
+the argument `nijika.boottest=<seconds>`. The system then reports its state in the kernel log,
+runs for that time and reboots. With `--count 1 --time 300` it compares the clock of the unit
+with that of the PC. It needs the serial port for itself and one reset of the unit at the
+start. It does not write to the U-Boot environment, so the committed slot stays as it is and
+starts after the last boot. The watchdog runs in each boot.
+
+Without the argument, the program ends at once. Who can give the argument has the U-Boot
+prompt, and with it the whole unit.
+
+## Not covered by the tests
+
+- The kernel of the unit is built, checked and unpacked, but the tests never start it.
 - The cache code, the board setup and the watchdog driver have no model.
 - The settings partition: qemu has no such flash, so level 4 tests the case without it.
 - The time stamps of the kernel log: the test kernel has them off. Level 1 checks that the

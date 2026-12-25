@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.." || exit 1
 . test/lib.sh
 kernel=/opt/nijika/share/nijika/malta/vmlinux
 t=$(mktemp -d)
-trap 'kill $qemu 2>/dev/null; rm -rf "$t"' EXIT
+trap 'kill $qemu $qemu2 2>/dev/null; rm -rf "$t"' EXIT
 [ -f build/rootfs.img ] || { bad "no build/rootfs.img"; finish "test level 4"; exit 1; }
 # A disk has whole sectors.
 cp build/rootfs.img "$t/disk"; truncate -s %4096 "$t/disk"
@@ -25,6 +25,12 @@ qemu-system-mips -M malta -m 64 -display none -vga none -no-reboot \
 	-netdev "user,id=n,net=192.168.1.0/24,host=192.168.1.2,restrict=on,hostfwd=tcp:127.0.0.1:2222-192.168.1.1:22" \
 	-device pcnet,netdev=n,romfile= >"$t/qemu" 2>&1 &
 qemu=$!
+# A second system beside it, with the argument of the boot test. Its end is a reboot.
+timeout 90 qemu-system-mips -M malta -m 64 -nographic -vga none -nic none -no-reboot -kernel "$kernel" \
+	-drive "file=$t/disk,format=raw,if=ide,snapshot=on" \
+	-append "console=ttyS0 root=/dev/sda ro panic=-1 nijika.boottest=12" \
+	</dev/null >"$t/console2" 2>&1 &
+qemu2=$!
 exec 9>"$t/serial.in"
 
 wait_for() { # wait_for <seconds> <pattern in the console>
@@ -104,6 +110,17 @@ serial() {
 check "serial port: login after Enter" serial
 quiet() { ! grep -E ': not found|applet not|Oops|Kernel panic|segfault|Segmentation' "$t/console"; }
 check "no error on the console" quiet
+
+no_boottest() { ! grep boottest "$t/console"; }
+check "no boot test without its argument" no_boottest
+boottest() {
+	wait $qemu2 || { tail -n 20 "$t/console2"; return 1; }
+	grep boottest: "$t/console2"
+	grep -q 'boottest: state root=/dev/sda services=yes settings=no watchdog=no faults=0' \
+		"$t/console2" && [ "$(grep -c 'boottest: clock [0-9]' "$t/console2")" = 3 ] &&
+		grep -q 'boottest: end' "$t/console2" && grep -q 'Restarting system' "$t/console2"
+}
+check "boot test: report, clock lines, end, reboot" boottest
 
 remote reboot
 down() { local i; for ((i = 0; i < 75; i++)); do kill -0 $qemu 2>/dev/null || return 0; sleep 0.2; done; return 1; }

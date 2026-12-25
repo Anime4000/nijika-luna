@@ -1,5 +1,7 @@
 # busybox init. rcS runs first and init waits for it, so nothing in it may block.
 ::sysinit:/etc/init.d/rcS
+# Only with the kernel argument nijika.boottest=
+::once:/etc/init.d/boottest
 # A login on the serial port, after Enter
 ttyS0::askfirst:/bin/login
 # init starts a service again when it ends

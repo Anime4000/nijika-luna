@@ -25,3 +25,5 @@
 - Serial console: byte access to the UART, as the HSGQ sticks need it. The first trial boot
   on a unit had no output and ended in a watchdog reset. The second trial, image a122690, comes up to the login on the serial port.
 - Early console: no lost characters. The limit for the wait was used up by a long log.
+- Boot test: `nijika.boottest=<seconds>` on the kernel command line reports the state, runs for
+  that time and reboots. `tools/boot-test.py` does it many times from the U-Boot prompt.

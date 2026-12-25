@@ -49,11 +49,11 @@ check "no link points to nothing" links
 # Each word at the start of a command in our scripts must be something that this
 # shell can run.
 commands() {
-	sed -E 's/#.*//; s/"[^"]*"//g' rootfs/etc/init.d/* image/fwu.sh |
+	sed -E "s/'[^']*'//g"'; s/#.*//; s/\$\(\([^)]*\)\)//g; s/"[^"]*"//g' rootfs/etc/init.d/* image/fwu.sh |
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|say|clock'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
