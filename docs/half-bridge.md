@@ -212,9 +212,14 @@ TCP connection (SYN) go over the CPU, both ways, and all others stay in the swit
 | TCP with 4 streams | 940 Mbit/s up, 910 down. Over the CPU it was about 90 |
 | MSS rule of the CPU | 32 SYN up and 32 down. A host with 1500 bytes behind the router and the server both got an MSS that fits |
 | Other frames of the session at the CPU | 60 in the whole test |
-| A packet of 1500 bytes with DF | goes to the CPU, which answers with ICMP "too big". **It came from 192.168.1.1**, so the check of the script failed. The route to the router names 198.51.100.1 now, and the kernel takes that address. Not tested with a router yet |
+| A packet of 1500 bytes with DF | goes to the CPU, which answers with ICMP "too big". **It came from 192.168.1.1**, so the check of the script failed. The route to the router names 198.51.100.1 now, and the kernel takes that address. Tested below |
 | The same without DF | split by the CPU, arrives |
 
+- **From the flash**, image `5eb2eb7` in slot 0, nothing started by hand, 1492 bytes: all of
+  `tools/router-test.sh` passes, 938 Mbit/s up and 819 down. The answer "too big" comes from 198.51.100.1 with
+  MTU 1492. The engine took the session by itself. Logs: `log/flash2-20261227.txt`,
+  `log/router-test-flash-1492-20261227.txt`.
+- The rate down was between 819 and 910 Mbit/s in all runs with the engine. The reason is not known.
 - Stop of the service `halfbridge` (SIGTERM): it hung in its cleanup, because `read` in a trap does not
   end in busybox 1.38.0. With the patch the DHCP server ends, and init starts the service again within 14 s.
 - The unit can answer for what goes up. A packet from the Internet that is too large for the session ends at
