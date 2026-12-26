@@ -189,11 +189,14 @@ M110, 2026-12-27, kernel and programs in the RAM, logs `log/off1-20261227.*` and
 - The rule for untagged frames did not hold for broadcasts while the engine was on, and the engine took any
   source address. The driver closes both with the access list of the switch, `hw/l34.md`, "Two leaks".
 - `nbdhcpd` has one address. Another router gets it when the lease of the first one ends, after 300 s at most.
-- Not tested yet: a router with another MAC address, and a wrong source address of the router with the
-  engine on. `tools/router-test.sh` does both.
-- With 1492 bytes the CPU routes, about 90 Mbit/s. An ACL rule that sends each TCP SYN to the CPU would
-  change that. The layout for the TCP flags is not known here, and openwrt-rtl960xc reports that its own trap
-  rule never matched on this chip.
+- **The whole of `tools/router-test.sh` passes**, driver and services on, 1500 bytes, another MAC address
+  than the router before it (`log/router-test-offload-20261227.txt`, `log/off4-20261227.*`): DHCP from the
+  unit, 1500 bytes without fragments, SSH at 198.51.100.1, 192.168.1.1 closed for the router, a wrong source
+  address does not get out, 939 Mbit/s up and 895 down, HTTPS from the Internet at 456 Mbit/s, the same
+  address after a restart of the router. The engine followed the new router after about 1 s.
+- With 1492 bytes the CPU routes, about 90 Mbit/s. A rule of the access list that
+  sends each TCP SYN to the CPU would change that. The list works (`hw/l34.md`), and ODI OSS has a field
+  for a place in the IP payload, so the flags may be reachable. Not tried.
 
 ## Size
 
