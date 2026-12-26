@@ -113,8 +113,9 @@
 - PPPoE Half-Bridge starts from the flash by itself on an M110, and gets the same address after a power cut.
 - PPPoE Half-Bridge in the hardware: a driver for the routing engine and the service `offload`, which
   follows the session. 938 Mbit/s up and 886 down on an M110, over the CPU it was 102 and 88. Setting
-  `OFFLOAD`. With 1492 bytes the CPU routes, unless `OFFLOAD=on`.
+  `OFFLOAD`.
 - LCP has an upstream queue of its own that goes first, so a full PON does not end the session.
+- The ICMP answer for a packet that is too large comes from the gateway address 198.51.100.1.
 - The routing engine takes sessions with less than 1500 bytes too: the first packets of a TCP connection go
   over the CPU, which sets the MSS. `OFFLOAD=on` has no meaning of its own now.
 - The routing engine takes packets with the address of the router only. Each other untagged frame of the host
@@ -128,7 +129,7 @@
   only reads, the engine stays off.
 - PPPoE Half-Bridge: the services `pppoe` and `halfbridge`, off without `HALF_BRIDGE=on`. Account in
   `PPPOE_USER` and `PPPOE_PASSWORD`. The router gets the PPPoE address by DHCP from the programs of
-  pppoe-half-bridge, commit bb60a3d with the new adapter `nijika-luna`. On an M110 with a
+  pppoe-half-bridge, commit 418d3ee with the new adapter `nijika-luna`. On an M110 with a
   PC as the router: address, Internet, 88 Mbit/s up and 90 down over the CPU. The rootfs is 28,672 bytes larger.
 - `tools/router-test.sh`: a PC as the router behind the unit.
 - `tools/boot-test.py`: locks the serial port, and asks U-Boot again when its prompt does not come.

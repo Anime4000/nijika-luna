@@ -42,7 +42,7 @@ that a password is set, never the password.
 | `PPPOE_USER`, `PPPOE_PASSWORD` | account | in `pppoe` |
 | `PPPOE_PADT` | `off`: do not end the old session | in `pppoe` |
 | `PPPOE_MTU` | `1492`: do not ask for 1500 | in `pppoe` |
-| `OFFLOAD` | `auto`, the default: the switch routes a session with 1500 bytes. `on`: one with 1492 too, and the router has to set the MSS. `off`: the CPU routes | in `offload` |
+| `OFFLOAD` | `off`: the CPU routes. Else the switch does, with 1500 and with 1492 bytes | in `offload` |
 | `HALF_BRIDGE_DNS` | name servers for the router. Empty: those of the ISP | in `halfbridge` |
 
 **PPPoE scan, not built.** A small C program sends a PADI on each VLAN that the OLT set up, waits for
@@ -202,9 +202,23 @@ M110, 2026-12-27, kernel and programs in the RAM, logs `log/off1-20261227.*` and
   unit, 1500 bytes without fragments, SSH at 198.51.100.1, 192.168.1.1 closed for the router, a wrong source
   address does not get out, 939 Mbit/s up and 895 down, HTTPS from the Internet at 456 Mbit/s, the same
   address after a restart of the router. The engine followed the new router after about 1 s.
-- With 1492 bytes the CPU routes, about 90 Mbit/s. A rule of the access list that
-  sends each TCP SYN to the CPU would change that. The list works (`hw/l34.md`), and ODI OSS has a field
-  for a place in the IP payload, so the flags may be reachable. Not tried.
+
+**With 1492 bytes** the switch routes too. The engine does not change the MSS, so the first packets of each
+TCP connection (SYN) go over the CPU, both ways, and all others stay in the switch (`hw/l34.md`). M110,
+2026-12-27, kernel in the RAM, logs `log/mss3-20261227.*`, `log/router-test-1492-offload-20261227.txt`:
+
+| Case | Result |
+|---|---|
+| TCP with 4 streams | 940 Mbit/s up, 910 down. Over the CPU it was about 90 |
+| MSS rule of the CPU | 32 SYN up and 32 down. A host with 1500 bytes behind the router and the server both got an MSS that fits |
+| Other frames of the session at the CPU | 60 in the whole test |
+| A packet of 1500 bytes with DF | goes to the CPU, which answers with ICMP "too big". **It came from 192.168.1.1**, so the check of the script failed. The route to the router names 198.51.100.1 now, not tested with a router yet |
+| The same without DF | split by the CPU, arrives |
+
+- The unit can answer for what goes up. A packet from the Internet that is too large for the session ends at
+  the PPPoE server, and only that one can answer.
+- In a first try the SYN packets were lost: the access list has to give them to the CPU with another
+  decision, `hw/l34.md`.
 
 ## Size
 
