@@ -9,7 +9,7 @@
 # The router is a network namespace with a macvlan interface on the given one. The settings of
 # the PC do not change, and all of it is gone at the end. With the second argument an iperf3
 # server runs on that address for the test, and the traffic goes router - unit - PPPoE server -
-# this PC. The output goes to the terminal and to log/router-test.txt. About one minute.
+# this PC. The output goes to the terminal and to log/router-test.txt. About two minutes.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 dev=${1:-} peer=${2:-} up=${3:-8}
@@ -20,7 +20,8 @@ fi
 for c in ip busybox ping curl iperf3 python3; do command -v $c >/dev/null || { echo "$c is missing"; exit 2; }; done
 ns=nijika-router t=$(mktemp -d) server=""
 ip netns list | grep -q "^$ns\b" && { echo "the namespace $ns exists: ip netns del $ns"; exit 2; }
-finish() { [ -z "$server" ] || kill "$server" 2>/dev/null; ip netns del $ns 2>/dev/null; rm -rf "$t"; }
+# shellcheck disable=SC2086 # more than one
+finish() { [ -z "$server" ] || kill $server 2>/dev/null; ip netns del $ns 2>/dev/null; rm -rf "$t"; }
 trap finish EXIT
 mkdir -p log
 exec > >(tee log/router-test.txt) 2>&1
@@ -40,7 +41,7 @@ cat >"$t/lease" <<'X'
 #!/bin/sh
 [ "$1" = bound ] || [ "$1" = renew ] || exit 0
 echo "address=$ip mask=$mask router=$router dns=$dns mtu=$mtu lease=$lease server=$serverid" >"$OUT"
-ip addr flush dev "$interface"
+ip -4 addr flush dev "$interface"
 ip addr add "$ip/32" dev "$interface"
 ip link set "$interface" mtu "${mtu:-1500}"
 ip route replace "$router" dev "$interface" scope link
@@ -53,6 +54,7 @@ echo "== $(date '+%F %T'), router on $dev"
 ip netns add $ns || exit 1
 ip link add link "$dev" name hb0 netns $ns type macvlan mode private || exit 1
 n ip link set lo up
+n sh -c "echo 2 >/proc/sys/net/ipv6/conf/hb0/accept_ra"
 n ip link set hb0 up
 sleep 1
 check "DHCP gives an address" dhcp lease1
@@ -77,14 +79,16 @@ check "the management address of the unit is closed for this router" \
 
 # What arrives at this PC, once from the right source and once from a wrong one. The engine
 # may take the session a moment after the first packets, so both ways are tested.
-arrives() { # arrives <source address>: 0 when one of 20 packets came
-	python3 - "$peer" "$1" "$ns" <<'X'
-import socket, subprocess, sys
+arrives() { # arrives <address of this PC> <source address>: 0 when one of 20 packets came
+	python3 - "$1" "$2" "$ns" <<'X'
+import ipaddress, socket, subprocess, sys
 peer, source, ns = sys.argv[1:]
-r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+source = str(ipaddress.ip_address(source))
+fam = "AF_INET6" if ":" in peer else "AF_INET"
+r = socket.socket(getattr(socket, fam), socket.SOCK_DGRAM)
 r.bind((peer, 5298))
 r.settimeout(2)
-send = ("import socket,sys,time\ns=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\ns.bind((sys.argv[2],0))\n"
+send = ("import socket,sys,time\ns=socket.socket(socket." + fam + ",socket.SOCK_DGRAM)\ns.bind((sys.argv[2],0))\n"
         "for i in range(20):\n s.sendto(b'nijika',(sys.argv[1],5298)); time.sleep(.02)")
 subprocess.run(["ip", "netns", "exec", ns, "python3", "-c", send, peer, source], check=True)
 got = set()
@@ -100,25 +104,25 @@ X
 if [ -n "$peer" ]; then
 	n ip addr add 192.0.2.77/32 dev lo
 	sleep 4
-	check "a packet with the right source address arrives" arrives "$(sed 's/address=\([^ ]*\).*/\1/' "$t/lease1")"
-	check "one with another source address does not" no arrives 192.0.2.77
+	check "a packet with the right source address arrives" arrives "$peer" "$(sed 's/address=\([^ ]*\).*/\1/' "$t/lease1")"
+	check "one with another source address does not" no arrives "$peer" 192.0.2.77
 fi
 
 # The MSS that each side of a TCP connection got from the other. The router says 1500 bytes for
 # this test, as a host behind it would. A PPPoE server can correct the MSS as well, so the rule
 # of the unit also needs a look at its counters: iptables -nvL HALFBRIDGE_FWD
-mss() {
-	python3 - "$peer" "$ns" "$1" <<'X'
+mss() { # mss <address of this PC> <most> [address of the router]
+	python3 - "$1" "$ns" "$2" "${3:-}" <<'X'
 import socket, subprocess, sys
-peer, ns, most = sys.argv[1:]
-s = socket.socket()
+peer, ns, most, own = sys.argv[1:]
+s = socket.socket(socket.AF_INET6 if ":" in peer else socket.AF_INET)
 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind((peer, 5297))
 s.listen()
 s.settimeout(5)
 get = "s.getsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG)"
 c = subprocess.Popen(["ip", "netns", "exec", ns, "python3", "-c", "import socket,sys,time\n"
-    "s=socket.create_connection((sys.argv[1],5297),5); time.sleep(.3); print(" + get + ")", peer],
+    "s=socket.create_connection((sys.argv[1],5297),5,(sys.argv[2],0) if sys.argv[2] else None); time.sleep(.3); print(" + get + ")", peer, own],
     stdout=subprocess.PIPE)
 a, _ = s.accept()
 up, down = a.getsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG), int(c.communicate()[0])
@@ -128,7 +132,7 @@ X
 }
 if [ -n "$peer" ]; then
 	n ip link set hb0 mtu 1500
-	check "the MSS fits, both ways" mss $((mtu - 40))
+	check "the MSS fits, both ways" mss "$peer" $((mtu - 40))
 	cat "$t/out"
 	if [ "$mtu" -lt 1500 ]; then
 		# A host with 1500 bytes behind the router. The unit answers for the smaller way.
@@ -161,9 +165,67 @@ if [ -n "$peer" ]; then
 	done
 fi
 
+# IPv6: the unit gives the prefix of the session, all of it goes over its CPU. The first address
+# of the prefix is the one of this router.
+cat >"$t/lease6" <<'X'
+#!/bin/sh
+[ -z "$ipv6prefix" ] || echo "$ipv6prefix" >"$OUT"
+X
+chmod 755 "$t/lease6"
+dhcp6() { rm -f "$t/$1"; n env OUT="$t/$1" busybox udhcpc6 -i hb0 -n -q -f -t 5 -T 2 -d -r no -s "$t/lease6" && [ -s "$t/$1" ]; }
+ra() { for _ in 1 2 3 4 5 6 7 8; do n ip -6 route show default | grep -q 'via fe80::1 ' && return 0; sleep 1; done; return 1; }
+own6="" peer6=""
+if ra; then
+	echo "ok    IPv6: default route to the unit, fe80::1"
+	check "DHCPv6 gives a prefix" dhcp6 prefix1
+	if [ -s "$t/prefix1" ]; then
+		cat "$t/prefix1"
+		own6=$(sed 's/[0-9a-f]*\/.*/1/' "$t/prefix1")
+		n ip -6 addr add "$own6/128" dev lo
+	fi
+	check "SSH of the unit is closed over IPv6" no n timeout 2 bash -c "exec 3<>/dev/tcp/fe80::1%hb0/22"
+else
+	echo "skip  IPv6: no router advertisement from the unit"
+fi
+if [ -n "$own6" ] && [ -n "$peer" ]; then
+	on=$(ip -4 -o addr show to "$peer" | awk '{ print $2; exit }')
+	peer6=$(ip -6 -o addr show dev "$on" scope global -deprecated | awk '{ sub("/.*", "", $4); print $4; exit }')
+	[ -n "$peer6" ] || echo "skip  IPv6 to this PC: it has no global address on $on"
+fi
+if [ -n "$peer6" ]; then
+	check "IPv6: ping this PC over the server" n ping -6 -I "$own6" -c 5 -i 0.2 -W 2 "$peer6"
+	check "IPv6: $mtu bytes without fragments" n ping -6 -I "$own6" -c 5 -i 0.2 -W 2 -M "do" -s $((mtu - 48)) "$peer6"
+	n ip -6 addr add fd00:bad::77/128 dev lo
+	check "IPv6: a packet with the right source address arrives" arrives "$peer6" "$own6"
+	check "IPv6: one with another source address does not" no arrives "$peer6" fd00:bad::77
+	check "IPv6: the MSS fits, both ways" mss "$peer6" $((mtu - 60)) "$own6"
+	cat "$t/out"
+	iperf3 -s -B "$peer6" -p 5296 >/dev/null 2>&1 &
+	server="$server $!"
+	sleep 0.5
+	for way in "up:6" "down:6 -R"; do
+		# shellcheck disable=SC2086 # the time, and -R or nothing
+		check "IPv6: TCP $way s" n timeout 20 iperf3 -6 -c "$peer6" -B "$own6" -p 5296 -P 4 -t ${way#*:}
+		grep -E '^\[SUM\].*receiver' "$t/out"
+	done
+	n iperf3 -6 -c "$peer6" -B "$own6" -p 5296 -P 4 -t 8 >"$t/six" 2>&1 &
+	six=$!
+	sleep 1
+	check "IPv4 while IPv6 has full load: TCP up, 5 s" n timeout 20 iperf3 -c "$peer" -p 5299 -P 4 -t 5
+	grep -E '^\[SUM\].*receiver' "$t/out"
+	wait $six
+	grep -E '^\[SUM\].*receiver' "$t/six" | sed 's/$/  (IPv6 at the same time)/'
+fi
+
 n ip link set hb0 down; sleep 3; n ip link set hb0 up; sleep 1
 check "the router starts again: DHCP" dhcp lease2
 check "the same address as before" cmp <(cut -d' ' -f1 "$t/lease1") <(cut -d' ' -f1 "$t/lease2")
 check "ping the Internet again" n ping -c 3 -i 0.2 -W 2 1.1.1.1
+if [ -n "$own6" ]; then
+	check "IPv6: the unit advertises itself again" ra
+	check "IPv6: DHCPv6 again" dhcp6 prefix2
+	check "IPv6: the same prefix as before" cmp "$t/prefix1" "$t/prefix2"
+	[ -z "$peer6" ] || check "IPv6: ping again" n ping -6 -I "$own6" -c 3 -i 0.2 -W 2 "$peer6"
+fi
 echo "== $bad failed"
 [ $bad = 0 ]
