@@ -303,7 +303,7 @@ do_ppp() {
 	cd "$src"
 	# PAP and CHAP with MD5. No plug-in from a file: the program is static.
 	run ppp-configure ./configure --host=mips-linux-uclibc --disable-plugins \
-		--disable-microsoft-extensions --disable-eaptls --disable-peap --disable-ipv6cp \
+		--disable-microsoft-extensions --disable-eaptls --disable-peap \
 		--disable-shared --without-openssl --without-pcap --without-pam --sysconfdir=/etc \
 		--localstatedir=/var --with-runtime-dir=/var/run --with-logfile-dir=/var/log \
 		CC="${CROSS}gcc" CFLAGS="$flags" LDFLAGS="-static -Wl,--gc-sections"
@@ -327,12 +327,12 @@ do_iptables() {
 	# Only the matches and targets that the kernel has
 	for f in extensions/lib*.c; do
 		case ${f##*/} in
-		libxt_standard.c|libxt_tcp.c|libxt_udp.c|libxt_TCPMSS.c|libipt_icmp.c) ;;
+		libxt_standard.c|libxt_tcp.c|libxt_udp.c|libxt_TCPMSS.c|libipt_icmp.c|libip6t_icmp6.c) ;;
 		*) rm "$f" ;;
 		esac
 	done
 	run iptables-configure ./configure --host=mips-linux-uclibc --disable-nftables \
-		--disable-shared --enable-static --disable-ipv6 --disable-connlabel \
+		--disable-shared --enable-static --enable-ipv6 --disable-connlabel \
 		--with-xtlibdir=/none CC="${CROSS}gcc" LDFLAGS="-Wl,--gc-sections" \
 		CFLAGS="$(target_flags) -Os -ffunction-sections -fdata-sections -ffile-prefix-map=$src=."
 	run iptables-build make -j"$JOBS"
@@ -387,6 +387,7 @@ do_rootfs() {
 	install -m 755 build/pppoe-ctl.elf "$r/sbin/pppoe-ctl"
 	install -m 755 build/pppd.elf "$r/sbin/pppd"
 	install -m 755 build/iptables.elf "$r/sbin/iptables"
+	ln -s iptables "$r/sbin/ip6tables"
 	ln -s /var/ppp "$r/etc/ppp"
 	ln -s /var/run "$r/run"
 	# pppoe-half-bridge, not changed. No DHCPv6 server before there is IPv6.

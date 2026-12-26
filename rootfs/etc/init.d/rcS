@@ -78,6 +78,10 @@ fi
 
 # The host port gets the MAC address of the unit and the management address. A kernel
 # without its driver has no eth0.
+# IPv6 is off on each device. The service pppoe opens it for the PPPoE session only.
+for v in all default; do
+	[ ! -e /proc/sys/net/ipv6/conf/$v/disable_ipv6 ] || echo 1 >/proc/sys/net/ipv6/conf/$v/disable_ipv6
+done
 ip link set lo up
 if [ -e /sys/class/net/eth0 ]; then
 	mac=$(sed -n 's/.*Name="ELAN_MAC_ADDR" Value="\([0-9a-fA-F]\{12\}\)".*/\1/p' \

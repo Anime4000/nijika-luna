@@ -31,6 +31,29 @@ iptables -t mangle -C FORWARD -i ppp+ -d 192.168.1.0/24 -j DROP 2>/dev/null ||
 	stop "no firewall, so no session"
 echo 1 >/proc/sys/net/ipv4/ip_forward
 
+# IPv6: this unit takes only what its DHCPv6 client and the link need. All other devices have
+# it off, and nothing is forwarded, before pppoe-half-bridge has a prefix for the router. When
+# a rule fails the session has no IPv6, and IPv4 stays as it is.
+v6=/proc/sys/net/ipv6/conf
+ipv6_rules() {
+	ip6tables -P INPUT DROP && ip6tables -P FORWARD DROP && ip6tables -F INPUT || return
+	# Unreachable, too big, time, wrong parameter, neighbours
+	for t in 1 2 3 4 135 136; do
+		ip6tables -A INPUT -i ppp+ -p icmpv6 --icmpv6-type $t -j ACCEPT || return
+	done
+	ip6tables -A INPUT -i ppp+ -s fe80::/10 -p udp --sport 547 --dport 546 -j ACCEPT
+}
+ipv6=""
+if [ -e $v6 ] && [ "$(value HALF_BRIDGE_IPV6)" != off ]; then
+	if ipv6_rules; then
+		ipv6="+ipv6"
+		# The next device is ppp0
+		echo 0 >$v6/default/disable_ipv6
+	else
+		log "no firewall for IPv6, so no IPv6"
+	fi
+fi
+
 # omcid gives the VLAN to the CPU as soon as the OLT has set it up
 [ -e /sys/class/net/pon0 ] || stop "no pon0"
 until grep -qx "vlan $vlan" /proc/nijika_pon0; do sleep 2; done
@@ -42,6 +65,7 @@ if [ ! -e "/sys/class/net/pon0.$vlan" ]; then
 	ip link set pon0 up
 	ip link add link pon0 name "pon0.$vlan" type vlan id "$vlan"
 fi
+[ -z "$ipv6" ] || echo 1 >"$v6/pon0.$vlan/disable_ipv6"
 # RFC 4638: 1500 bytes and the 8 of PPPoE
 ip link set "pon0.$vlan" mtu 1508 up
 
@@ -67,6 +91,7 @@ nopcomp
 novj
 noccp
 usepeerdns
+${ipv6:-# no IPv6}
 lcp-echo-interval 10
 lcp-echo-failure 4
 ip-up-script /usr/libexec/nijika/ip-up

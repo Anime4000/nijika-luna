@@ -55,7 +55,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|quote|options|end_old|wanted|pppoe-ctl|logger|run-c|say|clock|value'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|ipv6_rules|quote|options|end_old|wanted|pppoe-ctl|logger|run-c|say|clock|value'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -143,6 +143,9 @@ check "pppd: static, version, and the PPPoE part asks for its kernel driver" she
 	pppd --version 2>&1 | grep -q "2\.5\.5" || pppd 2>&1 | grep -q "does not support PPPoE"'
 check "iptables: static, with the MSS target" shell 'iptables --version | grep -q legacy &&
 	iptables -j TCPMSS -h | grep -q set-mss'
+check "ip6tables: the ICMPv6 match and the MSS target. ip and pppd know IPv6" shell '
+	ip6tables -p icmpv6 -h | grep -q icmpv6-type && ip6tables -j TCPMSS -h | grep -q set-mss &&
+	! ip -6 route 2>&1 | grep -qi "invalid\|usage" && grep -q "+ipv6" /sbin/pppd'
 
 trap_read() { # read in a trap, and after one: busybox 1.38.0 spins without the patch
 	shell 'mount -t tmpfs none /var; echo 7 >/var/n

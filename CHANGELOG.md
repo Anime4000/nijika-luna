@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- IPv6 in the kernel, `pppd`, `ip` and `ip6tables`. Only `ppp0` has it, closed by the firewall, and nothing is
+  forwarded yet. `HALF_BRIDGE_IPV6=off` leaves it out. The kernel is 100,675 bytes larger.
 - `docs/half-bridge-ipv6.md`: plan for IPv6 with the size of the kernel and the programs.
 - Repository: license, README, project rules, host SerDes specification.
 - Hardware pages: SoC, flash with boot slots and image format, open questions.
