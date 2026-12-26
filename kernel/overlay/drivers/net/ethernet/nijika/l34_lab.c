@@ -4,7 +4,8 @@
  * each line written to /proc/nijika_l34_lab. Only for a test kernel, NIJIKA_L34_LAB is off in
  * the image. Facts: docs/hw/l34.md
  *
- *   t <type> <entry> <word 0> [...]	entry of an engine table, up to 4 words
+ *   t <type> <entry> <word 0> [...]	entry of an engine table, up to 5 words
+ *   u <type> <entry>	reads 5 words of one
  *   c <row> <up: 0 or 1> <rule 2 words> <mask 2 words> <action 3 words>	first word on top
  *   l <MAC> <port>	static address in the L2 table
  *   r <offset> <mask> <value>	one of the registers below
@@ -29,6 +30,8 @@
 #define L34_WRITE	(1U << 24)
 #define L34_BUSY	(3U << 24)
 #define L34_DATA_OUT	0x80011c
+#define L34_READ	(1U << 25)
+#define L34_DATA_IN	0x800108
 
 static DEFINE_MUTEX(lock);
 static char last[128];
@@ -52,14 +55,37 @@ static int table(u32 type, u32 entry, const u32 *w, int words)
 {
 	int i;
 
-	if (type > 13 || entry > 4095 || words < 1)
+	if (type > 15 || entry > 4095 || words < 1)
 		return -EINVAL;
 	if (nj_switch_wait(L34_COMMAND, L34_BUSY, 0, 1, 2000, NULL))
 		return -EBUSY;
 	for (i = 0; i < words; i++)
 		nj_switch_write(L34_DATA_OUT + 4U * (u32)i, w[i]);
 	nj_switch_write(L34_COMMAND, L34_WRITE | type << 16 | entry);
-	return nj_switch_wait(L34_COMMAND, L34_WRITE, 0, 1, 2000, NULL);
+	if (!nj_switch_wait(L34_COMMAND, L34_WRITE, 0, 1, 2000, NULL))
+		return 0;
+	nj_switch_write(L34_COMMAND, 0);
+	return -ETIMEDOUT;
+}
+
+static int table_read(u32 type, u32 entry)
+{
+	u32 w[5];
+	int i;
+
+	if (type > 15 || entry > 4095)
+		return -EINVAL;
+	if (nj_switch_wait(L34_COMMAND, L34_BUSY, 0, 1, 2000, NULL))
+		return -EBUSY;
+	nj_switch_write(L34_COMMAND, L34_READ | type << 16 | entry);
+	if (nj_switch_wait(L34_COMMAND, L34_READ, 0, 1, 2000, NULL)) {
+		nj_switch_write(L34_COMMAND, 0);	/* a table that does not exist */
+		return -ETIMEDOUT;
+	}
+	for (i = 0; i < 5; i++)
+		w[i] = nj_switch_read(L34_DATA_IN + 4U * (u32)i);
+	snprintf(last, sizeof(last), "%08x %08x %08x %08x %08x\n", w[0], w[1], w[2], w[3], w[4]);
+	return 0;
 }
 
 /* The engine picks the place from the MAC address. Static, used by ARP, valid. */
@@ -116,7 +142,9 @@ static int run(const char *s)
 	u8 mac[ETH_ALEN];
 	int n;
 
-	n = sscanf(s, "t %u %u %x %x %x %x", &a, &b, &w[0], &w[1], &w[2], &w[3]);
+	if (sscanf(s, "u %u %u", &a, &b) == 2)
+		return table_read(a, b);
+	n = sscanf(s, "t %u %u %x %x %x %x %x", &a, &b, &w[0], &w[1], &w[2], &w[3], &w[4]);
 	if (n > 2)
 		return table(a, b, w, n - 2);
 	if (sscanf(s, "c %u %u %x %x %x %x %x %x %x", &a, &b, &w[0], &w[1], &w[2], &w[3], &w[4],
