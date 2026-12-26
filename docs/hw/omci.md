@@ -77,8 +77,25 @@ In `/etc/config/nijika/settings`, read at the start of `omcid`:
 
 `kill -USR1` of `omcid` writes the MIB to `/var/run/omcid.mib`.
 
+## First session with an OLT
+
+M110 on the lab OLT, 2026-12-26, preset HG8240H. Rootfs of image `846ce27` in slot 0, kernel with the
+upstream queue of OMCI (`gpon.md`, "Upstream queues") started from the RAM. Logs:
+`log/omci-ram1-20261226.*`, `log/omci-20261226/`.
+
+| Item | Result |
+|---|---|
+| Messages | 507 received, each one answered, none repeated by the OLT |
+| Order | vendor, model, reset, upload with 424 records, then bridge, ports, VLAN rules, T-CONT, GEM ports, all within one second |
+| Refused | only the private class 65530. The OLT goes on without it |
+| Deactivate_ONU-ID | not one. Without OMCI it came after 12.0 s each time |
+| Services | one bridge with 4 LAN, VEIP and 4 more ports that this ONU does not have, one GEM port in T-CONT 0x8000 with Alloc-ID 257, one multicast GEM port 4095. VLAN: frames pass as they are |
+
+- `verified` with this: the way out, the descriptor of an answer, the CRC.
+- The same OLT shows the unit as "Online" with the stock firmware in slot 1.
+
 ## Open, to check on a unit
 
 | Question | How |
 |---|---|
-| Does the OLT accept the answers | the lab OLT leaves the state "Omci", no Deactivate_ONU-ID after 12 s |
+| A session with another OLT | the messages of the Unifi OLT are tested from a recording only |

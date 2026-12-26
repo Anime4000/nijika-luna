@@ -48,7 +48,8 @@ A PON is shared. A laser that lights outside its time slot stops all ONUs of the
   `kernel/tables/gpon_init.txt`. The parts of stage 3 come before them, as in the recording.
 - ODI OSS has one more recorded sequence between steps 5 and 6, the writes of the stock OMCI
   modules when they load. It turns the ONU off, so it must come before step 6. It has no
-  register of the MAC. This firmware does not have it yet: stage 5.
+  register of the MAC. This firmware takes three writes of it, for the
+  queue of OMCI ("Upstream queues"). The rest is for the bridge.
 - None of these steps writes a register of the host port. A test watches that.
 - **This firmware switches the laser on after step 6, not in step 4.** Step 4 only reads the ID.
   So there is no light before the MAC is ready. This order was not seen on a unit.
@@ -241,6 +242,25 @@ MAC makes and checks the CRC.
 - 0xf02144 bit 0: the queue of the OMCI flow may send.
 - Fixed rows: GEM port row 64 is the OMCI channel, Alloc-ID row 16 is the ONU-ID. Other Alloc-IDs
   go to the free rows from 0 on.
+
+### Upstream queues
+
+65 queues. T-CONTs 0 to 7 share the queues 0 to 31, 8 to 15 the queues 32 to 63. OMCI has T-CONT 16
+with queue 64 and flow 64.
+
+| Offset | Register |
+|---|---|
+| 0xf020e4 | empty a queue: queue x 8, bit 2, bit 1 start. Bit 0 is 1 while it runs |
+| 0xf0213c + 4 x n | flow on, 1 bit each |
+| 0xf023a0 + 4 x T-CONT | its queues, 1 bit each, counted in its group |
+| 0xf023e4 | T-CONT on, 1 bit each |
+
+- The start of the switch leaves T-CONT 16 off and without a queue. The recorded sequence of the
+  OMCI modules has 534 writes to this block, and all but three give the value that is there
+  already: 0xf023e4 = 0x10000, 0xf020e4 = 0x206, 0xf023e0 = 1. This firmware does these three before
+  the start of the MAC.
+- `observed` without them, image `846ce27` on an M110: the OLT asks, `omcid` answers, the network
+  device takes each answer, and the OLT asks the same again until it gives up after 12 s.
 
 ### Keys
 

@@ -182,9 +182,19 @@ static void watch(u32 off, u32 val)
 
 static void nj_switch_write(u32 off, u32 val)
 {
+	/* The queue of OMCI: emptied before its T-CONT gets it, and before the MAC starts */
+	static u32 drained, queue_steps;
 	struct cam *c = cam_of(off);
 	u32 old, row;
 
+	if (off == 0xf020e4)
+		drained = val;
+	if (off == 0xf023e0) {
+		CHECK(val == 1 && drained == 0x206 && r[0xf023e4 / 4] == 0x10000);
+		queue_steps++;
+	}
+	if (off == 0x70000c)
+		CHECK(queue_steps);
 	CHECK(off < sizeof(r) && off % 4 == 0);
 	CHECK(off < 0x26008 || off > 0x26010);
 	watch(off, val);

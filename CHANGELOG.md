@@ -81,3 +81,7 @@
   PC and with qemu, not on a unit.
 - `presets/ont.tsv`: the ONT identities of rtl9601-nijika-luna with the same numbers, for `ONT_PRESET`.
 - The kernel is 709 bytes larger, the rootfs 36,864 bytes.
+- OMCI: the upstream queue is switched on before the MAC starts. Without it no answer left the unit.
+- OMCI on an M110 with the lab OLT: 507 messages, all answered, the whole ONU is provisioned and stays
+  in O5. The session is a test now. No traffic yet: the switch is not programmed.
+- `tools/boot-test.py --ram`: starts a kernel from the RAM over the serial port, without a flash write.

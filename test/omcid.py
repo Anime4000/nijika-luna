@@ -228,17 +228,22 @@ a = run(steps(crc(data) ^ 1))
 check('image: wrong CRC', body(a[3])[0] == 1 and body(a[4])[3:6] == b'\0\0\0' and body(a[5])[0] == 3)
 check('image: never over the running one', body(run([message(19, 7, 0, b'\x1f' + total)])[0])[0] == 3)
 
-# ---- the recorded Unifi session
+# ---- recorded sessions. The lab OLT asks for a private class and goes on without it
 here = os.path.dirname(os.path.abspath(__file__))
-with open(here + '/fixtures/omci-unifi.txt') as f:
-    session = [bytes.fromhex(l.strip())[:40] for l in f if l[0] != '#']
-a = run(session + [sync, message(GET, 171, 0x0e01, b16(0x0400))])
-check('Unifi: each message has an answer', len(a) == len(session) + 2)
-wrong = [(s[2] & 31, n16(s, 4)) for s, x in zip(session, a)
-         if s[2] & 31 in (CREATE, SET, DELETE) and body(x)[0]]
-check(f'Unifi: no create or set is refused {wrong}', not wrong)
-changes = sum(s[2] & 31 in (CREATE, SET, DELETE) for s in session)
-check('Unifi: data sync', body(a[-2])[3] == changes % 255)
+for name, private in ('unifi', ()), ('lab', (65530,)):
+    with open(f'{here}/fixtures/omci-{name}.txt') as f:
+        session = [bytes.fromhex(l.strip())[:40] for l in f if l[0] != '#']
+    a = run(session + [sync, message(GET, 171, 0x0e01 if name == 'unifi' else 1, b16(0x0400))])
+    a = [x for x in a if x[2] != 27]    # the results of the tests are extra
+    check(f'{name}: each message has an answer', len(a) == len(session) + 2)
+    done = [(s[2] & 31, n16(s, 4), body(x)[0]) for s, x in zip(session, a)
+            if s[2] & 31 in (CREATE, SET, DELETE)]
+    wrong = [d for d in done if d[2] and d[1] not in private]
+    check(f'{name}: no create or set is refused {wrong}', not wrong)
+    since = max([i for i, s in enumerate(session) if s[2] & 31 == RESET], default=-1)
+    changes = sum(s[2] & 31 in (CREATE, SET, DELETE) and not body(x)[0]
+                  for s, x in list(zip(session, a))[since + 1:])
+    check(f'{name}: data sync', body(a[-2])[3] == changes % 255 and changes)
 # the content of a message can be a password: only the class and the instance are logged
 secret = b'Secret-pw'
 run([message(CREATE, 148, 1), message(SET, 148, 1, b16(0x4000) + secret)])

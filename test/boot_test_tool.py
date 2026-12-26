@@ -5,11 +5,53 @@ import os
 import pty
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
 TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'boot-test.py')
 STATE = 'root=31:5 services=yes settings=yes watchdog=yes faults=0'
+
+
+def crc16(data):    # the bitwise way, the tool has its own
+    crc = 0
+    for bit in ''.join(f'{b:08b}' for b in data) + '0' * 16:
+        crc = crc << 1 | int(bit)
+        if crc >> 16:
+            crc ^= 0x11021
+    return crc
+
+
+def receive(fd, say):
+    """loady: refuses packet 2 once. Gives the file."""
+    def get(n):
+        b = b''
+        while len(b) < n:
+            b += os.read(fd, n - len(b))
+        return b
+    size, data, refused = None, b'', False
+    say('## Ready for binary (ymodem) download ...\nC')
+    while True:
+        kind = get(1)[0]
+        if kind == 4:
+            os.write(fd, b'\x06C')
+            continue
+        number, inverse = get(2)
+        body = get(1024 if kind == 2 else 128)
+        good = number + inverse == 255 and crc16(body) == int.from_bytes(get(2), 'big')
+        if number == 2 and not refused:
+            good, refused = False, True
+        os.write(fd, b'\x06' if good else b'\x15')
+        if not good:
+            continue
+        if size is None:
+            size = int(body.split(b'\0')[1])
+            os.write(fd, b'C')
+        elif number == 0 and not any(body):
+            say('\n9601D# ')
+            return data[:size]
+        else:
+            data += body
 
 
 def unit(fd, boots, sent):
@@ -31,6 +73,14 @@ def unit(fd, boots, sent):
                 pass
             say('\n9601D# ')
             cmd = line()
+            if cmd.startswith('loady'):
+                sent.append(receive(fd, say))
+                cmd = line()
+                say(cmd + '\n   Verifying Checksum ... '
+                    + ('Bad\n' if kind == 'bad ram' else 'OK\n') + '9601D# ')
+                if kind == 'bad ram':
+                    continue
+                cmd = line()
             sent.append(cmd)
             say(cmd + '\nStarting kernel ...\n')
             if kind == 'hang':
@@ -48,12 +98,12 @@ def unit(fd, boots, sent):
         pass
 
 
-def run(boots, seconds=3):
+def run(boots, seconds=3, more=()):
     a, b = pty.openpty()
     sent = []
     p = subprocess.Popen([sys.executable, TOOL, '--dev', os.ttyname(b), '--log', os.devnull,
                           '--count', str(len(boots)), '--time', str(seconds), '--ppm', '5000',
-                          '--wait', '10'], stdout=subprocess.PIPE, text=True)
+                          '--wait', '10', *more], stdout=subprocess.PIPE, text=True)
     p.stdout.readline()
     threading.Thread(target=unit, args=(a, boots, sent), daemon=True).start()
     out = p.communicate(timeout=50)[0]
@@ -80,6 +130,16 @@ def main():
     ok &= check('boot tool: a correct clock', rc == 0 and 'ppm' in out, out)
     rc, out, _ = run(['slow clock'], 60)
     ok &= check('boot tool: a wrong clock', rc == 1 and 'clock is off' in out, out)
+    with tempfile.NamedTemporaryFile() as f:
+        kernel = os.urandom(5000)
+        f.write(kernel)
+        f.flush()
+        rc, out, sent = run(['good'], more=['--ram', f.name])
+        ok &= check('boot tool: a kernel to the RAM', rc == 0 and sent[0] == kernel and
+                    'bootm 81000000' in sent[1], out + repr(sent[1:]))
+        rc, out, sent = run(['bad ram'], more=['--ram', f.name])
+        ok &= check('boot tool: a wrong checksum in the RAM does not start', rc == 1 and
+                    len(sent) == 1 and 'checksum' in out, out + repr(sent[1:]))
     return not ok
 
 

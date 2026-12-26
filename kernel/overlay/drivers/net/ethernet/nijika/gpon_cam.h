@@ -24,7 +24,12 @@ enum nj_cam_op { NJ_CAM_WRITE = 1, NJ_CAM_READ, NJ_CAM_CLEAR };
 #define  NJ_GEM_TYPE_OMCI	BIT(2)
 #define  NJ_GEM_TYPE_DECRYPT	BIT(4)
 #define NJ_US_GEM_PORT(flow)	(0x706400 + 4 * (flow))
-#define NJ_OMCI_QUEUE_ON	0xf02144
+#define NJ_OMCI_QUEUE_ON	0xf02144	/* flow 64 may send */
+/* The upstream side of OMCI: T-CONT 16, queue 64. docs/hw/gpon.md, "Upstream queues" */
+#define NJ_PONQ_DRAIN		0xf020e4
+#define  NJ_PONQ_DRAIN_RUNS	BIT(0)
+#define NJ_PONQ_TCONT_QUEUES(t)	(0xf023a0 + 4 * (t))
+#define NJ_PONQ_TCONT_ON	0xf023e4
 
 /* One request. value is for a write. used, when given, says after a read whether the
  * row is in use. 0, or -ETIMEDOUT. The caller holds the lock of the GPON driver.

@@ -15,7 +15,7 @@ stage are in `CLAUDE.md`, section 4.
 | 2. Boot | done on an M110: 20 boots of 20, and the clock is off by 1 ppm over 5 minutes. |
 | 3. Host port | works on an M110: ping, SSH, detection of 1G and 2.5G hosts. 4 of the 8 tests of the host port table in `CLAUDE.md` passed. Mode 8 ran for 24 h without a write or a lost ping, the part with a loss of the PON is open |
 | 4. PON | driver up to state O5 written. An M110 reaches O5 on a lab OLT in 0.7 s. Back in O5 after six of nine fibre pulls, the other three had too little light. Open: once, before these, the receiver found no frames any more after a pull. The recovery for it is not proven. Off by default. Started while three tests of stage 3 wait for another host |
-| 5. Bridge | started. `omcid` answers the OLT, tested with a recorded session, not on a unit. The switch is not programmed yet, so no traffic passes |
+| 5. Bridge | started. `omcid` answers the lab OLT, which provisions the whole ONU and keeps it in O5. The switch is not programmed yet, so no traffic passes |
 
 ## Build
 

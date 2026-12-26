@@ -35,6 +35,7 @@
 #include <asm/mach-rtl9602c/irq.h>
 #include <asm/mach-rtl9602c/regs.h>
 
+#include "gpon_cam.h"
 #include "gpon_drv.h"
 #include "gpon_hw.h"
 #include "gpon_init.h"
@@ -587,6 +588,18 @@ static void write_serial(void)
 	nj_switch_write(NJ_GPON_USF_PLOAM_TX_CTL_OFF, SERIAL_SLOT | SEND);
 }
 
+/* Without this the answers to the OLT stay in the switch, with no error anywhere */
+static int start_omci_queue(void)
+{
+	int ret;
+
+	nj_switch_update(NJ_PONQ_TCONT_ON, BIT(16), BIT(16));
+	nj_switch_write(NJ_PONQ_DRAIN, 64 << 3 | BIT(2) | BIT(1));
+	ret = nj_switch_wait(NJ_PONQ_DRAIN, NJ_PONQ_DRAIN_RUNS, 0, 1, 1000, NULL);
+	nj_switch_write(NJ_PONQ_TCONT_QUEUES(16), BIT(0));
+	return ret;
+}
+
 static int prepare_module(void)
 {
 	int ret;
@@ -627,7 +640,9 @@ static int start(void)
 	if (!mac_started) {
 		nj_gpon_hw_reset();
 		play(mac_steps, ARRAY_SIZE(mac_steps), true);
-		ret = play(start_steps, ARRAY_SIZE(start_steps), false);
+		ret = start_omci_queue();
+		if (!ret)
+			ret = play(start_steps, ARRAY_SIZE(start_steps), false);
 		if (ret) {
 			/* No interrupt of a MAC in an unknown state */
 			nj_switch_write(NJ_GPON_PONMAC_IRQ_ENABLE_OFF, 0);
