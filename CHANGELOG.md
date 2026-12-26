@@ -93,4 +93,8 @@
 - The PON starts by itself at the end of the boot. `PON=off` in the settings keeps it off. Before, it
   needed `PON=on`. On an M110 with empty settings, image 17b46cd in slot 0: traffic to the router behind
   the lab OLT 11 s after the start of the kernel, without a command.
+- `docs/hw/bridge.md`: what the recorded OLTs of four ISPs use, and what is missing for them. A log line
+  when VEIP and PPTP want the same VLAN with and without its tag.
+- Rate on an M110 with the lab OLT: 1177 Mbit/s up and 2036 Mbit/s down, CPU 1 to 2 percent busy. The
+  stock firmware has 937 and at most 1785 on the same way.
 - `tools/boot-test.py --ram`: starts a kernel from the RAM over the serial port, without a flash write.

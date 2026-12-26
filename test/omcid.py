@@ -354,6 +354,8 @@ both = (service([500], table=[drop]) +
 first = lambda s: [l for l in bridge(both, s) if l.startswith('rule down')]
 check('VEIP first, or PPTP first', first('') == ['rule down tag yes vid 500 pri -1 keep'] and
       first('UNI_FIRST=pptp\n') == ['rule down tag yes vid 500 pri -1 remove'])
+first('')
+check('VEIP and PPTP disagree on a tag: a log line', 'VLAN 500: VEIP and PPTP' in run.log)
 only84 = lambda *a, **k: [x for x in service(*a, **k) if not (
     n16(x, 4) == 171 or (n16(x, 4) == 47 and x[11] == 11))]
 r = [l[5:] for l in bridge(only84([500, 600])) if l.startswith('rule')]

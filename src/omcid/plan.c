@@ -365,7 +365,7 @@ static void join(int number, const struct way *w, int vid, int pri)
 {
 	const struct step *s = &steps[number];
 	struct frame in = s->in, pon = s->in;
-	int p, known;
+	int p, known, i;
 
 	pon.tagged = true;
 	pon.ethertype = 0;
@@ -406,8 +406,17 @@ static void join(int number, const struct way *w, int vid, int pri)
 	pon.pri = pri;
 	if (down_as_is || s->op == KEEP)
 		rule(true, pon, KEEP, ANY, ANY, 0);
-	else if (s->op == ADD)
+	else if (s->op == ADD) {
+		/* VEIP and PPTP are one port here. When one keeps the tag that the other one takes
+		 * off, the frames come back with the tag */
+		for (i = 0; i < out->rules; i++)
+			if (out->rule[i].down && out->rule[i].ctag == NJ_TAG_YES &&
+			    out->rule[i].vid == pon.vid && out->rule[i].pri == pon.pri &&
+			    out->rule[i].c_op != NJ_OP_REMOVE)
+				note("VLAN %d: VEIP and PPTP want it with and without its tag, the tag stays",
+				     pon.vid);
 		rule(true, pon, REMOVE, ANY, ANY, 0);
+	}
 	else if (s->in.vid != ANY)
 		rule(true, pon, CHANGE, s->in.vid, s->in.pri, 0);
 	else

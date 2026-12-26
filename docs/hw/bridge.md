@@ -100,6 +100,19 @@ Registers in `gpon.md`, "Upstream queues", and:
 - GEM port table: rows 0 to 63 for data. Type 2 for a normal one, 3 for multicast, and bit 4 when the
   OLT encrypts it (Encrypted_Port-ID). That message can come before OMCI makes the port.
 
+## Buffers
+
+| Offset | Register | Status |
+|---|---|---|
+| 0xf020e0, 0xf020e8 | upstream buffer of the PON in the RAM: 8192 pages of 128 bytes, 1 MB | `owrt` |
+| 0xf020ec | pages of it in use | `owrt` |
+| 0xf02450 | pages of all flows at which all stop | `owrt` |
+| 0x2d038 + 4 x (8 x port + queue) | most pages that a queue of a port had, bits 25:16 | `odi` |
+| 0x230dc, 0x230e4 | pages of the switch in use at which it stops taking frames, on 25:16 or 9:0, off beside it. For ports with and without PAUSE | `odi`, read there |
+| 0x230ec, 0x230f4 | the same for each port | `odi`, read there |
+| 0x2d8b8 | second rate of the host port, bits 18:0. Bit 19: "full 2.5G". Start value 0x3ffff. 0x46500 changes nothing, bit 19 makes the download worse, see "Rate" | `odi`, tried |
+| 0x20010 | rate limit of what comes in at the host port, bits 20:2 in 8 kbit/s, bit 1 with PAUSE | `odi` |
+
 ## What the firmware does
 
 - `omcid` makes one list from the MIB: queues, upstream flows, downstream GEM ports and rules in
@@ -116,6 +129,35 @@ Registers in `gpon.md`, "Upstream queues", and:
   PON side names. The stock firmware does the same, and the line ISP1 of ODI OSS depends on it.
 - Not done, and written to the log: rules for two tags, a tag in front of another one, the rates of
   a traffic descriptor, a filter with "all except". A locked port stays open.
+
+## What the recorded OLTs use
+
+The lab OLT makes one GEM port and passes all frames as they are. Real lines do more. `omcid` was run
+with the recorded sessions: Unifi (own capture) and the lines ISP1 to ISP3 of ODI OSS (read from
+there, not copied). On the PC only, without a unit.
+
+| Line | T-CONTs, GEM ports | VLANs in the bridge | In use |
+|---|---|---|---|
+| Unifi | 5, 6 and 1 multicast | 209, 400, 500 on the VEIP | 5 bridges, a rule and a filter for each VLAN, untagged frames discarded |
+| ISP1 | 5, 5 and 1 multicast | 10 to 14 | filters only, all default rows "discard", queues with weights |
+| ISP2 | 1, 1 and 1 multicast | all, with and without a tag | no filter, a default row for two tags |
+| ISP3 | 3, 6 and 1 multicast | 10, 20, 30, 32, 40, 50, 60 | four GEM ports share a T-CONT, untagged frames get VLAN 30 on the PPTP |
+
+- No message of these lines that makes the bridge is refused, and no line uses a traffic descriptor,
+  a filter with "all except", or a change of two tags.
+- ISP3 gives VLAN 30 with its tag on the VEIP and without it on the PPTP. Both are the host port, so only
+  one can work: the first in the order. The log says so.
+
+Missing, the most important first:
+
+| Missing | Who needs it |
+|---|---|
+| A test of tag changes and of more than one T-CONT on a unit | each of these lines but ISP2 |
+| Decryption, tested with a model only | an OLT that turns AES on |
+| Multicast: tag control and IGMP | IPTV of ISP1 to ISP3 and Unifi (classes 281, 309, 310) |
+| Counters and alarms | OLTs that read them. Now zero and none |
+| Rates of a traffic descriptor, class 280 | none of the recorded lines |
+| Two tags, filter "all except" | none of the recorded lines |
 
 ## First frames on a unit
 
@@ -142,11 +184,39 @@ Log: `log/autostart-20261227.*`. Seconds from the start of the kernel: PON on 2.
 loss. The host port needs most of the time: the kernel tries mode 1 for 10 s before the 2.5G host of
 this test is found, because the last good mode is read only by `rcS`.
 
+## Rate
+
+M110, image `17b46cd` and the same with a test kernel, 2026-12-27. A PC with a 10G USB adapter at 2.5G on
+the converter, iperf3 with TCP over IPv6 to a PC behind the lab OLT, 5 to 10 s for each value, Mbit/s
+as received. Between OLT and PC there is a switch, at first with a limit of 1244 Mbit/s for what comes
+from the OLT and 2488 Mbit/s to it. Logs: `log/iperf-20261227/`.
+
+| Test | With the limits of the switch | Without |
+|---|---|---|
+| Up, 1 connection | 1045, about 300 sent again | 1177, 94 and 198 sent again |
+| Up, 1 connection, the PC sends at most 1150 | 1157, 6 sent again | - |
+| Up, 4 connections | 1156, 2800 sent again | 1177, 949 sent again |
+| Down, 1 connection | 1229 | 1335 |
+| Down, 4 connections | 2036 | 2036 |
+| Stock firmware of slot 1, 4 connections up | 937 | - |
+| Stock firmware of slot 1, 4 connections down | 1517 to 1785 | - |
+
+- 1177 Mbit/s up is close to what the 1244 Mbit/s of GPON can carry.
+- **The loss on the way up was the limit of the switch behind the OLT**, not the ONU: the traffic
+  with its Ethernet overhead is at 1244 Mbit/s there. The buffer of the ONU was used up to 14 percent.
+  Higher buffer limits (0x230dc to 0x230f4, 0xf02450 to 0xf02458) changed nothing that matters, and a
+  rate limit at the host port (0x20010) made it worse. So all stay as the start sets them.
+- The stock firmware writes "PON egress rate 120000" to its console all the time. In steps of 8 kbit/s
+  that is 960 Mbit/s and fits its 937. A cap at the PC does not change that value.
+- The CPU of the ONU is 1 to 2 percent busy: the switch forwards alone. No error of the PON in any
+  test but a few bits of BIP.
+- iperf3 with both directions at once and with UDP down gave no result: the PC side ended it.
+
 ## Open, to check on a unit
 
 | Question | How |
 |---|---|
-| Rate in both directions | iperf between two PCs |
+| What holds the download at 2036 Mbit/s | another 2.5G adapter, host and OLT. A PC behind the OLT without the stick |
 | Rules that change a tag, more than one T-CONT, EtherType | an OLT service with a VLAN. Tested with a model only |
 | Encrypted GEM ports | an OLT that turns AES on |
 | Multicast | IPTV, stage 8 |
