@@ -326,6 +326,9 @@ check(f'a VID is changed and changed back {r}', r[:2] == [
 r = rules([500], table=[row(15, 4096, treat(0, 3, 500)), row(8, 500, treat(3)), drop])
 check(f'a discarded VID has no rule, untagged has one {r}', r == [
     'up tag no vid -1 pri -1 set 500/3 flow 0', 'down tag yes vid 500 pri -1 remove'])
+r = rules([], fwd=0, table=[row(8, 600, treat(3))])
+check(f'one VID is discarded, any other passes {r}', 'up tag yes vid 600 pri -1 discard' in r and
+      r.index('up tag yes vid 600 pri -1 discard') < r.index('up tag yes vid -1 pri -1 keep flow 0'))
 r = rules([500, 600], table=[drop])
 check(f'the default discard does not stop the VLANs of the filter {r}', r == [
     f'{d} tag yes vid {v} pri -1 keep{f}' for v in (500, 600)

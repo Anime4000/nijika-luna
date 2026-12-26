@@ -28,6 +28,7 @@ struct nj_down {
 };
 
 enum { NJ_TAG_NO, NJ_TAG_YES, NJ_TAG_ANY };
+#define NJ_NO_FLOW 0xff
 enum { NJ_OP_KEEP, NJ_OP_SET, NJ_OP_REMOVE };
 struct nj_rule {	/* the first one that matches counts */
 	__u8 down;	/* from the PON to the host port */
@@ -35,7 +36,7 @@ struct nj_rule {	/* the first one that matches counts */
 	__u8 by_stag;	/* vid and pri are those of the S-tag */
 	__s16 vid;	/* -1: any */
 	__s8 pri;	/* -1: any */
-	__u8 up;	/* index of the flow, when not down */
+	__u8 up;	/* index of the flow, when not down. NJ_NO_FLOW: the frame is lost */
 	__u16 ethertype;	/* 0: any */
 	__u8 c_op, s_op;	/* NJ_OP_ */
 	__s16 c_vid, s_vid;	/* for NJ_OP_SET */

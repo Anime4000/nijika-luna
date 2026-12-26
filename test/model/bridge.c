@@ -308,6 +308,14 @@ int main(void)
 	CHECK(!cam[0].type && !cam[1].type && r[0xf023e4 / 4] == BIT(16));
 	CHECK(rows[1][10][0] == 0 && rows[1][0][0] == 0xff);
 
+	/* ---- one VID is discarded, any other passes */
+	b = lab;
+	b.rule[4] = b.rule[3]; b.rule[3] = b.rule[2]; b.rules = 5;
+	b.rule[2] = (struct nj_rule){ .ctag = NJ_TAG_YES, .vid = 600, .pri = -1, .up = NJ_NO_FLOW };
+	CHECK(nj_bridge_set(&b) == 0);
+	x = UP(.ctag = 1, .vid = 600, .pri = 3);
+	CHECK(x.hit && x.flow == -1 && UP(.ctag = 1, .vid = 601).flow == 0 && UP(0).flow == 0);
+
 	/* ---- lists that make no sense do nothing */
 	n = writes;
 	b = lab; b.rules = NJ_BRIDGE_RULES + 1; CHECK(nj_bridge_set(&b) == -EINVAL);

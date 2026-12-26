@@ -7,6 +7,8 @@
  *     for tests: messages as hex lines from the standard input, the CRC is made here. The
  *     answers go to the standard output, the log to the standard error. -p replaces /proc.
  *     -b writes the bridge of the MIB at the end.
+ * With OMCID_INJECT at the build, for tests on a unit and never in an image: SIGUSR2 takes the
+ *     messages of the file -x as if the OLT had sent them. It does not see them.
  * SIGUSR1 writes the MIB to /var/run/omcid.mib and the bridge to /var/run/omcid.bridge.
  */
 #include <errno.h>
@@ -204,10 +206,49 @@ static void bridge_update(void)
 	last = rc;
 }
 
+#ifdef OMCID_INJECT
+static const char *inject_file;
+static volatile sig_atomic_t want_inject;
+
+static void inject_answer(const u8 *msg)
+{
+	note("inject: %u/0x%04x result %u", get16(msg + 4), get16(msg + 6), msg[8]);
+}
+
+static void inject(void)
+{
+	struct me *data = mib_find(2, 0);
+	u8 sync = data ? *mib_val(data, 1) : 0;	/* the OLT compares it with its own count */
+	FILE *f = fopen(inject_file, "r");
+	char line[256];
+
+	while (f && fgets(line, sizeof(line), f)) {
+		u8 msg[OMCI_LEN] = { 0 };
+		size_t n = 0;
+		unsigned int v;
+
+		while (n < 40 && sscanf(line + 2 * n, "%2x", &v) == 1)
+			msg[n++] = (u8)v;
+		if (n < 40)
+			continue;
+		omci_finish(msg);
+		omci_input(msg, OMCI_LEN, inject_answer);
+	}
+	if (f)
+		fclose(f);
+	if (data)
+		*mib_val(data, 1) = sync;
+}
+#endif
+
 static void on_signal(int number)
 {
 	if (number == SIGUSR1)
 		want_dump = 1;
+#ifdef OMCID_INJECT
+	else if (number == SIGUSR2)
+		want_inject = 1;
+#endif
 	else
 		want_end = 1;
 }
@@ -218,7 +259,7 @@ int main(int argc, char **argv)
 	struct sigaction s = { .sa_handler = on_signal };
 	int o;
 
-	while ((o = getopt(argc, argv, "s:t:d:p:rb")) != -1) {
+	while ((o = getopt(argc, argv, "s:t:d:p:rbx:")) != -1) {
 		switch (o) {
 		case 's': settings = optarg; break;
 		case 't': to = optarg; break;
@@ -226,6 +267,9 @@ int main(int argc, char **argv)
 		case 'p': proc_dir = optarg; break;
 		case 'r': replay = true; break;
 		case 'b': print_bridge = true; break;
+#ifdef OMCID_INJECT
+		case 'x': inject_file = optarg; break;
+#endif
 		default: return 2;
 		}
 	}
@@ -248,6 +292,10 @@ int main(int argc, char **argv)
 		trace = fopen(to, "w");
 	}
 	sigaction(SIGUSR1, &s, NULL);
+#ifdef OMCID_INJECT
+	if (inject_file)
+		sigaction(SIGUSR2, &s, NULL);
+#endif
 	sigaction(SIGTERM, &s, NULL);
 	sigaction(SIGINT, &s, NULL);
 	note("ONT %s, %s with %u LAN", ont->model, ont->hgu ? "HGU" : "SFU", ont->lan);
@@ -261,6 +309,12 @@ int main(int argc, char **argv)
 			want_dump = 0;
 			dump();
 		}
+#ifdef OMCID_INJECT
+		if (want_inject) {
+			want_inject = 0;
+			inject();
+		}
+#endif
 		bridge_update();
 		/* A quarter of a second is the longest that a signal just before the poll waits */
 		if (poll(&p, 1, 250) <= 0)

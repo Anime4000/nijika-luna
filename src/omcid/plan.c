@@ -321,7 +321,7 @@ static void rule(bool down, struct frame f, enum op op, int vid, int pri, int fl
 		/* A frame with an S-tag goes as it is, when nothing looks at its tag */
 		.stag = f.tagged && f.vid == ANY && f.pri == ANY && op == KEEP ? NJ_TAG_ANY : NJ_TAG_NO,
 		.vid = (__s16)f.vid, .pri = (__s8)f.pri, .ethertype = f.ethertype,
-		.up = (__u8)(down ? 0 : flow),
+		.up = (__u8)(down ? 0 : op == DROP ? NJ_NO_FLOW : flow),
 	};
 	int i;
 
@@ -360,6 +360,18 @@ static bool taken(int step, const struct frame *f)
 	return false;
 }
 
+/* Before a rule for any VID: the tags that the OLT discards. The switch has no such action, but
+ * a frame without a flow does not get to the PON. */
+static void discard_first(int step)
+{
+	int i;
+
+	for (i = 0; i < step_count; i++)
+		if (steps[i].op == DROP && steps[i].in.tagged &&
+		    (i < step || steps[step].last) && (steps[i].in.vid != ANY || steps[i].in.pri != ANY))
+			rule(false, steps[i].in, DROP, ANY, ANY, 0);
+}
+
 /* One step with one tag that the filter lets through. ANY in the filter: each value */
 static void join(int number, const struct way *w, int vid, int pri)
 {
@@ -384,6 +396,8 @@ static void join(int number, const struct way *w, int vid, int pri)
 		pon.pri = in.pri = pri;
 	known = pon.pri;
 
+	if (in.tagged && in.vid == ANY)
+		discard_first(number);
 	if (!(in.tagged && taken(number, &in))) {
 		if (known != ANY || w->one) {
 			p = known == ANY ? 0 : known;
@@ -600,8 +614,9 @@ void plan_print(FILE *f, const struct nj_bridge *b)
 		if (r->c_op == NJ_OP_SET)
 			fprintf(f, " set %d/%d", r->c_vid, r->c_pri);
 		else
-			fputs(r->c_op == NJ_OP_REMOVE ? " remove" : " keep", f);
-		if (!r->down)
+			fputs(r->up == NJ_NO_FLOW ? " discard" :
+			      r->c_op == NJ_OP_REMOVE ? " remove" : " keep", f);
+		if (!r->down && r->up != NJ_NO_FLOW)
 			fprintf(f, " flow %u", r->up);
 		fputc('\n', f);
 	}

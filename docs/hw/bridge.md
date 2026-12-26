@@ -152,7 +152,7 @@ Missing, the most important first:
 
 | Missing | Who needs it |
 |---|---|
-| A test of tag changes and of more than one T-CONT on a unit | each of these lines but ISP2 |
+| A test of more than one T-CONT on a unit | each of these lines but ISP2 |
 | Decryption, tested with a model only | an OLT that turns AES on |
 | Multicast: tag control and IGMP | IPTV of ISP1 to ISP3 and Unifi (classes 281, 309, 310) |
 | Counters and alarms | OLTs that read them. Now zero and none |
@@ -183,6 +183,34 @@ Log: `log/autostart-20261227.*`. Seconds from the start of the kernel: PON on 2.
 5.7, host link 11.0, first answer of the router 11.4 at the latest. 10000 pings of 1500 bytes without a
 loss. The host port needs most of the time: the kernel tries mode 1 for 10 s before the 2.5G host of
 this test is found, because the last good mode is read only by `rcS`.
+
+## Rules on a unit
+
+M110 on the lab OLT, 2026-12-27, kernel and `omcid` in the RAM, rootfs of image `17b46cd`. The lab OLT
+gives one GEM port and no rule. A test build of `omcid` (`-DOMCID_INJECT`, never in an image) took more
+messages from a file as if the OLT had sent them. A PC sent pings without a tag and with the VLANs 7,
+400, 500 and 600 to a router behind the OLT, which answers without a tag and on 400, 500 and 600. Log:
+`log/vlan-20261227.txt`.
+
+| Rules | Answers |
+|---|---|
+| untagged to 500, or to 400 with priority 5 | untagged |
+| untagged to 777, where nobody is | none |
+| untagged to 500, filter 500 | untagged |
+| untagged to 500, filter 400 only | none |
+| untagged to 500, filter 400 and 500, tagged discarded by default, as ISP1 | untagged |
+| untagged discarded, as Unifi | none for untagged frames |
+| no Extended VLAN on the VEIP, filter 400 and 500 only | 400 and 500, not 600 |
+| filter 400 and 500 only, no VEIP and no PPTP | 400 and 500, not 600 |
+| 7 to 500, rest discarded | 7 |
+| 7 to 500, 600 to 400 with priority 2, untagged to 400 | 7 and 600. Untagged not: the answers on 400 go to 600 |
+| tag of 7 off, rest as it is | 7, 400, 500, 600. Untagged not: the answers go to 7 |
+| 600 discarded, 7 to 500, rest as it is | 7, 400 and untagged, not 600 |
+
+- The management address answered in each test.
+- The last test failed at first: 600 passed. The switch has no action "discard" that is known, so such a
+  VLAN now has a rule without a flow, and the MAC drops the frame. `verified`.
+- The priority of a tag was not looked at behind the OLT.
 
 ## Rate
 
@@ -217,6 +245,6 @@ from the OLT and 2488 Mbit/s to it. Logs: `log/iperf-20261227/`.
 | Question | How |
 |---|---|
 | What holds the download at 2036 Mbit/s | another 2.5G adapter, host and OLT. A PC behind the OLT without the stick |
-| Rules that change a tag, more than one T-CONT, EtherType | an OLT service with a VLAN. Tested with a model only |
+| More than one T-CONT, rules by priority and by EtherType | an OLT with more services. Tested with a model only |
 | Encrypted GEM ports | an OLT that turns AES on |
 | Multicast | IPTV, stage 8 |

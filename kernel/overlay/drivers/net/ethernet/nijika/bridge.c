@@ -64,7 +64,7 @@ static int check(const struct nj_bridge *b)
 		if (r->vid < -1 || r->vid > 4095 || r->pri < -1 || r->pri > 7 ||
 		    r->stag > NJ_TAG_ANY || r->ctag > NJ_TAG_ANY ||
 		    r->c_op > NJ_OP_REMOVE || r->s_op > NJ_OP_REMOVE ||
-		    (!r->down && r->up >= b->ups))
+		    (!r->down && r->up >= b->ups && r->up != NJ_NO_FLOW))
 			return -EINVAL;
 		if (r->c_op == NJ_OP_SET && (!vid_ok(r->c_vid) || r->c_pri < -1 || r->c_pri > 7))
 			return -EINVAL;
@@ -146,7 +146,7 @@ static void encode(const struct nj_rule *r, struct nj_sw_cf_entry *e)
 		e->action[1] |= NJ_SW_CF_DS_UNI_ACT_FWD >> 1;
 		e->action[2] |= (NJ_SW_CF_DS_UNI_ACT_FWD & 1U) << 31 |
 				(1U << PORT_HOST) << NJ_SW_CF_A2_DS_PMSK_SHIFT;
-	} else {
+	} else if (r->up != NJ_NO_FLOW) {	/* the MAC drops a frame without a flow */
 		e->action[2] |= NJ_SW_CF_A2_US_SID_ACT |
 				(u32)r->up << NJ_SW_CF_A2_US_FLOW_SHIFT;
 	}
@@ -158,7 +158,7 @@ static void add_vlan(struct image *w, const struct nj_rule *r)
 	u8 val = NJ_SW_VLAN_ROW(MEMBERS, 0);
 	unsigned int i;
 
-	if (r->ctag == NJ_TAG_NO || r->by_stag)
+	if (r->ctag == NJ_TAG_NO || r->by_stag || (!r->down && r->up == NJ_NO_FLOW))
 		return;
 	if (r->vid < 0) {
 		w->vlan_other = val;
@@ -220,7 +220,7 @@ static int plan(const struct nj_bridge *b, struct image *w)
 			return -ENOSPC;
 		add_vlan(w, r);
 		/* A flow that is off would lose the frame, a rule after it may not */
-		if (!r->down && w->up[r->up].queue == NO_QUEUE)
+		if (!r->down && r->up != NJ_NO_FLOW && w->up[r->up].queue == NO_QUEUE)
 			continue;
 		encode(r, &w->row[row++]);
 	}
