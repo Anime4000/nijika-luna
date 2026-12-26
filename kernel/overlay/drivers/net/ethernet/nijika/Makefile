@@ -1,3 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # In this order: the switch starts before its users
 obj-$(CONFIG_NIJIKA_NET) += switch.o host.o nic.o
+obj-$(CONFIG_NIJIKA_GPON) += gpon.o gpon_fsm.o gpon_hw.o gpon_isr.o gpon_init.o gpon_ploam.o \
+	gpon_cam.o i2c.o

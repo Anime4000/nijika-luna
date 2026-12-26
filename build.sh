@@ -202,7 +202,7 @@ do_kernel() {
 	fi
 	rsync -rc kernel/overlay/ "$src/"
 	run switch-table python3 tools/switch-table.py kernel/tables \
-		"$src/drivers/net/ethernet/nijika/switch_table.inc"
+		"$src/drivers/net/ethernet/nijika"
 	m=(make -C "$src" ARCH=mips CROSS_COMPILE="$CROSS" KCFLAGS="$(target_flags)"
 		KBUILD_BUILD_USER=nijika KBUILD_BUILD_HOST=nijika KBUILD_BUILD_VERSION=1
 		KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$SOURCE_DATE_EPOCH")")

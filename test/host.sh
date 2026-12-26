@@ -15,7 +15,8 @@ no_apostrophe() { ! grep -nE "^[[:space:]]*#.*'" "$@"; }
 check "no apostrophe in a shell comment" no_apostrophe build.sh image/fwu.sh \
 	rootfs/etc/init.d/* test/*.sh sources.conf
 
-ascii() { ! LC_ALL=C grep -rnP '[^\x00-\x7f]' "$@"; }
+# docs/board is not tracked: design files of other boards
+ascii() { ! LC_ALL=C grep -rnP --exclude-dir=board '[^\x00-\x7f]' "$@"; }
 check "only ASCII" ascii build.sh sources.conf README.md CHANGELOG.md NOTICE docs image kernel \
 	packages rootfs test tools
 

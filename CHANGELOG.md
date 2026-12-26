@@ -58,3 +58,9 @@
 - `.gitignore`: `/docs/board/`, the design files of other boards stay local.
 - `docs/hw/gpon.md`: GPON MAC, PLOAM, laser, I2C to the module and order of the start, from ODI OSS.
   Not checked on a unit.
+- PON: driver for the GPON MAC, the PLOAM messages, the laser and the values of the module, up to
+  state O5. State machine, registers, interrupt, start and I2C are adapted from ODI OSS (Andre
+  Ziviani, commit 6aa82124). The laser goes on last, only with a known laser driver and a clean MAC.
+  Off without `PON=on`. Tested against a register model and a recorded activation, not on a unit.
+- Settings `PON`, `GPON_SN` and `GPON_PLOAM_PASSWD`. The kernel is 8,820 bytes larger.
+- `docs/hw/gpon.md`: the order of the start corrected.

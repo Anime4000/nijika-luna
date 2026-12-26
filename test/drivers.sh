@@ -14,9 +14,10 @@ for f in test/model/*.c; do
 	mkdir -p "$t/$n"
 	# Each kernel header that the driver wants is an empty file: kernel.h has it all.
 	src=$(sed -n 's/^#include "\.\.\/\.\.\/\(.*\)"$/\1/p' "$f")
-	sed -n 's/^#include <\(\(linux\|asm\)\/.*\)>.*$/\1/p' "$src" | grep -v '^asm/mach-rtl9602c/\|^linux/errno.h$' |
+	# shellcheck disable=SC2046,SC2086 # more than one driver file
+	sed -n 's/^#include <\(\(linux\|asm\)\/.*\)>.*$/\1/p' $src $(dirname $src | sort -u | sed 's/$/\/gpon_*.h/') 2>/dev/null | grep -v '^asm/mach-rtl9602c/\|^linux/errno.h$' |
 		while IFS= read -r h; do mkdir -p "$t/$n/$(dirname "$h")"; : >"$t/$n/$h"; done
-	python3 tools/switch-table.py kernel/tables "$t/$n/switch_table.inc" >/dev/null
+	python3 tools/switch-table.py kernel/tables "$t/$n" >/dev/null
 	run() {
 		# setarch -R: the sanitizer of GCC 12 crashes at random when the kernel of the
 		# PC uses 32 bits for the address randomisation.

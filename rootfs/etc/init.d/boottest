@@ -42,5 +42,7 @@ while [ "$time" -gt 0 ]; do
 done
 clock
 [ ! -r /proc/nijika_host ] || say "host $(tr '\n' ' ' </proc/nijika_host)"
+# Without the serial number
+[ ! -r /proc/nijika_pon ] || say "pon $(grep -v '^serial' /proc/nijika_pon | tr '\n' ' ')"
 say "end"
 reboot

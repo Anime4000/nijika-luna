@@ -10,6 +10,11 @@ u32 nj_switch_read(u32 off);
 void nj_switch_write(u32 off, u32 val);
 /* The bits of mask become those of val */
 void nj_switch_update(u32 off, u32 mask, u32 val);
+/* Reads off each delay_us until the bits of mask are want: 0, or -ETIMEDOUT. last, when
+ * given, gets the last value. Works with interrupts off.
+ */
+int nj_switch_wait(u32 off, u32 mask, u32 want, unsigned int delay_us,
+		   unsigned int timeout_us, u32 *last);
 /* False when the start of the switch failed: no register may be used then */
 bool nj_switch_ready(void);
 

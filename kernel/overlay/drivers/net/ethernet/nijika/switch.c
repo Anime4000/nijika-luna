@@ -79,6 +79,18 @@ void nj_switch_update(u32 off, u32 mask, u32 val)
 	nj_switch_write(off, (nj_switch_read(off) & ~mask) | (val & mask));
 }
 
+int nj_switch_wait(u32 off, u32 mask, u32 want, unsigned int delay_us,
+		   unsigned int timeout_us, u32 *last)
+{
+	u32 v;
+	int ret = read_poll_timeout_atomic(nj_switch_read, v, (v & mask) == want,
+					   delay_us, timeout_us, false, off);
+
+	if (last)
+		*last = v;
+	return ret;
+}
+
 bool nj_switch_ready(void)
 {
 	return ready;

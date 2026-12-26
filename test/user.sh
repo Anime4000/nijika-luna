@@ -53,7 +53,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|say|clock'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|say|clock|value'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -99,6 +99,28 @@ first_mode() {
 		echo rubbish >$conf/host_last; want 3 "own file without a mode"'
 }
 check "first mode of the host port: own file, else LAN_SDS_MODE" first_mode
+
+# The part of rcS for the PON, with a directory in place of the driver
+pon_settings() {
+	sed -n '/^param=.*nijika_gpon/,/^fi$/p' rootfs/etc/init.d/rcS |
+		sed 's|^param=.*|param=/var/param|' >"$t/root/root/pon"
+	[ "$(grep -c 'param/' "$t/root/root/pon")" = 3 ] || { echo "not the lines of rcS"; return 1; }
+	# shellcheck disable=SC2016 # the shell of the unit expands it
+	shell 'mount -t tmpfs none /var && mkdir -p /var/config/nijika; conf=/etc/config/nijika
+		log() { echo "$*" >>/var/log.txt; }
+		stock() { echo "  <Value Name=\"$2\" Value=\"$3\"/>" >/etc/config/$1; }
+		run() { rm -rf /var/param; mkdir /var/param; rm -f /var/log.txt; . /root/pon; }
+		want() { [ "$(cat /var/param/$1 2>/dev/null)" = "$2" ] || { echo "$3: $1"; exit 1; }; }
+		run; want serial "" "no file"; want on "" "no file"
+		stock lastgood_hs.xml GPON_SN TEST12345678
+		stock lastgood.xml GPON_PLOAM_PASSWD "a b*c"
+		run; want serial TEST12345678 "stock"; want password "a b*c" "stock"; want on "" "stock"
+		printf "PON=on\nGPON_SN=OWNA00000001\n" >$conf/settings
+		run; want serial OWNA00000001 "own"; want on 1 "own"
+		echo "PON=off" >$conf/settings; run; want on "" "off"
+		! grep -q "TEST\|a b" /var/log.txt || { echo "a secret is in the log"; exit 1; }'
+}
+check "PON: off without the setting, serial number and password of the unit" pon_settings
 
 check "host key: made and read" shell 'mount -t tmpfs none /var && mkdir /var/tmp &&
 	dropbearkey -t ed25519 -f /tmp/k >/dev/null 2>&1 && dropbearkey -y -f /tmp/k |

@@ -1,11 +1,13 @@
 # PON: GPON MAC, PLOAM, optics
 
-**Not checked on a unit of this firmware.** Status `odi` for all facts, if no other status is
-given: ODI OSS, commit `6aa82124`, files `odi_gpon*.c` and `.h`, `odi_i2c.*`, `odi_ddm.*`,
-`odi_board.*`, `odi_switch_hw.h` in `kernel/extra/drivers/net/ethernet/odi/`,
-`tools/regtrace/tables`, `docs/BOOT.md` and `docs/kb`. Its unit is an ODI DFP-34X-2C2, and it
-reached O5 on two ISP lines. Users report O5 for sticks sold by HSGQ, hardware v08
-(`docs/QUALIFICATION.md` there). The author never ran one.
+**Not checked on a unit of this firmware.** The driver (`gpon*.c`, `i2c.c`) runs against a
+model only, where it makes the same writes as a recorded activation of the stock firmware.
+Status `odi` for all facts, if no other status is given: ODI OSS, commit `6aa82124`, files
+`odi_gpon*.c` and `.h`, `odi_i2c.*`, `odi_ddm.*`, `odi_board.*`, `odi_switch_hw.h` in
+`kernel/extra/drivers/net/ethernet/odi/`, `tools/regtrace/tables`, `docs/BOOT.md` and
+`docs/kb`. Its unit is an ODI DFP-34X-2C2, and it reached O5 on two ISP lines. Users report O5
+for sticks sold by HSGQ, hardware v08 (`docs/QUALIFICATION.md` there). The author never ran
+one.
 
 Offsets below 0x1000000 are in the switch core window (`switch.md`), physical 0x1b000000.
 GPIO addresses are physical. Message formats, states and timers: ITU-T G.984.3, clauses 9 and 10.
@@ -25,7 +27,10 @@ A PON is shared. A laser that lights outside its time slot stops all ONUs of the
   page select, byte 127 of address 0x51.
 - A row that stays in the table of Alloc-IDs after a deactivation can answer a grant that
   belongs to another ONU. Remove all rows when the ONU-ID is lost.
-- In state O7 the laser line goes to off.
+- In state O7 the laser line goes to off. G.984.3 wants O7 to last over a restart. This firmware
+  does not keep it yet: after a restart the OLT has to send the message again.
+- The PON is off until `PON=on` is in the settings. A stop, a reboot and a panic switch the laser
+  off.
 
 ## Order of the start
 
@@ -36,13 +41,16 @@ A PON is shared. A laser that lights outside its time slot stops all ONUs of the
 | 3 | part i2c, then i2cen of the recorded table | before them a read gives 0 and no error |
 | 4 | read the ID of the laser driver, then switch the laser on | see "Laser" |
 | 5 | part gpon, then rxsd | rxsd is one write: 0x225b0 = 0xc848. Without bit 15 the receiver reports a loss of signal for ever |
-| 6 | start of the switch | the start of the switch turns the ONU off, so step 7 comes after it |
-| 7 | the second recorded table, `gpon_init`, 800 writes, with the serial number put in | with the reset of the MAC and the clean of its tables inside |
+| 6 | the second recorded table, `gpon_init`, 800 writes, with the serial number put in | with the reset of the MAC and the clean of its tables inside |
 
-- The parts of steps 3 and 5 are in `kernel/tables/sdkinit.txt` already. `gpon_init` is not in
-  this repository yet.
-- In this firmware the start of the switch runs first, in stage 3. Whether steps 2 to 5 may come
-  after it is to be checked: compare the registers with those of ODI OSS.
+- The parts of steps 3 and 5 are in `kernel/tables/sdkinit.txt`, step 6 in
+  `kernel/tables/gpon_init.txt`. The parts of stage 3 come before them, as in the recording.
+- ODI OSS has one more recorded sequence between steps 5 and 6, the writes of the stock OMCI
+  modules when they load. It turns the ONU off, so it must come before step 6. It has no
+  register of the MAC. This firmware does not have it yet: stage 5.
+- None of these steps writes a register of the host port. A test watches that.
+- **This firmware switches the laser on after step 6, not in step 4.** Step 4 only reads the ID.
+  So there is no light before the MAC is ready. This order was not seen on a unit.
 - Below 0x701000 the block answers at any time. From 0x701000 on it answers 0xca0eca0f until the
   start is done. This is no register content. As an alarm word it would read as four alarms.
 
@@ -53,16 +61,18 @@ Inside `gpon_init`, after the reset pulse (0x70000c: bit 0 on, then off):
 1. Wait until bit 8 of 0x70000c is 1. Limit 20 ms.
 2. Clear all rows of the four tables: GEM ports (128), flow types (128), Alloc-IDs (32),
    multicast filter (256). After a power cut they have random content.
-3. Read them back. When a row is still in use, clear once more. Then go on in each case.
+3. Read them back. When a row is still in use, clear once more. When a row is left after
+   that, ODI OSS goes on. This firmware stops, and the laser stays off.
 4. Go on with the rest of the recorded table.
 
 ### What the recorded table contains
 
 - It sets a serial number of the capture first (`RTKG` and 0x11111111) and the real one later.
   Bytes 0 to 7 of the real one go to 0x7050e4, 0x7050e8, 0x7050ec and 0x7050f0, two bytes each.
-  Never leave the first one in place.
-- Its last writes set a burst header of the OLT of the capture and the state 3 in 0x701010. ODI
-  OSS then takes O2 as its state and waits for the header of the real OLT.
+  This firmware puts the real one in both places.
+- Its last writes set a burst header of the OLT of the capture and the state 3 in 0x701010. This
+  firmware leaves them out: it stops after the last interrupt enable and goes to O1.
+- The I2C part has reads of the module with no wait between them. This firmware leaves them out.
 - It has no write to 0x27004. The closed way between the PON and the CPU stays closed.
 
 ## Laser
@@ -263,13 +273,29 @@ As in G.984.3, table 10-1. What this chip or ODI OSS adds:
   With stage 4 alone, O5 that ends with a message of the OLT is not a fault of the MAC.
 - There is no data path yet: that is stage 5.
 
+## Use
+
+| File | Content |
+|---|---|
+| `/sys/module/nijika_gpon/parameters/on` | 1 starts, 0 stops the PON |
+| `serial`, `password` there | for writing only, while the PON is off. 4 letters and 8 hex digits. Password: 1 to 10 characters, 20 hex digits, or 0x and hex digits |
+| `/proc/nijika_pon` | state, laser, LOS, LOF, ONU-ID, delay, Alloc-IDs, number of messages |
+| `/proc/nijika_optics` | values of the module |
+| `/proc/nijika_pon_counters` | sums of the counters |
+| `/proc/nijika_pon_ploam` | the last 32 messages. The key and the password are not shown |
+
+Keys in `/etc/config/nijika/settings`: `PON` (`on`, default off), `GPON_SN`, `GPON_PLOAM_PASSWD`.
+Without the last two, the values of the stock firmware on the unit are used. The files in `/proc`
+are for root only: the state has the serial number, and so has one message of the list.
+
 ## Open, to check on a unit
 
 | Question | How |
 |---|---|
 | ID of the laser driver on the M110 | with the MAC off and no fibre: page 2, byte 0xa0 |
 | Light is off before the start and after a reset by the watchdog | GPIO direction and value 102, 103 of the module |
-| Steps 2 to 5 after the start of the switch | registers after the start against the same list on ODI OSS |
+| Laser on after the start of the MAC | O5. If not, the order of ODI OSS |
+| Without the sequence of the OMCI modules | O5 |
 | Start after a power cut | reset complete, tables clean, O5, 20 times. openwrt-rtl960xc reports a lost start of its PON SerDes on about 40 percent of cold boots |
 | Delay with another fibre length | O5 with a short and a long fibre |
 | 0x01106c, routing engine | stays off (`switch.md`) |

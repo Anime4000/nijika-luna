@@ -5,3 +5,10 @@ config NIJIKA_NET
 	help
 	  The switch core with its start sequence, the SerDes of the host port with
 	  the detection of its mode, and the network device of the CPU port (eth0).
+
+config NIJIKA_GPON
+	bool "GPON MAC and optics of the RTL9602C"
+	depends on NIJIKA_NET && PROC_FS
+	help
+	  Activation of the ONU up to state O5, the check of the laser driver and
+	  the light values of the module. The PON is off until the userspace starts it.
