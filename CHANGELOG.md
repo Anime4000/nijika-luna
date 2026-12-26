@@ -70,3 +70,5 @@
   line errors. Without OMCI the OLT ends it after 12 s.
 - PON: recovery of a receiver that finds no frames after a fibre was plugged in. Seen after the second
   of two pulls. Tested with a model, not on a unit yet.
+- PON: 100 minutes on the lab OLT with an M110, image 36e3b2c, without a pull: no LOS, no LOF, back in
+  O5 after each of 478 deactivations. The recovery of the receiver was not needed and stays open.

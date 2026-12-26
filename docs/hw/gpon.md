@@ -164,6 +164,12 @@ time bit 15 of 0x225b0, in turn. The seventh try starts the whole MAC again, wit
 until it is ready. After six tries it waits 10 s between two. The log has the number of tries. **Not
 proven on a unit yet.**
 
+Without a pull the receiver is stable: the same M110 with image `36e3b2c` ran for 100 minutes on the
+lab OLT, polled 697 times. LOS and LOF were 0 each time and no try was needed. The OLT deactivated
+the ONU 478 times, because OMCI has no answer yet. Each time after 12.0 s in O5, and each time the
+ONU was back in O5, after 0.27 s to 1.3 s. This says nothing about the fault after a pull.
+Log: `log/pulls-20261226-quiet/`.
+
 ### State and alarms
 
 | Offset | Register |
