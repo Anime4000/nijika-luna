@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `dhcp6c`: a DHCPv6 client that gets the IPv6 prefix of the PPPoE session (RFC 8415). First prefix from a lab
+  server on an M110. The router does not get it yet.
 - IPv6 in the kernel, `pppd`, `ip` and `ip6tables`. Only `ppp0` has it, closed by the firewall, and nothing is
   forwarded yet. `HALF_BRIDGE_IPV6=off` leaves it out. The kernel is 100,675 bytes larger.
 - `docs/half-bridge-ipv6.md`: plan for IPv6 with the size of the kernel and the programs.

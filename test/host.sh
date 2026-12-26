@@ -61,6 +61,18 @@ session() { # both formats give the same two messages, without the password
 }
 check "recorded OMCI sessions: omcid and Peter-PON, no secret" session
 
+echo "-- DHCPv6 client, with the sanitizers"
+dhcp6c() {
+	t=$(mktemp -d)
+	cc -std=gnu11 -Wall -Wextra -Werror -Wno-missing-field-initializers -O1 -g -DDHCP6C_TEST \
+		-fsanitize=address,undefined -fno-sanitize-recover=all -o "$t/dhcp6c" src/dhcp6c/*.c &&
+		ASAN_OPTIONS=detect_leaks=0 python3 test/dhcp6c.py setarch -R "$t/dhcp6c"
+	rc=$?
+	rm -rf "$t"
+	return $rc
+}
+check "DHCPv6 client" dhcp6c
+
 echo "-- omcid, with the sanitizers"
 t=$(mktemp -d)
 omcid() {

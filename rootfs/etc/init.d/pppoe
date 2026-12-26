@@ -112,7 +112,12 @@ end_old() {
 
 # SIGTERM to pppd sends the end of the session to the server
 pid=""
-trap '[ -z "$pid" ] || { kill $pid; wait $pid; }; exit 0' TERM INT
+release() { # the DHCPv6 client gives its prefix back while there is a session
+	killall dhcp6c 2>/dev/null || return
+	i=0
+	while pidof dhcp6c >/dev/null && [ $i -lt 3 ]; do sleep 1; i=$((i + 1)); done
+}
+trap 'release; [ -z "$pid" ] || { kill $pid; wait $pid; }; exit 0' TERM INT
 wait=5
 while :; do
 	options

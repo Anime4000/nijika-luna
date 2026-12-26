@@ -55,7 +55,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|ipv6_rules|quote|options|end_old|wanted|pppoe-ctl|logger|run-c|say|clock|value'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")

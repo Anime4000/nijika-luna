@@ -7,7 +7,7 @@
 #     ./build.sh <step...>      only these steps
 #
 # Steps: toolchain kernel busybox dropbear ppp iptables pppoectl
-#        halfbridge omcid rootfs image test
+#        dhcp6c halfbridge omcid rootfs image test
 #        test1 test2 test3 test4 (one level each)
 #
 # On the PC it gets the sources (sources.conf) and makes the build root
@@ -110,10 +110,10 @@ on_pc() {
 		case $s in
 		toolchain) ;;
 		packages)
-			for p in kernel busybox dropbear ppp iptables pppoectl halfbridge omcid; do in_docker "$p" & pids+=($!); done
+			for p in kernel busybox dropbear ppp iptables pppoectl dhcp6c halfbridge omcid; do in_docker "$p" & pids+=($!); done
 			for p in "${pids[@]}"; do wait "$p" || rc=1; done
 			[ "$rc" = 0 ] || die "a package failed" ;;
-		kernel|busybox|dropbear|ppp|iptables|pppoectl|halfbridge|omcid|rootfs|image) in_docker "$s" ;;
+		kernel|busybox|dropbear|ppp|iptables|pppoectl|dhcp6c|halfbridge|omcid|rootfs|image) in_docker "$s" ;;
 		test1|test2|test4) in_docker "$s" ;;
 		test3) say "test level 3"; sh test/user.sh ;;
 		test) all_tests ;;
@@ -340,6 +340,14 @@ do_iptables() {
 	"${CROSS}strip" -o build/iptables.elf "$src/iptables/xtables-legacy-multi"
 }
 
+do_dhcp6c() {
+	local f
+	read -ra f < <(target_flags)
+	run dhcp6c "${CROSS}gcc" -std=gnu11 "${f[@]}" -Os -static -s -Wall -Wextra -Werror \
+		-Wno-missing-field-initializers -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o build/dhcp6c.elf src/dhcp6c/*.c
+}
+
 do_pppoectl() {
 	local f
 	read -ra f < <(target_flags)
@@ -385,6 +393,7 @@ do_rootfs() {
 	ln -s dropbear "$r/sbin/dropbearkey"
 	install -m 755 build/omcid.elf "$r/sbin/omcid"
 	install -m 755 build/pppoe-ctl.elf "$r/sbin/pppoe-ctl"
+	install -m 755 build/dhcp6c.elf "$r/sbin/dhcp6c"
 	install -m 755 build/pppd.elf "$r/sbin/pppd"
 	install -m 755 build/iptables.elf "$r/sbin/iptables"
 	ln -s iptables "$r/sbin/ip6tables"
@@ -414,7 +423,7 @@ do_rootfs() {
 		echo "iptables=$IPTABLES_VERSION"
 		echo "halfbridge=$HALFBRIDGE_VERSION"
 		echo "toolchain=$TOOLCHAIN_VERSION"; } >"$r/etc/nijika-release"
-	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,pppd,pppoe-ctl,iptables} "$r"/usr/libexec/halfbridge/nbdhcpd; do
+	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,pppd,pppoe-ctl,dhcp6c,iptables} "$r"/usr/libexec/halfbridge/nbdhcpd; do
 		! "${CROSS}readelf" -l "$f" | grep -q INTERP || die "$f is not static"
 	done
 	rm -f build/rootfs.img
@@ -490,6 +499,9 @@ in_root() {
 		fi ;;
 	iptables) if fresh iptables sources.conf; then
 			do_iptables; finished iptables
+		fi ;;
+	dhcp6c) if fresh dhcp6c src/dhcp6c/*.[ch]; then
+			do_dhcp6c; finished dhcp6c
 		fi ;;
 	pppoectl) if fresh pppoectl src/pppoe-ctl/*.c; then
 			do_pppoectl; finished pppoectl

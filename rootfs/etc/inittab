@@ -12,6 +12,7 @@ ttyS0::askfirst:/bin/login
 ::respawn:/etc/init.d/sshd
 ::respawn:/etc/init.d/omcid
 ::respawn:/etc/init.d/pppoe
+::respawn:/etc/init.d/dhcp6c
 ::respawn:/etc/init.d/halfbridge
 ::respawn:/etc/init.d/offload
 ::ctrlaltdel:/sbin/reboot

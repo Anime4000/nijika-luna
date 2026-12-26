@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""The DHCPv6 client against a server made here: test/dhcp6c.py <program...>
+
+The program is built with -DDHCP6C_TEST: its socket is file number 3, and a second lasts 20 ms.
+"""
+import ipaddress
+import os
+import random
+import select
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+SECOND = .02
+DUID = bytes([0, 3, 0, 1, 2, 0, 0, 0, 0, 0x55])
+SERVER = b"\0\3\0\1\2\0\0\0\0\x09"
+SOLICIT, ADVERTISE, REQUEST, RENEW, REBIND, REPLY, RELEASE = 1, 2, 3, 5, 6, 7, 8
+passed = failed = 0
+
+
+def check(name, ok, more=""):
+    global passed, failed
+    if ok:
+        passed += 1
+    else:
+        failed += 1
+        print("FAIL ", name, more)
+
+
+def opt(code, data):
+    return struct.pack(">HH", code, len(data)) + data
+
+
+def options(b):
+    out = []
+    while b:
+        code, n = struct.unpack(">HH", b[:4])
+        out.append((code, b[4:4 + n]))
+        assert len(b) >= 4 + n
+        b = b[4 + n:]
+    return out
+
+
+def prefix(p="fd00:1:2::/56", pref=100, valid=200, more=b""):
+    addr, n = p.split("/")
+    return opt(26, struct.pack(">IIB", pref, valid, int(n)) + ipaddress.ip_address(addr).packed + more)
+
+
+def ia(*inner, t1=50, t2=80, iaid=1):
+    return opt(25, struct.pack(">III", iaid, t1, t2) + b"".join(inner))
+
+
+def status(n):
+    return opt(13, struct.pack(">H", n) + b"text")
+
+
+class Client:
+    def __init__(self):
+        self.s, c = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.dir = tempfile.TemporaryDirectory()
+        self.file = self.dir.name + "/prefix"
+        fd = c.fileno()
+
+        def pre():
+            os.dup2(fd, 3)
+        self.p = subprocess.Popen(sys.argv[1:] + ["lo", "02:00:00:00:00:55", self.file], preexec_fn=pre,
+                                  close_fds=False, stderr=subprocess.PIPE)
+        c.close()
+
+    def get(self, kind=None, seconds=30):
+        """The next message, or the next one of this kind"""
+        end = time.time() + seconds * SECOND + .5
+        while time.time() < end:
+            if select.select([self.s], [], [], max(0, end - time.time()))[0]:
+                m = self.s.recv(2000)
+                if kind in (None, m[0]):
+                    return m
+        return None
+
+    def answer(self, m, kind, *opts, server=SERVER, duid=DUID, xid=None):
+        self.s.send(bytes([kind]) + (xid or m[1:4]) + opt(1, duid) + opt(2, server) + b"".join(opts))
+
+    def state(self, want=True, seconds=20):
+        """The file as a dictionary, None without one. Waits until there is one, or none."""
+        end = time.time() + seconds * SECOND + .5
+        while os.path.exists(self.file) != want and time.time() < end:
+            time.sleep(.005)
+        if not os.path.exists(self.file):
+            return None
+        with open(self.file, encoding="ascii") as f:
+            return dict(x.rstrip("\n").split("=", 1) for x in f)
+
+    def bound(self, *opts):
+        self.answer(self.get(SOLICIT), ADVERTISE, *opts)
+        self.answer(self.get(REQUEST), REPLY, *opts)
+        return self.state()
+
+    def end(self):
+        if self.p.poll() is None:
+            self.p.send_signal(signal.SIGKILL)
+        err = self.p.stderr.read().decode()
+        self.p.wait()
+        self.s.close()
+        self.dir.cleanup()
+        check("no error of the sanitizers", "runtime error" not in err and "Sanitizer" not in err, err[:2000])
+
+
+def normal():
+    c = Client()
+    m = c.get()
+    o = dict(options(m[4:]))
+    check("Solicit: DUID, IA_PD with a hint of /56, name servers asked", m[0] == SOLICIT and o[1] == DUID and
+          o[25] == struct.pack(">III", 1, 0, 0) + prefix("::/56", 0, 0) and o[6] == b"\0\x17" and 2 not in o)
+    good = ia(prefix()), opt(23, ipaddress.ip_address("fd00::53").packed * 2)
+    c.answer(m, ADVERTISE, *good)
+    q = c.get(REQUEST)
+    o = dict(options(q[4:]))
+    check("Request: names the server and the prefix", o[2] == SERVER and prefix("fd00:1:2::/56", 0, 0) in o[25])
+    check("no file before the Reply", c.state(False) is None)
+    c.answer(q, REPLY, *good)
+    f, now = c.state(), time.time()
+    check("the file", f["PD"] == "fd00:1:2::/56" and f["DNS"] == "fd00::53 fd00::53" and
+          abs(int(f["PREF"]) - now - 100) < 3 and abs(int(f["VALID"]) - now - 200) < 3, f)
+    t = time.time()
+    m = c.get(RENEW, 60)
+    check("Renew at T1, to this server", m and .8 < (time.time() - t) / 50 / SECOND < 1.3 and
+          dict(options(m[4:]))[2] == SERVER)
+    c.answer(m, REPLY, ia(prefix("fd00:1:9::/56")))
+    time.sleep(.1)
+    check("another prefix with the Renew", c.state()["PD"] == "fd00:1:9::/56")
+    m = c.get(RENEW, 60)
+    c.answer(m, REPLY, ia(prefix("fd00:1:9::/56", 0, 0), prefix("fd00:1:a::/56")))
+    time.sleep(.1)
+    check("the old one with lifetime 0 beside a new one", c.state()["PD"] == "fd00:1:a::/56")
+    c.p.send_signal(signal.SIGTERM)
+    m = c.get(RELEASE)
+    check("Release at the end", m and prefix("fd00:1:a::/56", 0, 0) in dict(options(m[4:]))[25])
+    c.answer(m, REPLY, status(0))
+    check("the program ends, the file is gone", c.p.wait(2) == 0 and c.state(False) is None)
+    c.end()
+
+
+def loss():
+    c = Client()
+    a, b = c.get(SOLICIT), c.get(SOLICIT)
+    check("Solicit again, the same transaction", a and b and a[1:4] == b[1:4])
+    c.answer(b, ADVERTISE, ia(prefix()))
+    first = c.get(REQUEST)
+    n = 1
+    while (m := c.get(None, 45)) and m[0] == REQUEST:
+        n += 1
+    check("10 Requests without an answer, then Solicit", first and n == 10 and m and m[0] == SOLICIT, n)
+    c.end()
+
+    c = Client()
+    c.bound(ia(prefix(pref=40, valid=60), t1=10, t2=20))
+    check("Renew, then Rebind without a server", c.get(RENEW, 20) and 2 not in dict(options(c.get(REBIND, 30)[4:])))
+    check("the file is there until the lifetime ends", c.state(True, 1) is not None)
+    check("and goes with it, then Solicit", c.get(SOLICIT, 70) and c.state(False) is None)
+    c.end()
+
+    c = Client()
+    c.bound(ia(prefix(), t1=5, t2=80))
+    c.answer(c.get(RENEW), REPLY, ia(status(3)))
+    m = c.get(REQUEST)
+    check("NoBinding: Request for the same prefix", m and prefix("fd00:1:2::/56", 0, 0) in dict(options(m[4:]))[25])
+    check("the prefix stays meanwhile", c.state() is not None)
+    c.end()
+
+    c = Client()
+    c.bound(ia(prefix(), t1=5, t2=80))
+    c.answer(c.get(RENEW), REPLY, ia(prefix(valid=0, pref=0)))
+    check("the server ends the prefix", c.get(SOLICIT) and c.state(False) is None)
+    c.end()
+
+
+def choice():
+    c = Client()
+    m = c.get()
+    c.answer(m, ADVERTISE, opt(7, b"\x05"), ia(prefix()), server=b"\0\3\0\1low")
+    c.answer(m, ADVERTISE, opt(7, b"\x09"), ia(prefix("fd00:9::/48")), server=b"\0\3\0\1high")
+    c.answer(m, ADVERTISE, opt(7, b"\xff"), ia(status(6)), server=b"\0\3\0\1none")
+    q = c.get(REQUEST)
+    check("the server with the highest preference that has a prefix", q and dict(options(q[4:]))[2] == b"\0\3\0\1high")
+    c.answer(q, REPLY, ia(prefix("fd00:9::/48", 0xffffffff, 0xffffffff), t1=0, t2=0))
+    f = c.state()
+    check("a prefix without an end", f and int(f["VALID"]) - time.time() > 3e8)
+    c.end()
+
+    c = Client()
+    m = c.get()
+    t = time.time()
+    c.answer(m, ADVERTISE, opt(7, b"\xff"), ia(prefix()))
+    check("preference 255: no wait", c.get(REQUEST) and time.time() - t < .015)
+    c.end()
+
+    c = Client()
+    c.answer(c.get(), ADVERTISE, ia(prefix()))
+    c.answer(c.get(REQUEST), REPLY, ia(status(6)))
+    m = c.get(SOLICIT)
+    t = time.time()
+    check("NoPrefixAvail: Solicit, and then a pause of 30 s", m and c.get(SOLICIT, 40) and
+          time.time() - t > 25 * SECOND and c.state(False) is None)
+    c.end()
+
+
+def wrong():
+    """None of these may be taken"""
+    big = ia(prefix())
+    c = Client()
+    m = c.get()
+    c.answer(m, ADVERTISE, big, xid=b"\0\0\0")
+    c.answer(m, ADVERTISE, big, duid=b"\0\3\0\1other")
+    c.answer(m, REPLY, big)
+    for bad in (ia(prefix(), iaid=2), ia(prefix("fd00:1::/80")), ia(prefix("fd00::/8")), ia(prefix("fe80::/56")),
+                ia(prefix("ff00::/56")), ia(prefix("::/56")), ia(prefix(pref=300, valid=200)), ia(prefix(valid=0)),
+                ia(prefix(more=status(6))), ia(prefix(), t1=90, t2=80), ia(), b""):
+        c.answer(m, ADVERTISE, bad)
+    c.s.send(bytes([ADVERTISE]) + m[1:4] + opt(1, DUID) + big)
+    c.s.send(bytes([ADVERTISE]) + m[1:4] + opt(2, SERVER) + big)
+    c.s.send(bytes([ADVERTISE]) + m[1:4] + opt(1, DUID) + opt(2, SERVER) + big + b"\0")
+    c.s.send(bytes([ADVERTISE]) + m[1:4] + opt(1, DUID) + opt(2, bytes(200)) + big)
+    n = c.get(None, 3)
+    check("wrong answers do not count", n and n[0] == SOLICIT, n)
+    c.answer(n, ADVERTISE, ia(prefix("fd00:1:2:3ff::/56")))
+    m = c.get(REQUEST)
+    check("bits after the length are cleared", m and prefix("fd00:1:2:300::/56", 0, 0) in dict(options(m[4:]))[25])
+    c.end()
+
+
+def rubbish():
+    """Broken messages with a correct head: nothing for the sanitizers, and the client goes on"""
+    rnd = random.Random(1)
+    c = Client()
+    m = c.get()
+    good = opt(1, DUID) + opt(2, SERVER) + ia(prefix(more=status(0)), status(0)) + opt(23, bytes(32)) + opt(7, b"\1")
+    for i in range(3000):
+        b = bytearray(good)
+        for _ in range(rnd.randrange(1, 6)):
+            k = rnd.randrange(3)
+            if k == 0 and b:
+                b[rnd.randrange(len(b))] = rnd.choice((0, 1, 0x7f, 0xff, rnd.randrange(256)))
+            elif k == 1:
+                del b[rnd.randrange(len(b) + 1):]
+            else:
+                at = rnd.randrange(len(b) + 1)
+                b[at:at] = rnd.randbytes(rnd.randrange(1, 9))
+        # As a Reply it is parsed, and a client without a Request does not take it
+        c.s.send(bytes([REPLY]) + m[1:4] + bytes(b))
+    check("alive after 3000 broken messages", c.p.poll() is None and c.get(SOLICIT) and c.state(False) is None)
+    c.end()
+
+
+for test in (normal, loss, choice, wrong, rubbish):
+    test()
+print(f"dhcp6c: {passed} passed, {failed} failed")
+sys.exit(failed > 0)

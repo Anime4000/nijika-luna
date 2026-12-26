@@ -1,8 +1,8 @@
 # PPPoE Half-Bridge: plan for IPv6
 
 The ISP gives a prefix to the PPPoE session. This unit gives the whole prefix to the router, as
-`half-bridge.md` describes it for the IPv4 address. **Nothing of it is built yet.** All of it goes over the
-CPU: no IPv6 table of the routing engine is known (`hw/l34.md`).
+`half-bridge.md` describes it for the IPv4 address. **The steps 1 and 2 are built: this unit gets a prefix. The
+router gets nothing yet.** All of it goes over the CPU: no IPv6 table of the routing engine is known (`hw/l34.md`).
 
 Started on 2026-12-27.
 
@@ -19,17 +19,18 @@ router <- DHCPv6: the whole prefix, name servers, MTU <---+ route of the prefix 
 
 | Part | Design | State |
 |---|---|---|
-| Kernel | `IPV6`, `IPV6_MULTIPLE_TABLES`, ip6tables with filter, mangle and the MSS target | measured |
-| `pppd` | built with IPV6CP. IPv4 goes on when the ISP has no IPv6 | builds |
-| Prefix from the ISP | own small client, `src/dhcp6c`. The one of busybox does not build with this libc: `ifaddrs.h` is missing | to write |
+| Kernel | `IPV6`, `IPV6_MULTIPLE_TABLES`, ip6tables with filter, mangle and the MSS target | built |
+| `pppd` | built with IPV6CP. IPv4 goes on when the ISP has no IPv6 | built |
+| Prefix from the ISP | own small client, `src/dhcp6c`. The one of busybox does not build with this libc: `ifaddrs.h` is missing | built |
 | Prefix to the router | `nbdhcp6d` of pppoe-half-bridge, not changed | builds |
 | Adapter | `pf_delegated` reads the file of the client. `PF_IP6T` becomes ip6tables | to write |
 | Routes, firewall, MSS | the functions of `lib.sh`, table 270 | there |
-| Setting | `HALF_BRIDGE_IPV6=off` turns it off, else on | to write |
+| Setting | `HALF_BRIDGE_IPV6=off` turns it off, else on | built |
 
 ## The DHCPv6 client
 
-RFC 8415, on `ppp0`, IA_PD only, and an address (IA_NA) only when a setting asks for it. A UDP socket on port
+RFC 8415, on `ppp0`, IA_PD only. An address (IA_NA) is not built: this unit needs none, and the lab server
+gives none. A UDP socket on port
 546, no raw socket: the kernel has the link-local address from IPV6CP.
 
 - Solicit, Request, Renew, Rebind and Release, with the waiting times of the RFC. A hint of /56.
@@ -70,10 +71,10 @@ Kernel of commit `4659a77`, `tools/kernel-size.sh`, uImage in bytes, 1,359,872 c
 | iptables | 216,036 | 247,600 | 4,656 |
 | busybox (`ip -6`) | 682,240 | 683,216 | not measured |
 | nbdhcp6d | - | 92,992 | 40,280 |
-| own DHCPv6 client | - | not written | - |
+| own DHCPv6 client, `src/dhcp6c` | - | 75,764 | not measured |
 
-The rootfs has 1,867,776 bytes free, so the kernel is the tight part. What IPv6 needs of the 27 MB of RAM is
-not measured.
+The rootfs has 1,867,776 bytes free, so the kernel is the tight part. RAM, on the unit: 340 KB less in total with
+this kernel.
 
 ## Lab
 
@@ -91,7 +92,7 @@ until 2026-12-27. They have private addresses (RFC 4193), enough for the steps 1
 | IA_PD | `dhcpv6-pd-pool=pool2`: a /56 for the session |
 | IA_NA | the profile has no setting for it, so it is not tested here |
 
-No session used them yet. The Internet over IPv6 needs a part of a real prefix, later.
+The firewall of the server let DHCPv6 in already, its rules were not changed. The Internet over IPv6 needs a part of a real prefix, later.
 
 ## Steps
 
@@ -103,6 +104,26 @@ No session used them yet. The Internet over IPv6 needs a part of a real prefix, 
 | 4 | firewall and MSS | the unit is closed from the PON over IPv6, a wrong source address does not get out, TCP both ways |
 | 5 | changes | new session with another prefix, server without IPv6, power cut |
 | 6 | routing engine | IPv4 in the hardware as fast as before while IPv6 runs over the CPU, rate of IPv6 measured |
+
+## Results of the steps 1 and 2
+
+M110, 2026-12-27, kernel and programs in the RAM, log `log/v6a-20261227.txt`.
+
+| Case | Result |
+|---|---|
+| Devices | only `ppp0` has IPv6, with the link-local address of IPV6CP. `eth0`, `pon0`, its VLAN and `lo` have it off |
+| Firewall | input and forwarding have the policy DROP. The server pings the unit over IPv6: no answer |
+| IPv4 beside it | session, DHCP for the router and routes as before. 1000 of 1000 packets up through the engine. `tools/router-test.sh` was not run with this version |
+| Prefix | a /56 from the lab server 1 s after the link-local address, valid for one day |
+| Logout | Release, the server has no binding after it |
+| New session, `pppd` killed | the same prefix again, about 1 s after the session |
+| Renewal | with a test build whose second lasts 1 ms: one Renew after 43 s, answered, the lifetime moved |
+| Name servers | this server gives none in DHCPv6 |
+
+The client has 34 checks on the PC with a server made for it (`test/dhcp6c.py`): loss, Rebind, end of the
+lifetime, choice of a server, wrong answers and 3000 broken messages, with the sanitizers.
+
+For step 3: without name servers from the ISP the router needs another source for them.
 
 After that: Internet over IPv6 in the lab, then the Unifi line. IPv6 in the hardware is a question for a
 research session.
