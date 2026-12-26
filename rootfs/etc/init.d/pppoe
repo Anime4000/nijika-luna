@@ -21,13 +21,13 @@ rm -f $run/session $run/was_up $run/mtu_1492
 
 # Nothing of the PPPoE side reaches this system, and nothing is forwarded, before the first
 # session. The rules of pppoe-half-bridge come ahead of these.
-iptables -P FORWARD DROP || stop "no firewall, so no session"
-iptables -C INPUT -i ppp+ -j DROP 2>/dev/null || iptables -A INPUT -i ppp+ -j DROP ||
+iptables -w 10 -P FORWARD DROP || stop "no firewall, so no session"
+iptables -w 10 -C INPUT -i ppp+ -j DROP 2>/dev/null || iptables -w 10 -A INPUT -i ppp+ -j DROP ||
 	stop "no firewall, so no session"
 # The rules of pppoe-half-bridge let all from the PPPoE side to the host port. The management
 # subnet is there too, so this one comes before them.
-iptables -t mangle -C FORWARD -i ppp+ -d 192.168.1.0/24 -j DROP 2>/dev/null ||
-	iptables -t mangle -A FORWARD -i ppp+ -d 192.168.1.0/24 -j DROP ||
+iptables -w 10 -t mangle -C FORWARD -i ppp+ -d 192.168.1.0/24 -j DROP 2>/dev/null ||
+	iptables -w 10 -t mangle -A FORWARD -i ppp+ -d 192.168.1.0/24 -j DROP ||
 	stop "no firewall, so no session"
 echo 1 >/proc/sys/net/ipv4/ip_forward
 
@@ -36,12 +36,13 @@ echo 1 >/proc/sys/net/ipv4/ip_forward
 # a rule fails the session has no IPv6, and IPv4 stays as it is.
 v6=/proc/sys/net/ipv6/conf
 ipv6_rules() {
-	ip6tables -P INPUT DROP && ip6tables -P FORWARD DROP && ip6tables -F INPUT || return
+	ip6tables -w 10 -P INPUT DROP && ip6tables -w 10 -P FORWARD DROP && ip6tables -w 10 -F INPUT || return
 	# Unreachable, too big, time, wrong parameter, neighbours
 	for t in 1 2 3 4 135 136; do
-		ip6tables -A INPUT -i ppp+ -p icmpv6 --icmpv6-type $t -j ACCEPT || return
+		ip6tables -w 10 -A INPUT -i ppp+ -p icmpv6 --icmpv6-type $t -j ACCEPT || return
 	done
-	ip6tables -A INPUT -i ppp+ -s fe80::/10 -p udp --sport 547 --dport 546 -j ACCEPT
+	ip6tables -w 10 -A INPUT -i ppp+ -s fe80::/10 -p udp --sport 547 --dport 546 -j ACCEPT || return
+	echo 1 >$v6/all/forwarding
 }
 ipv6=""
 if [ -e $v6 ] && [ "$(value HALF_BRIDGE_IPV6)" != off ]; then

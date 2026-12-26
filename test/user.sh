@@ -162,9 +162,9 @@ hb_settings() { # the settings as pppoe-half-bridge sees them, with its own shel
 		PATH=/usr/libexec/halfbridge:$PATH
 		get() { . /usr/share/halfbridge/lib.sh; hb_config
 			echo "$HB_ENABLED $HB_PLATFORM $HB_BACKEND $HB_PORT $HB_FW $HB_ADDR $HB_IPV6 $HB_TABLE $NL_MGMT"; }
-		[ "$(get)" = "0 nijika-luna c eth0 iptables 198.51.100.1 0 270 192.168.1.1/24" ] || { get; exit 1; }
+		[ "$(get)" = "0 nijika-luna c eth0 iptables 198.51.100.1 1 270 192.168.1.1/24" ] || { get; exit 1; }
 		echo HALF_BRIDGE=on >/var/config/nijika/settings
-		[ "$(get)" = "1 nijika-luna c eth0 iptables 198.51.100.1 0 270 192.168.1.1/24" ] || { get; exit 1; }'
+		[ "$(get)" = "1 nijika-luna c eth0 iptables 198.51.100.1 1 270 192.168.1.1/24" ] || { get; exit 1; }'
 }
 check "Half-Bridge: off without a setting, on with HALF_BRIDGE=on" hb_settings
 
@@ -172,7 +172,7 @@ hb_commands() { # each program that the scripts of that project need for IPv4
 	shell 'for c in awk cat cut date grep head ip kill logger mkdir mv rm sed sleep sort tr wc chmod; do
 			type $c >/dev/null 2>&1 || { echo "no $c"; exit 1; }; done
 		ip rule 2>&1 | grep -q "not found" && exit 1
-		/usr/libexec/halfbridge/nbdhcpd 2>&1 | grep -qi usage'
+		/usr/libexec/halfbridge/nbdhcpd 2>&1 | grep -qi usage && /usr/libexec/halfbridge/nbdhcp6d 2>&1 | grep -qi usage'
 }
 check "Half-Bridge: the programs are there, the DHCP server starts" hb_commands
 

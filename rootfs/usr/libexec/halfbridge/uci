@@ -9,7 +9,7 @@ case $3 in
 halfbridge.main.enabled) [ "$(value HALF_BRIDGE)" = on ] && echo 1 ;;
 halfbridge.main.platform) echo nijika-luna ;;
 halfbridge.main.backend) echo c ;;
-halfbridge.main.ipv6) echo 0 ;;
+halfbridge.main.ipv6) [ "$(value HALF_BRIDGE_IPV6)" = off ] && echo 0 || echo 1 ;;
 halfbridge.main.table) echo 270 ;; # busybox ip takes tables up to 1023
 halfbridge.main.dns) value HALF_BRIDGE_DNS ;;
 *) exit 1 ;;

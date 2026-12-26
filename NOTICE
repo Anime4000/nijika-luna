@@ -31,6 +31,6 @@ iptables, https://www.netfilter.org/projects/iptables/, version 1.8.13, GPL-2.0-
   In the image, not changed.
 
 pppoe-half-bridge, https://github.com/PururinCollective/pppoe-half-bridge, commit
-418d3eec9c9fd97f5bf453559ff837b8894d600d, GPL-2.0-only
+d6981927fc2e3da42eadf0010fb80d97b66e7f4e, GPL-2.0-only
   PPPoE Half-Bridge, Open PON Foundation. In the image, not changed: nbdhcpd, run-c, lib.sh and the
   adapter nijika-luna. Its NOTICE is in the image as /usr/share/halfbridge/NOTICE.

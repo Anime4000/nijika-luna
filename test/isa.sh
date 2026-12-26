@@ -14,8 +14,8 @@ find "$rootfs" -type f | while IFS= read -r f; do
 	[ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' ')" != 7f454c46 ] || echo "$f"
 done >"$tmp/list"
 n=$(wc -l <"$tmp/list")
-# busybox, dropbear, omcid, pppd, pppoe-ctl, dhcp6c, iptables and nbdhcpd are always there. Fewer: the search is wrong.
-[ "$n" -ge 8 ] || { echo "isa: only $n programs found"; exit 1; }
+# busybox, dropbear, omcid, pppd, pppoe-ctl, dhcp6c, iptables, nbdhcpd and nbdhcp6d are always there. Fewer: the search is wrong.
+[ "$n" -ge 9 ] || { echo "isa: only $n programs found"; exit 1; }
 xargs isa-allowlist <"$tmp/list"
 
 isa-audit "$vmlinux"

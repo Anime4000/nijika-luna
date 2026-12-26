@@ -364,6 +364,9 @@ do_halfbridge() {
 	run halfbridge "${CROSS}gcc" -std=gnu11 "${f[@]}" -Os -static -s -Wall -Werror \
 		-ffunction-sections -fdata-sections -Wl,--gc-sections -I"$src" \
 		-o build/nbdhcpd.elf "$src/nbdhcpd.c" "$src/nbreconf.c"
+	run halfbridge6 "${CROSS}gcc" -std=gnu11 "${f[@]}" -Os -static -s -Wall -Werror \
+		-ffunction-sections -fdata-sections -Wl,--gc-sections -I"$src" \
+		-o build/nbdhcp6d.elf "$src/nbdhcp6d.c" "$src/nbreconf.c"
 }
 
 do_omcid() {
@@ -399,9 +402,10 @@ do_rootfs() {
 	ln -s iptables "$r/sbin/ip6tables"
 	ln -s /var/ppp "$r/etc/ppp"
 	ln -s /var/run "$r/run"
-	# pppoe-half-bridge, not changed. No DHCPv6 server before there is IPv6.
+	# pppoe-half-bridge, not changed
 	a=build/halfbridge/package
 	install -m 755 build/nbdhcpd.elf "$r/usr/libexec/halfbridge/nbdhcpd"
+	install -m 755 build/nbdhcp6d.elf "$r/usr/libexec/halfbridge/nbdhcp6d"
 	install -m 755 $a/halfbridge-c/files/usr/libexec/halfbridge/run-c "$r/usr/libexec/halfbridge/"
 	mkdir -p "$r/usr/share/halfbridge/platform"
 	install -m 644 $a/halfbridge/files/usr/share/halfbridge/lib.sh "$r/usr/share/halfbridge/"
@@ -423,7 +427,7 @@ do_rootfs() {
 		echo "iptables=$IPTABLES_VERSION"
 		echo "halfbridge=$HALFBRIDGE_VERSION"
 		echo "toolchain=$TOOLCHAIN_VERSION"; } >"$r/etc/nijika-release"
-	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,pppd,pppoe-ctl,dhcp6c,iptables} "$r"/usr/libexec/halfbridge/nbdhcpd; do
+	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,pppd,pppoe-ctl,dhcp6c,iptables} "$r"/usr/libexec/halfbridge/nbdhcp{,6}d; do
 		! "${CROSS}readelf" -l "$f" | grep -q INTERP || die "$f is not static"
 	done
 	rm -f build/rootfs.img
