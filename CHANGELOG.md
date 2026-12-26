@@ -90,4 +90,6 @@
   Ziviani, commit 6aa82124), the rest is own code. The kernel is 3,368 bytes larger, the rootfs 4,096.
 - Bridge on an M110 with the lab OLT: frames pass in both directions, with and without a VLAN tag,
   20000 pings of 1500 bytes without a loss. The rate was not measured.
+- The PON starts by itself at the end of the boot. `PON=off` in the settings keeps it off. Before, it
+  needed `PON=on`.
 - `tools/boot-test.py --ram`: starts a kernel from the RAM over the serial port, without a flash write.

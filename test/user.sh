@@ -102,7 +102,7 @@ check "first mode of the host port: own file, else LAN_SDS_MODE" first_mode
 
 # The part of rcS for the PON, with a directory in place of the driver
 pon_settings() {
-	sed -n '/^param=.*nijika_gpon/,/^fi$/p' rootfs/etc/init.d/rcS |
+	sed -n '/^param=.*nijika_gpon/,/^fi$/p; /^# The PON starts last/,/^fi$/p' rootfs/etc/init.d/rcS |
 		sed 's|^param=.*|param=/var/param|' >"$t/root/root/pon"
 	[ "$(grep -c 'param/' "$t/root/root/pon")" = 3 ] || { echo "not the lines of rcS"; return 1; }
 	# shellcheck disable=SC2016 # the shell of the unit expands it
@@ -111,16 +111,22 @@ pon_settings() {
 		stock() { echo "  <Value Name=\"$2\" Value=\"$3\"/>" >/etc/config/$1; }
 		run() { rm -rf /var/param; mkdir /var/param; rm -f /var/log.txt; . /root/pon; }
 		want() { [ "$(cat /var/param/$1 2>/dev/null)" = "$2" ] || { echo "$3: $1"; exit 1; }; }
-		run; want serial "" "no file"; want on "" "no file"
+		run; want serial "" "no file"; want on 1 "no file"
 		stock lastgood_hs.xml GPON_SN TEST12345678
 		stock lastgood.xml GPON_PLOAM_PASSWD "a b*c"
-		run; want serial TEST12345678 "stock"; want password "a b*c" "stock"; want on "" "stock"
+		run; want serial TEST12345678 "stock"; want password "a b*c" "stock"; want on 1 "stock"
 		printf "PON=on\nGPON_SN=OWNA00000001\n" >$conf/settings
 		run; want serial OWNA00000001 "own"; want on 1 "own"
-		echo "PON=off" >$conf/settings; run; want on "" "off"
+		printf "GPON_SN=OWNA00000001\nPON=off\n" >$conf/settings; run; want on "" "off"
+		want serial OWNA00000001 "off"; grep -q "PON=off" /var/log.txt || { echo "no log"; exit 1; }
 		! grep -q "TEST\|a b" /var/log.txt || { echo "a secret is in the log"; exit 1; }'
 }
-check "PON: off without the setting, serial number and password of the unit" pon_settings
+check "PON: starts by itself, not with PON=off, with the values of the unit" pon_settings
+pon_last() { # the management address comes before it
+	[ "$(grep -n 'ip link set eth0 up' rootfs/etc/init.d/rcS | cut -d: -f1)" -lt \
+		"$(grep -n '>$param/on' rootfs/etc/init.d/rcS | cut -d: -f1)" ]
+}
+check "PON: starts after the management address is up" pon_last
 
 check "host key: made and read" shell 'mount -t tmpfs none /var && mkdir /var/tmp &&
 	dropbearkey -t ed25519 -f /tmp/k >/dev/null 2>&1 && dropbearkey -y -f /tmp/k |

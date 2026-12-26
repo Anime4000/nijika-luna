@@ -59,8 +59,8 @@ if [ -d $param ]; then
 	fi
 fi
 
-# PON=on starts the PON. Without it the laser stays off. The serial number and the PLOAM
-# password are those of the unit, or the ones in the settings. They go to no log.
+# The serial number and the PLOAM password of the PON are those of the unit, or the ones in
+# the settings. They go to no log.
 param=/sys/module/nijika_gpon/parameters
 value() { # value <key> <stock file>: from the settings, else from the stock firmware
 	v=$(sed -n "s/^$1=//p" $conf/settings 2>/dev/null | head -n 1)
@@ -73,11 +73,6 @@ if [ -d $param ]; then
 	[ -z "$v" ] || echo "$v" 2>/dev/null >$param/serial || log "GPON_SN is not usable"
 	v=$(value GPON_PLOAM_PASSWD lastgood.xml)
 	[ -z "$v" ] || echo "$v" 2>/dev/null >$param/password || log "GPON_PLOAM_PASSWD is not usable"
-	if grep -qx 'PON=on' $conf/settings 2>/dev/null; then
-		echo 1 2>/dev/null >$param/on || log "the PON did not start"
-	else
-		log "the PON is off"
-	fi
 fi
 
 # The host port gets the MAC address of the unit and the management address. A kernel
@@ -92,5 +87,14 @@ if [ -e /sys/class/net/eth0 ]; then
 	log "management address 192.168.1.1 on eth0"
 else
 	log "no host port"
+fi
+# The PON starts last, so the management address does not depend on it. PON=off keeps it and
+# the laser off. The driver starts it only with a serial number and a known laser driver.
+if [ -d $param ]; then
+	if grep -qx 'PON=off' $conf/settings 2>/dev/null; then
+		log "the PON is off, PON=off is set"
+	else
+		echo 1 2>/dev/null >$param/on || log "the PON did not start"
+	fi
 fi
 log "done"

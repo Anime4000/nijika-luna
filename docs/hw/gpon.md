@@ -30,8 +30,8 @@ A PON is shared. A laser that lights outside its time slot stops all ONUs of the
   belongs to another ONU. Remove all rows when the ONU-ID is lost.
 - In state O7 the laser line goes to off. G.984.3 wants O7 to last over a restart. This firmware
   does not keep it yet: after a restart the OLT has to send the message again.
-- The PON is off until `PON=on` is in the settings. A stop, a reboot and a panic switch the laser
-  off.
+- The PON starts at the end of the boot. `PON=off` in the settings keeps it off. A stop, a reboot and a
+  panic switch the laser off.
 
 ## Order of the start
 
@@ -323,7 +323,7 @@ Started and stopped by `/sys/module/nijika_gpon/parameters/on`.
 
 | Item | Result |
 |---|---|
-| After the boot, without `PON=on` | PON off, no interrupt. The values of the module were not read before the first start |
+| After the boot, not started yet | PON off, no interrupt. The values of the module were not read before the first start |
 | ID of the laser driver | 0x6a, page of the module put back |
 | Reset of the MAC, clean of the tables | complete. All tables were empty already: this was no start after a power cut |
 | State | O2, then at once O1 with LOS and LOF, for 31 s. One interrupt in all |
