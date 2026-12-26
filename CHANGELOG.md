@@ -114,6 +114,8 @@
   follows the session. 938 Mbit/s up and 886 down on an M110, over the CPU it was 102 and 88. Setting
   `OFFLOAD`. With 1492 bytes the CPU routes, unless `OFFLOAD=on`.
 - LCP has an upstream queue of its own that goes first, so a full PON does not end the session.
+- The routing engine takes packets with the address of the router only. Each other untagged frame of the host
+  port goes to the CPU alone. Before, the engine sent broadcasts and false source addresses to the PON.
 - Fixed: with the Half-Bridge on, untagged frames of the PON still came to the host port, so a DHCP server
   there could answer the router.
 - Fixed: over the CPU the PPPoE side reached devices with a management address on the host port.

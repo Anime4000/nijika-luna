@@ -22,6 +22,7 @@ static u32 table[16][128][4], in[5], data[5], command_reg, control = 0x64000020,
 static u32 classify_setup = 0x1009, parts[2], l2_words[3], l2_status, writes;
 static struct { u32 w0, w1, port; bool valid; } l2[2048];
 static int locked;
+static u32 acl_on, acl_pass = 0xf, acl_parts[2], tmpl[8][2], acl[3][2][5];
 static u32 fail_type = 99, fail_entry;		/* this entry reads back wrong */
 static bool stuck, l2_full;
 
@@ -68,6 +69,11 @@ void nj_switch_write(u32 off, u32 v)
 		l2_words[(off - 0x12008) / 4] = v;
 	} else if (off == 0x12000) {
 		l2_command(v);
+	} else if (off >= 0x15008 && off < 0x15048) {
+		CHECK(!acl_on && (off < 0x15040));
+		tmpl[(off - 0x15008) / 8][off / 4 % 2 ? 1 : 0] = v;
+	} else if (off == 0x15048 || off == 0x1504c) {
+		acl_parts[(off - 0x15048) / 4] = v;
 	} else if (off == 0x16038 || off == 0x1603c) {
 		parts[(off - 0x16038) / 4] = v;
 	} else if (off == 0x800100) {
@@ -89,7 +95,8 @@ void nj_switch_write(u32 off, u32 v)
 void nj_switch_update(u32 off, u32 mask, u32 val)
 {
 	u32 *r = off == 0x1106c ? &master : off == 0x800010 ? &control :
-		 off == 0x1600c ? &classify_setup : NULL;
+		 off == 0x1600c ? &classify_setup : off == 0x15040 ? &acl_on :
+		 off == 0x15044 ? &acl_pass : NULL;
 
 	writes++;
 	CHECK(r && locked == 1);
@@ -111,6 +118,50 @@ void nj_bridge_unlock(void) { locked--; }
 
 #include "../../kernel/overlay/drivers/net/ethernet/nijika/switch_dal.h"
 static struct nj_sw_cf_entry rows[2];
+int nj_table_write(enum nj_sw_table t, u32 index, const u32 *w, u32 n)
+{
+	CHECK(index < 2 && !(master & 1) && n == (t == NJ_SW_TBL_ACL_ACTION ? 3 : 5));
+	CHECK(!acl_on);
+	memcpy(acl[t == NJ_SW_TBL_ACL_ONES ? 0 : t == NJ_SW_TBL_ACL_ZEROS ? 1 : 2][index], w, 4 * n);
+	return 0;
+}
+
+/* The access list as docs/hw/l34.md says that the chip reads it. The first row that matches has
+ * the decision: 2 with no port changes nothing, 1 sends to its ports only.
+ */
+struct frame { u32 port, type, vid, source; const u8 *to; };
+static int list(struct frame f)
+{
+	u32 slot, code, val, row, i, one, zero, t;
+
+	if (!(acl_on >> f.port & 1))
+		return -1;
+	for (row = 0; row < 2; row++) {
+		const u32 *ones = acl[0][row], *zeros = acl[1][row];
+
+		t = ones[4] & 7;
+		if (!(ones[0] >> 16 & 1) || !(ones[4] >> (10 + f.port) & 1) || (zeros[4] >> (10 + f.port) & 1))
+			continue;
+		CHECK((zeros[4] & 7) == (~t & 7));
+		for (slot = 0; slot < 8; slot++) {
+			i = 16 + 16 * slot;
+			one = ones[4 - i / 32] >> i % 32 & 0xffff;
+			zero = zeros[4 - i / 32] >> i % 32 & 0xffff;
+			code = tmpl[t][slot / 4] >> slot % 4 * 7 & 0x7f;
+			val = code == 7 ? f.type : code == 9 ? f.vid : code == 0x10 ? f.source & 0xffff :
+			      code == 0x11 ? f.source >> 16 : code >= 1 && code <= 3 ?
+			      (u32)f.to[6 - 2 * code] << 8 | f.to[7 - 2 * code] : 0;
+			if ((val & one) != one || (val & zero))
+				break;
+		}
+		if (slot < 8)
+			continue;
+		CHECK(acl_parts[row] == 0x10);
+		val = acl[2][row][1];
+		return (val >> 9 & 3) == 2 && !(val >> 5 & 0xf) ? -1 : (val >> 9 & 3) == 1 ? (int)(val >> 5 & 0xf) : -2;
+	}
+	return -1;
+}
 int nj_sw_cf_write(u32 row, const struct nj_sw_cf_entry *e, bool first)
 {
 	(void)first;
@@ -156,7 +207,7 @@ static bool empty(void)
 	for (i = 0; i < 2048; i++)
 		if (l2[i].valid)
 			return false;
-	return !table[13][0][1] && !rows[0].used && !rows[1].used && !(master & 1) &&
+	return !acl_on && !acl[0][0][0] && !acl[0][1][0] && !table[13][0][1] && !rows[0].used && !rows[1].used && !(master & 1) &&
 	       !(classify_setup >> 17) && !nj_l34_is_on();
 }
 
@@ -218,6 +269,22 @@ int main(void)
 	CHECK(!rows[1].is_us && rows[1].rule[0] == 0x400 && rows[1].rule[1] == 0x80000000 &&
 	      rows[1].mask[0] == 0xf000 && !rows[1].mask[1] && rows[1].action[1] == 5 &&
 	      rows[1].action[2] == 0x88000004);
+
+	/* Only the router's own address goes on to the engine, all else without a tag to the CPU */
+	{
+		static const u8 all[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+
+		CHECK(acl_on == 1 && acl_pass == 0xf);
+		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400002, good.own }) == -1);
+		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400003, good.own }) == 8);
+		CHECK(list((struct frame){ 0, 0x800, 0, 0xc0a80102, good.own }) == 8);
+		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400002, all }) == 8);
+		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400002, good.server }) == 8);
+		CHECK(list((struct frame){ 0, 0x806, 0, 0, good.own }) == 8);
+		CHECK(list((struct frame){ 0, 0x86dd, 0, 0, all }) == 8);
+		CHECK(list((struct frame){ 0, 0x800, 400, 0, all }) == -1);	/* the bridge */
+		CHECK(list((struct frame){ 2, 0x800, 0, 0, all }) == -1);
+	}
 
 	/* Another session and router: nothing of the old one stays */
 	r.session = 0x17;

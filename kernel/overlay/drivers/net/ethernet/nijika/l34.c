@@ -43,7 +43,24 @@
 #define ROW_UP		0
 #define ROW_DOWN	1
 
+/* Access list for what comes in at a port: the first rows, and two of the 8 templates */
+#define ACL_TEMPLATE(t)	(0x15008 + 8 * (t))	/* two words, four fields of 7 bits each */
+#define ACL_ON		0x15040			/* 1 bit for each port */
+#define ACL_PASS	0x15044			/* a frame without a match goes on */
+#define ACL_PARTS(row)	(0x15048 + 4 * (row))
+#define  ACL_FORWARD	0x10
+#define FIELDS(a, b, c, d) ((a) | (b) << 7 | (c) << 14 | (u32)(d) << 21)
+#define F_MAC(n)	(1 + (n))		/* destination, the last 16 bits first */
+#define F_ETHERTYPE	7
+#define F_CTAG		9			/* VID in 11:0, 0 without a tag */
+#define F_SOURCE(n)	(0x10 + (n))		/* IPv4, the last 16 bits first */
+#define TEMPLATE_IP	2
+#define TEMPLATE_TAG	4
+#define ROW_ROUTER	0
+#define ROW_UNTAGGED	1
+
 #define PORT_HOST	0
+#define PORT_CPU	3
 #define PORT_PON	2
 
 enum { ROUTE, SESSION, NEXTHOP, INTERFACE, ARP, TABLES };
@@ -201,6 +218,77 @@ static int classify(const struct nj_l34_route *r)
 	return rc ? rc : nj_sw_cf_write(ROW_UP, &up, true);
 }
 
+struct acl_row { u32 ones[5], zeros[5], action[3]; };
+
+/* Slot 0 to 7 of the template must have val in the bits of care */
+static void acl_field(struct acl_row *a, unsigned int slot, u32 val, u32 care)
+{
+	unsigned int word = 4 - (16 * slot + 16) / 32, shift = slot % 2 ? 0 : 16;
+
+	a->ones[word] |= (val & care) << shift;
+	a->zeros[word] |= (~val & care) << shift;
+}
+
+static int acl_write(u32 row, u32 template, struct acl_row *a, u32 decision, u32 ports)
+{
+	static const u32 none[5];
+	int rc;
+
+	a->ones[0] |= 1U << 16;		/* in use */
+	a->ones[4] |= 1U << (10 + PORT_HOST) | template;
+	a->zeros[4] |= (0x3fU & ~(1U << PORT_HOST)) << 10 | (~template & 7);
+	a->action[1] = decision << 9 | ports << 5;
+	rc = nj_table_write(NJ_SW_TBL_ACL_ONES, row, none, 5);
+	if (!rc)
+		rc = nj_table_write(NJ_SW_TBL_ACL_ACTION, row, a->action, 3);
+	if (!rc)
+		rc = nj_table_write(NJ_SW_TBL_ACL_ZEROS, row, a->zeros, 5);
+	if (!rc)
+		rc = nj_table_write(NJ_SW_TBL_ACL_ONES, row, a->ones, 5);
+	nj_switch_write(ACL_PARTS(row), ACL_FORWARD);
+	return rc;
+}
+
+/* The engine routes any source address and sends IPv4 broadcasts of the router to the PON, and
+ * the classifier cannot tell them. So only IPv4 of the router's own address goes to the engine.
+ * Each other frame without a tag goes to the CPU alone, which has the firewall.
+ */
+static int filter(const struct nj_l34_route *r)
+{
+	struct acl_row router = { .ones = { 0 } }, untagged = { .ones = { 0 } };
+	unsigned int i;
+	int rc;
+
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_IP), FIELDS(F_ETHERTYPE, F_MAC(0), F_MAC(1), F_MAC(2)));
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_IP) + 4, FIELDS(F_SOURCE(0), F_SOURCE(1), 0, 0));
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TAG), F_CTAG);
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TAG) + 4, 0);
+	acl_field(&router, 0, 0x0800, 0xffff);
+	for (i = 0; i < 3; i++)
+		acl_field(&router, 1 + i, (u32)r->own[4 - 2 * i] << 8 | r->own[5 - 2 * i], 0xffff);
+	acl_field(&router, 4, r->address & 0xffff, 0xffff);
+	acl_field(&router, 5, r->address >> 16, 0xffff);
+	acl_field(&untagged, 0, 0, 0xfff);
+	/* A copy to no port: as without a rule. It needs a decision, or the next row decides. */
+	rc = acl_write(ROW_ROUTER, TEMPLATE_IP, &router, 2, 0);
+	if (!rc)
+		rc = acl_write(ROW_UNTAGGED, TEMPLATE_TAG, &untagged, 1, 1U << PORT_CPU);
+	if (rc)
+		return rc;
+	nj_switch_update(ACL_PASS, 1U << PORT_HOST, 1U << PORT_HOST);
+	nj_switch_update(ACL_ON, 1U << PORT_HOST, 1U << PORT_HOST);
+	return 0;
+}
+
+static void filter_off(void)
+{
+	static const u32 none[5];
+
+	nj_switch_update(ACL_ON, 1U << PORT_HOST, 0);
+	nj_table_write(NJ_SW_TBL_ACL_ONES, ROW_ROUTER, none, 5);
+	nj_table_write(NJ_SW_TBL_ACL_ONES, ROW_UNTAGGED, none, 5);
+}
+
 static int clear(unsigned int t, unsigned int entries)
 {
 	static const u32 zero[WORDS_MAX];
@@ -218,6 +306,7 @@ void nj_l34_off(void)
 		return;
 	nj_switch_update(L34_MASTER, MASTER_ON, 0);
 	on = false;
+	filter_off();
 	clear(INTERFACE, 2);
 	nj_sw_cf_del(ROW_UP, true);
 	nj_sw_cf_del(ROW_DOWN, false);
@@ -296,6 +385,8 @@ static int fill(const struct nj_l34_route *r)
 	}
 	if (!rc)
 		rc = classify(r);
+	if (!rc)
+		rc = filter(r);
 	if (!rc)
 		rc = interface(IF_WAN, r, r->vlan, true);
 	return rc ? rc : interface(IF_LAN, r, 0, false);

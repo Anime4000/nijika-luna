@@ -45,6 +45,12 @@ that a password is set, never the password.
 | `OFFLOAD` | `auto`, the default: the switch routes a session with 1500 bytes. `on`: one with 1492 too, and the router has to set the MSS. `off`: the CPU routes | in `offload` |
 | `HALF_BRIDGE_DNS` | name servers for the router. Empty: those of the ISP | in `halfbridge` |
 
+**PPPoE scan, not built.** A small C program sends a PADI on each VLAN that the OLT set up, waits for
+PADO, and gives the VLAN with the name of the server. No login is needed. The VLAN field of the page is
+then a menu with a hint: `500 - PPPoE found (<name>)`. The unit opens one VLAN at a time to its CPU, so
+the scan goes through them one after the other, and it does not run while a session is up. The name comes
+from the ISP network, so the page writes it as text only.
+
 ## First session
 
 M110 on the lab OLT, 2026-12-27. Kernel, `omcid`, `pppd` and `iptables` in the RAM, rootfs of image
@@ -180,6 +186,9 @@ M110, 2026-12-27, kernel and programs in the RAM, logs `log/off1-20261227.*` and
   (`log/router-test-wrong-dhcp-20261227.txt`). Since then the kernel keeps untagged frames of the PON away
   from the host port while the role is on. Checked: 192.168.1.1 answers, a PC behind the PON does not. The
   script stops now when the address is not from the unit.
+- The rule for untagged frames did not hold for broadcasts while the engine was on, and the engine took any
+  source address. The driver closes both with the access list of the switch, `hw/l34.md`, "Two leaks".
+- `nbdhcpd` has one address. Another router gets it when the lease of the first one ends, after 300 s at most.
 - Not tested yet: a router with another MAC address, and a wrong source address of the router with the
   engine on. `tools/router-test.sh` does both.
 - With 1492 bytes the CPU routes, about 90 Mbit/s. An ACL rule that sends each TCP SYN to the CPU would

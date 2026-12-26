@@ -2,7 +2,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Source: https://github.com/AndreZiviani/odi-oss, kernel/extra/drivers/net/ethernet/odi/ */
 /* odi_switch_tbl.c, commit 6aa8212479e2f3312003a5075f4791d95570694a. */
-/* Changed for Nijika Luna, 2026-12-26: names, only the engine for table rows, the lock is that of bridge.c. */
+/* Changed for Nijika Luna, 2026-12-26: names, only the engine for table rows, the lock is that of bridge.c, the ACL. */
 /* One row of a table of the switch: write and read. Facts: docs/hw/switch.md, docs/hw/bridge.md */
 #include <linux/errno.h>
 #include <linux/kernel.h>
@@ -25,6 +25,9 @@ static const struct nj_table_desc nj_table_desc[] = {
 	[NJ_SW_TBL_CLS_MASK]		= { 4, 256, 2, 0 },
 	[NJ_SW_TBL_CLS_RULE]		= { 4, 256, 2, 256 },
 	[NJ_SW_TBL_VLAN_MEMBERS]	= { 1, 4096, 1, 0 },
+	[NJ_SW_TBL_ACL_ZEROS]		= { 2, 96, 5, 0 },
+	[NJ_SW_TBL_ACL_ONES]		= { 2, 96, 5, 128 },
+	[NJ_SW_TBL_ACL_ACTION]		= { 3, 96, 3, 0 },
 };
 
 static int table_go(const struct nj_table_desc *desc, u32 index, bool write)

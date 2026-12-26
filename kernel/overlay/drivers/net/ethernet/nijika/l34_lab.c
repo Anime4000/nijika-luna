@@ -9,6 +9,7 @@
  *   l <MAC> <port>	static address in the L2 table
  *   r <offset> <mask> <value>	one of the registers below
  *   g <offset>		reads one of them
+ *   a <entry> <ones 5 words> <zeros 5 words> <action 3 words>	ACL, first word on top
  * A read of the file gives the last result.
  */
 #include <linux/errno.h>
@@ -35,13 +36,16 @@ static char last[128];
 static bool known(u32 off)
 {
 	static const u32 regs[] = { 0x01106c, 0x800010, 0x80002c, 0x800104, 0x800200,
-				    0x1600c, 0x1300c, 0x13010, 0x27000, 0x27004, 0x17000 };
+				    0x1600c, 0x1300c, 0x13010, 0x27000, 0x27004, 0x17000,
+				    0x15040, 0x15044 };
 	unsigned int i;
 
 	for (i = 0; i < ARRAY_SIZE(regs); i++)
 		if (off == regs[i])
 			return true;
-	return !(off % 4) && ((off >= 0x16038 && off < 0x16138) || (off >= 0x800204 && off < 0x800294));
+	return !(off % 4) && ((off >= 0x16038 && off < 0x16138) || (off >= 0x800204 && off < 0x800294) ||
+			      (off >= 0x15008 && off < 0x15040) || (off >= 0x15048 && off < 0x15068) ||
+			      (off >= 0x23144 && off < 0x23164) || (off >= 0x32600 && off < 0x32680));
 }
 
 static int table(u32 type, u32 entry, const u32 *w, int words)
@@ -91,9 +95,24 @@ static int row(u32 nr, u32 up, const u32 *w)
 	return w[0] | w[1] ? nj_sw_cf_write(nr, &e, true) : nj_sw_cf_del(nr, !!up);
 }
 
+static int acl(u32 entry, const u32 *w)
+{
+	static const u32 none[5];
+	int rc;
+
+	if (entry > 7)
+		return -EINVAL;
+	rc = nj_table_write(NJ_SW_TBL_ACL_ONES, entry, none, 5);
+	if (!rc)
+		rc = nj_table_write(NJ_SW_TBL_ACL_ACTION, entry, w + 10, 3);
+	if (!rc)
+		rc = nj_table_write(NJ_SW_TBL_ACL_ZEROS, entry, w + 5, 5);
+	return rc ? rc : nj_table_write(NJ_SW_TBL_ACL_ONES, entry, w, 5);
+}
+
 static int run(const char *s)
 {
-	u32 a, b, w[7];
+	u32 a, b, w[13];
 	u8 mac[ETH_ALEN];
 	int n;
 
@@ -103,6 +122,9 @@ static int run(const char *s)
 	if (sscanf(s, "c %u %u %x %x %x %x %x %x %x", &a, &b, &w[0], &w[1], &w[2], &w[3], &w[4],
 		   &w[5], &w[6]) == 9)
 		return row(a, b, w);
+	if (sscanf(s, "a %u %x %x %x %x %x %x %x %x %x %x %x %x %x", &a, &w[0], &w[1], &w[2], &w[3],
+		   &w[4], &w[5], &w[6], &w[7], &w[8], &w[9], &w[10], &w[11], &w[12]) == 14)
+		return acl(a, w);
 	if (sscanf(s, "l %hhx:%hhx:%hhx:%hhx:%hhx:%hhx %u", &mac[0], &mac[1], &mac[2], &mac[3],
 		   &mac[4], &mac[5], &a) == 7 && a < 4)
 		return address(mac, a);
@@ -120,7 +142,7 @@ static int run(const char *s)
 
 static ssize_t lab_write(struct file *f, const char __user *from, size_t n, loff_t *pos)
 {
-	char line[128];
+	char line[160];
 	int rc;
 
 	if (n >= sizeof(line))

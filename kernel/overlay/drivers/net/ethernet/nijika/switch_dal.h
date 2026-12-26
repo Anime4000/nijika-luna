@@ -29,6 +29,9 @@ enum nj_sw_table {
 	NJ_SW_TBL_CLS_MASK,
 	NJ_SW_TBL_CLS_RULE,
 	NJ_SW_TBL_VLAN_MEMBERS,
+	NJ_SW_TBL_ACL_ZEROS,	/* bits that must be 0 */
+	NJ_SW_TBL_ACL_ONES,	/* bits that must be 1, and the valid bit */
+	NJ_SW_TBL_ACL_ACTION,
 };
 
 /* 0, -ETIMEDOUT, or -EINVAL for a wrong row or number of words */
