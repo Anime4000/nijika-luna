@@ -49,6 +49,18 @@ echo "-- drivers, with register models and sanitizers"
 if out=$(sh test/drivers.sh 2>&1); then echo "$out"; pass "drivers"
 else echo "$out"; bad "drivers"; fi
 
+session() { # both formats give the same two messages, without the password
+	t=$(mktemp -d)
+	a=00014f0a00020000$(printf '%080d' 0) b=0002480a009400014000536563726574$(printf '%064d' 0)
+	printf '< %s\n> %s\n< %s\n' "$a" "$a" "$b" >"$t/1"
+	printf '7 12 down 48 0x00 %s\n8 12 up 48 0x00 %s\n9 13 down 48 0x01 %s [secret]\n' \
+		"$a" "$a" "$b" >"$t/2"
+	for n in 1 2; do python3 tools/omci-session.py "$t/$n" >"$t/$n.txt" 2>/dev/null || return 1; done
+	cmp "$t/1.txt" "$t/2.txt" && [ "$(grep -vc '^#' "$t/1.txt")" = 2 ] &&
+		grep -q ^0002480a0094000140000000 "$t/1.txt" && ! grep -q 536563 "$t/1.txt"
+}
+check "recorded OMCI sessions: omcid and Peter-PON, no secret" session
+
 echo "-- omcid, with the sanitizers"
 t=$(mktemp -d)
 omcid() {

@@ -99,4 +99,7 @@
   stock firmware has 937 and at most 1785 on the same way.
 - Rules that change VLAN tags on an M110: add, remove, change, the filter alone without VEIP and PPTP, and
   rules as those of ISP1 and Unifi. Fixed: a single discarded VLAN passed when any other one may pass.
+- `tools/omci-session.py`: makes a test session from a trace of `omcid` or from the PON Logger of
+  Peter-PON (`omci_trace --raw`), without passwords.
+- `docs/half-bridge.md`: design, steps and measured kernel sizes of stage 6.
 - `tools/boot-test.py --ram`: starts a kernel from the RAM over the serial port, without a flash write.
