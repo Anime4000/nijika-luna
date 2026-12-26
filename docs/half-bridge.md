@@ -145,8 +145,15 @@ Checked on the M110, 2026-12-27, kernel and programs in the RAM, logs `log/hb2-2
 | Hard restart with no logout (`reboot -f`) | the server still had the session. After the start the saved number was on the flash, login with the same address |
 
 - The start of a kernel from the RAM takes over a minute, and this server ends a dead session after 20 s.
-  So in the last case the old session was gone before the PADT. A real power cut with a start from the
-  flash is not tested.
+  So in the last case the old session was gone before the PADT.
+- **Power cut**, 2026-12-27, image `a47e2ff` in slot 0 of the M110, settings on the config partition, no
+  command after the start. The power of the media converter was off for some seconds while the session was
+  up. The next session came 10 s after the start of the kernel, about 24 s after the last answer of the
+  unit, with the same address, at the first try. Logs: `log/powercut-20261227.txt`,
+  `log/powercut-times-20261227.txt`. The list of sessions at the server was not read, so it is not known if
+  the server still had the old one.
+- The same image starts from the flash without a command: session after 12 s, DHCP server for the router
+  after 14 s (`log/flash1-first-20261227.txt`).
 
 **Full upload for 60 s**, a PC as the router, session at 1500 bytes, logs `log/router-test.txt` and
 `log/hb-load-20261227.txt`:

@@ -110,6 +110,7 @@
 - PPPoE session rules: a PADT ends the old session before a login, an LCP echo checks 1500 bytes and the
   session goes back to 1492 without an answer, and control frames keep places in the send ring. New
   program `pppoe-ctl`.
+- PPPoE Half-Bridge starts from the flash by itself on an M110, and gets the same address after a power cut.
 - PPPoE Half-Bridge in the hardware: a driver for the routing engine and the service `offload`, which
   follows the session. 938 Mbit/s up and 886 down on an M110, over the CPU it was 102 and 88. Setting
   `OFFLOAD`. With 1492 bytes the CPU routes, unless `OFFLOAD=on`.
