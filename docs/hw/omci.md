@@ -1,7 +1,7 @@
 # OMCI channel
 
 How the management messages of the OLT reach the CPU and how the answers go back. The bridge that
-OMCI configures has a page of its own, not written yet.
+OMCI configures: `bridge.md`.
 
 Status `odi` for all facts, if no other status is given: ODI OSS, commit `6aa82124`,
 `kernel/extra/drivers/net/ethernet/odi/odi_omci.c`, `odi_nic_hw.h`, `src/omci/respond/`. The format
@@ -72,6 +72,7 @@ In `/etc/config/nijika/settings`, read at the start of `omcid`:
 | Key | Meaning |
 |---|---|
 | `ONT_PRESET` | number or name of a row of `presets/ont.tsv`. Default: the row with `default` 1. The GPON serial number does not change |
+| `UNI_FIRST` | `pptp`: a rule of the PPTP comes before one of the VEIP. Default: the VEIP first |
 | `OMCI_REBOOT` | `on`: the OLT can reboot the ONU. Else it gets "not supported" |
 | `OMCI_TRACE` | `on`: all messages with their content go to `/var/log/omci.trace`, at most 512 KB in RAM. They can have passwords |
 

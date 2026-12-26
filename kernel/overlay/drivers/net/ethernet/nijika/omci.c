@@ -19,6 +19,7 @@
 #include <linux/uaccess.h>
 #include <linux/wait.h>
 
+#include "bridge.h"
 #include "nic.h"
 #include "nic_hw.h"
 
@@ -135,6 +136,21 @@ static ssize_t omci_dev_write(struct file *file, const char __user *from, size_t
 	return len;
 }
 
+static long omci_dev_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+{
+	struct nj_bridge *b;
+	int rc;
+
+	if (cmd != NJ_BRIDGE_SET)
+		return -ENOTTY;
+	b = memdup_user((const void __user *)arg, sizeof(*b));
+	if (IS_ERR(b))
+		return PTR_ERR(b);
+	rc = nj_bridge_set(b);
+	kfree(b);
+	return rc;
+}
+
 static __poll_t omci_dev_poll(struct file *file, poll_table *wait)
 {
 	poll_wait(file, &omci_wait, wait);
@@ -149,6 +165,7 @@ static const struct file_operations omci_fops = {
 	.read = omci_dev_read,
 	.write = omci_dev_write,
 	.poll = omci_dev_poll,
+	.unlocked_ioctl = omci_dev_ioctl,
 };
 
 static struct miscdevice omci_dev = {

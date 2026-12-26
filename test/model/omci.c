@@ -57,6 +57,7 @@ typedef int poll_table;
 #define EPOLLOUT POLLOUT
 #define EPOLLRDNORM POLLRDNORM
 #define EPOLLWRNORM POLLWRNORM
+typedef uint16_t u16;
 struct inode { int i; };
 struct file { unsigned int f_flags; };
 struct file_operations {
@@ -65,6 +66,7 @@ struct file_operations {
 	ssize_t (*read)(struct file *, char *, size_t, loff_t *);
 	ssize_t (*write)(struct file *, const char *, size_t, loff_t *);
 	__poll_t (*poll)(struct file *, poll_table *);
+	long (*unlocked_ioctl)(struct file *, unsigned int, unsigned long);
 };
 struct miscdevice { int minor; const char *name; int mode; const struct file_operations *fops; };
 static int misc_register(struct miscdevice *d) { return d->mode != 0600; }
@@ -75,6 +77,9 @@ struct seq_file { int i; };
 #define device_initcall(f) static int (*start)(void) = f
 
 #include "../../kernel/overlay/drivers/net/ethernet/nijika/omci.c"
+
+static u16 set_rules;
+int nj_bridge_set(const struct nj_bridge *b) { set_rules = b->rules; return 3; }
 
 static nj_rxhook_fn hook;
 static int hook_ports;
@@ -139,6 +144,12 @@ int main(void)
 	CHECK(freed == OMCI_QUEUE);
 
 	/* The answer: PON port only, the stream of the request, ports from the descriptor */
+	{
+		struct nj_bridge br = { .rules = 77 };
+
+		CHECK(omci_fops.unlocked_ioctl(&f, NJ_BRIDGE_SET, (unsigned long)&br) == 3 && set_rules == 77);
+		CHECK(omci_fops.unlocked_ioctl(&f, NJ_BRIDGE_SET + 1, (unsigned long)&br) == -ENOTTY);
+	}
 	b[0] = 0x5a;
 	CHECK(omci_fops.write(&f, b, 48, NULL) == 48 && sent_len == 48 && sent_data[0] == 0x5a);
 	CHECK(sent.opts1 == 0x02240000 && sent.opts2 == 0x80080000 && sent.opts3 == 0x027f0000);

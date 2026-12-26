@@ -10,11 +10,12 @@ Commit 6aa8212479e2f3312003a5075f4791d95570694a
   Adapted, in kernel/overlay: the cache, interrupt and timer code and the headers
   regs.h, irq.h, rlx5281.h and kernel-entry-init.h of the RTL9602C machine, the SPI
   flash driver, nic.c, nic.h and nic_hw.h of the network driver, and of the GPON
-  driver gpon_fsm, gpon_ploam, gpon_hw, gpon_isr, gpon_init, i2c (.c and .h) and gpon_drv.h.
+  driver gpon_fsm, gpon_ploam, gpon_hw, gpon_isr, gpon_init, i2c (.c and .h) and gpon_drv.h,
+  and of the bridge switch_tbl.c, switch_cf.c, switch_qos.c and switch_dal.h.
   gpon.c is written new, after the design of odi_gpon.c, odi_board.c, odi_ddm.c and odi_gpon_ctr.c.
   Adapted: kernel/patches/0002-mips-r3k-probe-rlx5281.patch.
 
 Each of these files names its source and what was changed.
 
-  omci.c and src/omcid are written new. The facts come from ITU-T G.988 and from odi_omci.c,
-  odi_nic_hw.h and src/omci of ODI OSS, which were read and not copied.
+  omci.c, bridge.c and src/omcid are written new. The facts come from ITU-T G.988 and from odi_omci.c,
+  odi_nic_hw.h, odi_switch_bdgconn.c and src/omci of ODI OSS, which were read and not copied.

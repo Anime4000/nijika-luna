@@ -43,6 +43,8 @@ void nj_gpon_hw_note_ploam_rx(const struct nj_gpon_ploam *msg);
 void nj_gpon_hw_ack_send(uint8_t onu_id, const struct nj_gpon_ploam *acked);
 void nj_gpon_hw_gem_port_configure(uint16_t gem_port_id, int activate);
 bool nj_gpon_hw_gem_port_encrypted(uint16_t gem_port_id, int encrypted);
+int nj_gpon_hw_data_port(unsigned int row, u16 gem, u8 type);
+int nj_gpon_hw_tcont(u16 alloc_id);
 int nj_gpon_hw_alloc_id_assign(uint16_t alloc_id);
 int nj_gpon_hw_alloc_id_release(uint16_t alloc_id);
 void nj_gpon_hw_eqd_rewrite(uint32_t eqd_bits);

@@ -16,6 +16,8 @@
 #include <sys/types.h>
 
 typedef uint8_t u8; typedef uint32_t u32; typedef unsigned long long u64; typedef long long s64;
+typedef uint8_t __u8; typedef uint16_t __u16; typedef int16_t __s16; typedef int8_t __s8;
+#define _IOW(t, n, s) (0x80000000u | (unsigned int)sizeof(s) << 16 | (t) << 8 | (n))
 #define __iomem
 #define __init
 #define notrace

@@ -35,6 +35,7 @@
 #include <asm/mach-rtl9602c/irq.h>
 #include <asm/mach-rtl9602c/regs.h>
 
+#include "bridge.h"
 #include "gpon_cam.h"
 #include "gpon_drv.h"
 #include "gpon_hw.h"
@@ -600,6 +601,44 @@ static int start_omci_queue(void)
 	return ret;
 }
 
+/* ---- for bridge.c */
+
+static u32 mac_starts;
+
+u32 nj_gpon_ready(void)
+{
+	unsigned long flags;
+	u32 n;
+
+	spin_lock_irqsave(&lock, flags);
+	n = on && fsm.state == NJ_GPON_STATE_O5 ? mac_starts : 0;
+	spin_unlock_irqrestore(&lock, flags);
+	return n;
+}
+
+int nj_gpon_tcont(u16 alloc_id)
+{
+	unsigned long flags;
+	int row;
+
+	spin_lock_irqsave(&lock, flags);
+	row = nj_gpon_hw_tcont(alloc_id);
+	spin_unlock_irqrestore(&lock, flags);
+	return row;
+}
+
+int nj_gpon_data_port(unsigned int row, u16 gem, u8 type)
+{
+	unsigned long flags;
+	int rc = -ENODEV;
+
+	spin_lock_irqsave(&lock, flags);
+	if (mac_started)
+		rc = nj_gpon_hw_data_port(row, gem, type);
+	spin_unlock_irqrestore(&lock, flags);
+	return rc;
+}
+
 static int prepare_module(void)
 {
 	int ret;
@@ -650,6 +689,7 @@ static int start(void)
 		}
 		nj_switch_write(NJ_GPON_PONMAC_IRQ_ENABLE_OFF, MAC_IRQ_ON);
 		mac_started = true;
+		mac_starts++;
 		count();	/* what was in the counters before is not ours */
 		memset(sums, 0, sizeof(sums));
 		bip_sent = 0;

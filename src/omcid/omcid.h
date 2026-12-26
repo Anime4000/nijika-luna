@@ -4,6 +4,7 @@
  *
  * me.c   the classes and their attributes       mib.c  the instances and their values
  * msg.c  the messages                           onu.c  what this ONU is and has
+ * plan.c the bridge that the MIB describes
  * main.c the device, the log, the replay for tests
  */
 #ifndef OMCID_H
@@ -11,6 +12,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <linux/nijika_bridge.h>
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -83,6 +86,14 @@ struct optics { int temp_mc, supply_uv, bias_ua, tx_nw, rx_nw; };
 bool onu_optics(struct optics *o);
 int db500(u32 value);			/* 10 log10(value) in steps of 0.002 dB */
 extern const char *proc_dir;		/* /proc, another one for tests */
+
+/* The Alloc-IDs that the OLT assigned by PLOAM, in their order */
+int onu_alloc_ids(u16 *to, int room);
+
+/* ---- plan.c ---- */
+extern bool pptp_first;	/* of PPTP and VEIP, when both have a rule for a frame */
+bool plan_make(struct nj_bridge *b);
+void plan_print(FILE *f, const struct nj_bridge *b);
 
 /* ---- msg.c ---- */
 enum { OMCI_LEN = 48 };

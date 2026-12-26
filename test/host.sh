@@ -54,7 +54,7 @@ t=$(mktemp -d)
 omcid() {
 	python3 tools/presets.py presets/ont.tsv "$t/presets.h" &&
 		cc -std=gnu11 -g -O1 -Wall -Wextra -Werror -Wno-missing-field-initializers \
-			-fsanitize=address,undefined -fno-sanitize-recover=all -I"$t" -o "$t/omcid" \
+			-fsanitize=address,undefined -fno-sanitize-recover=all -I"$t" -Ikernel/overlay/include/uapi -o "$t/omcid" \
 			src/omcid/*.c &&
 		ASAN_OPTIONS=detect_leaks=0 python3 test/omcid.py setarch -R "$t/omcid"
 }

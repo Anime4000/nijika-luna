@@ -250,13 +250,137 @@ run([message(CREATE, 148, 1), message(SET, 148, 1, b16(0x4000) + secret)])
 check('no content in the log', '148/0x0001' in run.log and secret.decode() not in run.log and
       secret.hex() not in run.log)
 
+# ---- the bridge that the MIB describes
+def bridge(messages, settings=''):
+    with open(tmp.name + '/settings', 'w') as f:
+        f.write(settings)
+    p = subprocess.run(COMMAND + ['-r', '-b', '-s', tmp.name + '/settings', '-p', PROC],
+                       input='\n'.join(m.hex() for m in messages) + '\n', text=True,
+                       capture_output=True, timeout=60)
+    assert not p.returncode, p.stderr[-2000:]
+    run.log = p.stderr
+    return [l for l in p.stdout.splitlines() if l.split()[0] in ('queue', 'up', 'down', 'rule')]
+
+
+def alloc_ids(*ids):
+    with open(PROC + '/nijika_pon', 'w') as f:
+        f.write('state O5\nserial TEST12345678\nalloc_ids ' + ' '.join(map(str, ids)) + '\n')
+
+
+def recorded(name):
+    with open(f'{here}/fixtures/omci-{name}.txt') as f:
+        return [bytes.fromhex(l.strip())[:40] for l in f if l[0] != '#']
+
+
+b = bridge(recorded('lab'))
+check(f'lab: one GEM port, all frames as they are {b}', b == [
+    'queue 0 alloc 257 weight 0', 'up 0 gem 257 queue 0', 'down gem 257',
+    'down gem 4095 multicast',
+    'rule up tag no vid -1 pri -1 keep flow 0', 'rule down tag no vid -1 pri -1 keep',
+    'rule up tag yes vid -1 pri -1 keep flow 0', 'rule down tag yes vid -1 pri -1 keep'])
+b = bridge(recorded('unifi'))
+way = {l.split()[5]: b[[x.split()[:2] for x in b].index(['up', l.split()[-1]])].split()[3]
+       for l in b if l.startswith('rule up')}
+check(f'unifi: VLAN 500, 400 and 209 on their GEM ports {b}',
+      way == {'500': '264', '400': '283', '209': '285'} and
+      all(f'rule down tag yes vid {v} pri -1 keep' in b for v in way) and
+      sum(l.startswith('rule') for l in b) == 6)
+
+
+def service(vlans, fwd=0x10, mapper=None, table=(), uni=(10, 0x601, 11), weights=None):
+    """A bridge with one UNI, a mapper and a filter. mapper: the GEM port of each priority"""
+    mapper = mapper or [1] * 8
+    m = [message(RESET), message(CREATE, 45, 1), message(CREATE, 47, 1, b16(1) + bytes([1, uni[2]]) +
+         b16(uni[1])), message(CREATE, 171, 1, bytes([uni[0]]) + b16(uni[1]))]
+    m += [message(SET, 171, 1, b16(0x0400) + row) for row in table]
+    for g in sorted({x for x in mapper if x}):
+        queue = 0x8000 + 8 * (g - 1)
+        if weights:
+            queue = 0x8000 + g - 1
+            m.append(message(SET, 277, queue, b16(0x0100) + bytes([weights[g - 1]])))
+        m += [message(SET, 262, 0x8000 + g - 1, b16(0x8000, 300 + g)),
+              message(CREATE, 268, g, b16(1000 + g, 0x8000 if weights else 0x8000 + g - 1) + b'\3' +
+                      b16(queue)),
+              message(CREATE, 266, g, b16(g) + b'\5' + b16(1))]
+    m += [message(CREATE, 130, 1, b16(0xffff, *[x or 0xffff for x in mapper], 0) + b'\1\0\0'),
+          message(CREATE, 47, 2, b16(1) + bytes([2, 3]) + b16(1))]
+    if fwd is not None:
+        m.append(message(CREATE, 84, 2, b16(*vlans).ljust(24, b'\0') + bytes([fwd, len(vlans)])))
+    return m
+
+
+def row(pri, vid, treat, outer=15, kind=0):
+    return ((outer << 28 | 4096 << 15).to_bytes(4, 'big') +
+            (pri << 28 | vid << 15 | kind).to_bytes(4, 'big') + treat)
+
+
+def treat(remove, pri=15, vid=0):
+    return (remove << 30 | 15 << 16).to_bytes(4, 'big') + (pri << 16 | vid << 3 | 4).to_bytes(4, 'big')
+
+
+rules = lambda *a, **k: [l[5:] for l in bridge(service(*a, **k)) if l.startswith('rule')]
+drop = row(14, 4096, treat(3))
+r = rules([500], table=[row(10 - 2, 7, treat(1, 8, 500)), row(15, 4096, treat(3))])
+check(f'a VID is changed and changed back {r}', r[:2] == [
+    'up tag yes vid 7 pri -1 set 500/-1 flow 0', 'down tag yes vid 500 pri -1 set 7/-1'])
+r = rules([500], table=[row(15, 4096, treat(0, 3, 500)), row(8, 500, treat(3)), drop])
+check(f'a discarded VID has no rule, untagged has one {r}', r == [
+    'up tag no vid -1 pri -1 set 500/3 flow 0', 'down tag yes vid 500 pri -1 remove'])
+r = rules([500, 600], table=[drop])
+check(f'the default discard does not stop the VLANs of the filter {r}', r == [
+    f'{d} tag yes vid {v} pri -1 keep{f}' for v in (500, 600)
+    for d, f in (('up', ' flow 0'), ('down', ''))])
+check('the default discard without a filter stops tagged frames',
+      not any('tag yes' in x for x in rules([], fwd=0, table=[drop])))
+r = rules([500], mapper=[1, 1, 1, 1, 2, 2, 2, None], table=[drop])
+check(f'two GEM ports by priority, one priority has none {r}',
+      [x for x in r if x.startswith('up')] ==
+      [f'up tag yes vid 500 pri {p} keep flow {int(p > 3)}' for p in range(7)])
+r = rules([500], mapper=[None, 1] + [None] * 6, table=[drop])
+check(f'one GEM port takes all priorities {r}', r[0] == 'up tag yes vid 500 pri -1 keep flow 0')
+r = rules([], fwd=0, table=[row(15, 4096, treat(0, 0, 9), kind=2), row(15, 4096, treat(3))])
+check(f'PPPoE only: both EtherTypes {r}', r[:3] == [
+    'up tag no vid -1 pri -1 type 8863 set 9/0 flow 0', 'down tag yes vid 9 pri -1 remove',
+    'up tag no vid -1 pri -1 type 8864 set 9/0 flow 0'])
+b = bridge(service([500], mapper=[1, 2, 3, 3, 3, 3, 3, 3], weights=[0, 0, 0]))
+check(f'strict queues: the highest priority last {b[:6]}', b[:3] == ['queue %d alloc 301 weight 0' % i
+      for i in range(3)] and [l.split()[-1] for l in b if l.startswith('up')] == ['2', '1', '0'])
+r = [l for l in bridge(service([500], uni=(2, 0x102, 1))) if l.startswith('rule')]
+check('a LAN port without a socket has no rule', r == [])
+both = (service([500], table=[drop]) +
+        [message(CREATE, 47, 9, b16(1) + b'\x09\x01' + b16(0x101)),
+         message(CREATE, 171, 9, b'\2' + b16(0x101)),
+         message(SET, 171, 9, b16(0x0400) + row(15, 4096, treat(0, 0, 500)))])
+first = lambda s: [l for l in bridge(both, s) if l.startswith('rule down')]
+check('VEIP first, or PPTP first', first('') == ['rule down tag yes vid 500 pri -1 keep'] and
+      first('UNI_FIRST=pptp\n') == ['rule down tag yes vid 500 pri -1 remove'])
+only84 = lambda *a, **k: [x for x in service(*a, **k) if not (
+    n16(x, 4) == 171 or (n16(x, 4) == 47 and x[11] == 11))]
+r = [l[5:] for l in bridge(only84([500, 600])) if l.startswith('rule')]
+check(f'only a filter, no VEIP and no PPTP: its VLANs go to the host port {r}', r == [
+    f'{d} tag yes vid {v} pri -1 keep{f}' for v in (500, 600)
+    for d, f in (('up', ' flow 0'), ('down', ''))])
+check('no VEIP, no PPTP and no filter: no rule',
+      not any(l.startswith('rule') for l in bridge(only84([], fwd=None))))
+mixed = service([500], table=[drop]) + [
+    message(CREATE, 45, 2), message(CREATE, 47, 5, b16(2) + b'\5\3' + b16(1)),
+    message(CREATE, 84, 5, b16(700).ljust(24, b'\0') + b'\x10\1')]
+check('a VEIP with rules: a filter elsewhere adds none',
+      not any('vid 700' in l for l in bridge(mixed)))
+alloc_ids(700, 301, 800)
+unset = service([500], mapper=[1, 2, 3, 3, 3, 3, 3, 3])
+unset = [x for x in unset if not (n16(x, 4) == 262 and n16(x, 6) != 0x8000)]
+b = bridge(unset)
+check(f'T-CONTs without a value take the Alloc-IDs of PLOAM in order {b[:3]}',
+      [l.split()[3] for l in b[:3]] == ['301', '700', '800'])
+
 # ---- rubbish: no crash, and each answer is well formed (checked in run())
 import random
 random.seed(1)
 kinds = [RESET, UPLOAD, NEXT, CREATE, DELETE, SET, GET, GET_NEXT, 18, 19, 20, 21, 22, 23, 28]
 classes = [int(x) for x in re.findall(r'^\t\{ (\d+), BY', open(here + '/../src/omcid/me.c').read(), re.M)]
 check('classes of me.c', len(classes) > 50)
-run([message(random.choice(kinds[3:] if i % 500 else kinds), random.choice(classes),
+bridge([message(random.choice(kinds[3:] if i % 500 else kinds), random.choice(classes),
              random.choice([0, 1, 0x101, 0x601, 0x8000, 0x8001]), random.randbytes(32),
              tci=random.randrange(65536)) for i in range(20000)])
 

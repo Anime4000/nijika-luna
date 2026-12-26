@@ -84,4 +84,10 @@
 - OMCI: the upstream queue is switched on before the MAC starts. Without it no answer left the unit.
 - OMCI on an M110 with the lab OLT: 507 messages, all answered, the whole ONU is provisioned and stays
   in O5. The session is a test now. No traffic yet: the switch is not programmed.
+- Bridge: `omcid` makes rules, queues and GEM ports from the MIB, and the kernel writes them to the
+  switch. No setting needed: VEIP first, then PPTP, then the filter of the PON side alone.
+  `UNI_FIRST=pptp` changes the order. Tables, rules and queues are adapted from ODI OSS (Andre
+  Ziviani, commit 6aa82124), the rest is own code. The kernel is 3,368 bytes larger, the rootfs 4,096.
+- Bridge on an M110 with the lab OLT: frames pass in both directions, with and without a VLAN tag,
+  20000 pings of 1500 bytes without a loss. The rate was not measured.
 - `tools/boot-test.py --ram`: starts a kernel from the RAM over the serial port, without a flash write.

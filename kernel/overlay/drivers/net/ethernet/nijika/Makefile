@@ -2,4 +2,4 @@
 # In this order: the switch starts before its users
 obj-$(CONFIG_NIJIKA_NET) += switch.o host.o nic.o
 obj-$(CONFIG_NIJIKA_GPON) += gpon.o gpon_fsm.o gpon_hw.o gpon_isr.o gpon_init.o gpon_ploam.o \
-	gpon_cam.o i2c.o omci.o
+	gpon_cam.o i2c.o omci.o bridge.o switch_tbl.o switch_cf.o switch_qos.o

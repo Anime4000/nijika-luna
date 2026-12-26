@@ -1,0 +1,599 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * From the MIB to the list for the kernel: queues, GEM ports and rules. docs/hw/bridge.md
+ *
+ * On the host side a UNI (VEIP or PPTP) has steps, from its Extended VLAN entity: which frame,
+ * and what happens to its tag. On the PON side a bridge port has a filter and, by priority, a
+ * GEM port. The switch has one table for both, so each step is joined with each filter.
+ */
+#include <stdio.h>
+#include <string.h>
+#include "omcid.h"
+
+enum { ANY = -1, NONE = -1 };
+enum op { KEEP, ADD, CHANGE, REMOVE, DROP };
+
+struct frame { bool tagged; int vid, pri; u16 ethertype; };
+struct step {
+	struct frame in;
+	enum op op;
+	int vid, pri;	/* the new tag. ANY: as it was */
+	bool listed;	/* only the tags that the filter names */
+	bool last;	/* a default row: after all that the OLT wrote for a frame */
+};
+struct filter {	/* what a port of the PON side lets through */
+	bool untagged, all_tagged;
+	int n;
+	struct { int vid, pri; } tag[12];
+};
+
+bool pptp_first;
+
+static struct nj_bridge *out;
+static struct step steps[160];
+static int step_count, down_as_is;
+static bool with_filter;	/* only the PON ports that have one */
+static u16 up_gem_port[NJ_BRIDGE_UP], queue_me[NJ_BRIDGE_QUEUES];	/* entities of the entries */
+static bool full;
+
+static u32 val(struct me *m, int attr)
+{
+	const u8 *p = mib_val(m, attr);
+	u32 v = 0;
+	int n;
+
+	for (n = m->class->size[attr]; n--; p++)
+		v = v << 8 | *p;
+	return v;
+}
+
+/* ---- the steps of a UNI */
+
+static void step(struct step s)
+{
+	if (step_count == (int)(sizeof(steps) / sizeof(steps[0])))
+		full = true;
+	else
+		steps[step_count++] = s;
+}
+
+/* One row of the table: G.988, 9.3.13 */
+static void read_row(const struct me *m, const u8 *row)
+{
+	/* 1 IPoE, 2 PPPoE, 3 ARP, 4 IPv6 */
+	static const u16 ethertypes[][2] = { { 0, 0 }, { 0x0800, 0 }, { 0x8863, 0x8864 },
+		{ 0x0806, 0 }, { 0x86dd, 0 } };
+	u32 w0 = get32(row), w1 = get32(row + 4), w2 = get32(row + 8), w3 = get32(row + 12);
+	int pri = (int)(w1 >> 28), vid = w1 >> 15 & 0x1fff, kind = w1 & 15, remove = (int)(w2 >> 30);
+	int outer = w2 >> 16 & 15, add = w3 >> 16 & 15, add_vid = w3 >> 3 & 0x1fff, i;
+	struct step s = { .vid = ANY, .pri = ANY };
+
+	if (w0 >> 28 != 15) {	/* two tags. The default row for them is no loss */
+		if (remove != 3 && (remove || outer != 15 || add != 15))
+			note("171/0x%04x: a rule for two tags is not possible", m->id);
+		return;
+	}
+	s.in.tagged = pri != 15;
+	s.in.vid = s.in.tagged && vid < 4095 ? vid : ANY;
+	s.in.pri = s.in.tagged && pri < 8 ? pri : ANY;
+	s.last = pri == 14;
+	if (remove == 3 && pri == 14) {
+		/* The default "discard". An OLT gives the VEIP this row and no other one, and
+		 * expects the tags that the filter of the PON side names to pass. The stock
+		 * firmware does it. */
+		s.op = KEEP;
+		s.listed = true;
+	} else if (remove == 3) {
+		s.op = DROP;
+	} else if (outer != 15 || remove == 2 || (add != 15 && remove != s.in.tagged) ||
+		   (remove && !s.in.tagged)) {
+		note("171/0x%04x: a rule that makes two tags is not possible", m->id);
+		return;
+	} else if (add != 15) {
+		s.op = s.in.tagged ? CHANGE : ADD;
+		s.vid = add_vid < 4095 ? add_vid : ANY;	/* 4096: that of the frame */
+		s.pri = add < 8 ? add : add == 10 ? 0 : ANY;	/* 10: from the DSCP, not done */
+		if (!s.in.tagged && s.vid == ANY)
+			return;
+		if (!s.in.tagged && s.pri == ANY)
+			s.pri = 0;
+	} else {
+		s.op = remove ? REMOVE : KEEP;
+	}
+	if (s.in.tagged || !kind || kind > 4) {
+		if (s.in.tagged && kind)
+			note("171/0x%04x: the EtherType behind a tag is not looked at", m->id);
+		step(s);
+		return;
+	}
+	for (i = 0; i < 2 && ethertypes[kind][i]; i++) {
+		s.in.ethertype = ethertypes[kind][i];
+		step(s);
+	}
+}
+
+static void read_steps(u16 uni_class, u16 uni, u16 port)
+{
+	const struct row *r;
+	struct me *m;
+
+	step_count = 0;
+	down_as_is = 0;
+	for (m = mib; m; m = m->next) {
+		u32 kind;
+
+		if (m->class->id != 171)
+			continue;
+		kind = val(m, 1);
+		if ((kind == 0 && val(m, 7) == port) || (kind == 2 && uni_class == 11 && val(m, 7) == uni) ||
+		    (kind == 10 && uni_class == 329 && val(m, 7) == uni))
+			break;
+	}
+	if (!m) {
+		step((struct step){ .in = { .tagged = false, .vid = ANY, .pri = ANY }, .op = KEEP });
+		step((struct step){ .in = { .tagged = true, .vid = ANY, .pri = ANY }, .op = KEEP });
+		return;
+	}
+	down_as_is = val(m, 5) == 1;
+	for (r = m->rows; r; r = r->next)
+		if (r->attr == 6)
+			read_row(m, r->data);
+}
+
+/* ---- the PON side */
+
+static struct filter read_filter(u16 port)
+{
+	struct me *m = mib_find(84, port);
+	struct filter f = { .untagged = true, .all_tagged = true };
+	bool vid, pri;
+	int op, i;
+
+	if (!m)
+		return f;
+	op = (int)val(m, 2);
+	switch (op) {
+	case 0x00: return f;
+	case 0x01: f.all_tagged = false; return f;
+	case 0x02: case 0x15: f.untagged = false; return f;
+	}
+	/* "Only these": by VID, by priority or by both. Odd and even: untagged frames pass or not */
+	pri = op == 0x07 || op == 0x08 || op == 0x11 || op == 0x12 || op == 0x1e || op == 0x1f;
+	vid = op == 0x03 || op == 0x04 || op == 0x0f || op == 0x10 || op == 0x1c || op == 0x1d;
+	if (op == 0x0b || op == 0x0c || op == 0x13 || op == 0x14 || op == 0x20 || op == 0x21)
+		vid = pri = true;
+	if (!vid && !pri) {
+		note("84/0x%04x: filter 0x%02x is not possible, it is used as 0x10", port, op);
+		vid = true;
+		op = 0x10;
+	}
+	f.all_tagged = false;
+	f.untagged = op == 0x03 || op == 0x0f || op == 0x1c || op == 0x07 || op == 0x11 ||
+		     op == 0x1e || op == 0x0b || op == 0x13 || op == 0x20;
+	f.n = (int)val(m, 3) > 12 ? 12 : (int)val(m, 3);
+	for (i = 0; i < f.n; i++) {
+		u16 tci = get16(mib_val(m, 1) + 2 * i);
+
+		f.tag[i].vid = vid ? tci & 0xfff : ANY;
+		f.tag[i].pri = pri ? tci >> 13 : ANY;
+	}
+	return f;
+}
+
+/* The T-CONT without a value of the OLT has the next Alloc-ID of PLOAM, in their order */
+static u16 alloc_id(struct me *tcont)
+{
+	u16 ids[32], v = (u16)val(tcont, 1);
+	int n = onu_alloc_ids(ids, 32), i, unset = 0;
+	struct me *m;
+
+	if (v != 0xff && v != 0xffff)
+		return v;
+	for (m = mib; m; m = m->next) {
+		if (m->class->id != 262)
+			continue;
+		v = (u16)val(m, 1);
+		if (v == 0xff || v == 0xffff) {
+			unset += m->id < tcont->id;
+			continue;
+		}
+		for (i = 0; i < n; i++)	/* taken by this one */
+			if (ids[i] == v) {
+				memmove(ids + i, ids + i + 1, (size_t)(n - i - 1) * sizeof(ids[0]));
+				n--;
+				break;
+			}
+	}
+	return unset < n ? ids[unset] : 0xffff;
+}
+
+static int queue_of(struct me *gem)
+{
+	struct me *tcont = mib_find(262, (u16)val(gem, 2)), *q = mib_find(277, (u16)val(gem, 4));
+	struct me *scheduler;
+	int i;
+
+	if (!tcont)
+		return NONE;
+	if (q && !(q->id & 0x8000))
+		q = NULL;
+	/* Without a queue of its own: one for the T-CONT */
+	for (i = 0; i < out->queues; i++)
+		if (queue_me[i] == (q ? q->id : 0) && out->queue[i].alloc_id == alloc_id(tcont))
+			return i;
+	if (out->queues == NJ_BRIDGE_QUEUES) {
+		full = true;
+		return NONE;
+	}
+	scheduler = q ? mib_find(278, (u16)val(q, 7)) : NULL;
+	out->queue[i].alloc_id = alloc_id(tcont);
+	if (q && val(scheduler ? scheduler : tcont, 3) == 2)
+		out->queue[i].weight = (u16)(val(q, 8) ? val(q, 8) : 1);
+	queue_me[i] = q ? q->id : 0;
+	out->queues++;
+	return i;
+}
+
+/* The upstream flow of a GEM interworking point, and its downstream GEM port */
+static int flow_of(u16 point)
+{
+	struct me *p = mib_find(266, point), *gem = p ? mib_find(268, (u16)val(p, 1)) : NULL;
+	u32 direction;
+	int i, queue;
+
+	if (!gem)
+		return NONE;
+	direction = val(gem, 3);
+	if (direction & 2) {
+		for (i = 0; i < out->downs && out->down[i].gem != val(gem, 1); i++)
+			;
+		if (i == NJ_BRIDGE_DOWN)
+			full = true;
+		else if (i == out->downs)
+			out->down[out->downs++].gem = (u16)val(gem, 1);
+	}
+	if (!(direction & 1))
+		return NONE;
+	for (i = 0; i < out->ups; i++)
+		if (up_gem_port[i] == gem->id)
+			return i;
+	queue = queue_of(gem);
+	if (queue == NONE || out->ups == NJ_BRIDGE_UP) {
+		full |= out->ups == NJ_BRIDGE_UP;
+		return NONE;
+	}
+	up_gem_port[i] = gem->id;
+	out->up[i].gem = (u16)val(gem, 1);
+	out->up[i].queue = (u16)queue;
+	return out->ups++;
+}
+
+struct way {	/* the flow for each priority */
+	int flow[8], untagged;
+	bool one;	/* the same for all priorities that have one */
+};
+
+static bool read_way(struct me *port, struct way *w)
+{
+	struct me *map;
+	int i, first = NONE;
+
+	w->one = true;
+	if (val(port, 3) == 5) {	/* no 802.1p mapper in between */
+		first = flow_of((u16)val(port, 4));
+		for (i = 0; i < 8; i++)
+			w->flow[i] = first;
+		w->untagged = first;
+		return first != NONE;
+	}
+	map = mib_find(130, (u16)val(port, 4));
+	if (!map)
+		return false;
+	for (i = 0; i < 8; i++) {
+		w->flow[i] = flow_of((u16)val(map, 2 + i));
+		if (w->flow[i] == NONE)
+			continue;
+		if (first == NONE)
+			first = w->flow[i];
+		w->one &= w->flow[i] == first;
+	}
+	i = val(map, 10) == 1 ? (int)val(map, 12) & 7 : 0;
+	w->untagged = w->flow[i] != NONE ? w->flow[i] : first;
+	/* A priority without a GEM port loses its frames in G.988. When there is one GEM port
+	 * only, this ONU sends all of them there, as the stock firmware does. */
+	for (i = 0; w->one && i < 8; i++)
+		w->flow[i] = first;
+	return first != NONE;
+}
+
+/* ---- rules */
+
+static bool same_match(const struct nj_rule *a, const struct nj_rule *b)
+{
+	return a->down == b->down && a->stag == b->stag && a->ctag == b->ctag && a->vid == b->vid &&
+	       a->pri == b->pri && a->ethertype == b->ethertype;
+}
+
+static void rule(bool down, struct frame f, enum op op, int vid, int pri, int flow)
+{
+	struct nj_rule r = {
+		.down = down, .ctag = f.tagged ? NJ_TAG_YES : NJ_TAG_NO,
+		/* A frame with an S-tag goes as it is, when nothing looks at its tag */
+		.stag = f.tagged && f.vid == ANY && f.pri == ANY && op == KEEP ? NJ_TAG_ANY : NJ_TAG_NO,
+		.vid = (__s16)f.vid, .pri = (__s8)f.pri, .ethertype = f.ethertype,
+		.up = (__u8)(down ? 0 : flow),
+	};
+	int i;
+
+	if (op == CHANGE && pri == ANY && (vid == ANY || vid == f.vid))
+		op = KEEP;	/* the tag that it has */
+	if (op == ADD || op == CHANGE) {
+		r.c_op = NJ_OP_SET;
+		r.c_vid = (__s16)(vid == ANY ? f.vid : vid);
+		r.c_pri = (__s8)pri;
+		if (r.c_vid < 0)
+			return;	/* only the priority of any VID: not possible */
+	} else if (op == REMOVE) {
+		r.c_op = NJ_OP_REMOVE;
+	}
+	for (i = 0; i < out->rules; i++)	/* the first one counts */
+		if (same_match(&out->rule[i], &r))
+			return;
+	if (out->rules == NJ_BRIDGE_RULES)
+		full = true;
+	else
+		out->rule[out->rules++] = r;
+}
+
+/* An earlier step takes the frames of this VID */
+static bool taken(int step, const struct frame *f)
+{
+	int i;
+
+	for (i = 0; i < step; i++) {
+		const struct frame *e = &steps[i].in;
+
+		if (e->tagged && f->tagged && (e->vid == ANY || e->vid == f->vid) &&
+		    (e->pri == ANY || e->pri == f->pri))
+			return true;
+	}
+	return false;
+}
+
+/* One step with one tag that the filter lets through. ANY in the filter: each value */
+static void join(int number, const struct way *w, int vid, int pri)
+{
+	const struct step *s = &steps[number];
+	struct frame in = s->in, pon = s->in;
+	int p, known;
+
+	pon.tagged = true;
+	pon.ethertype = 0;
+	if (s->op == ADD || s->op == CHANGE) {
+		pon.vid = s->vid == ANY ? in.vid : s->vid;
+		pon.pri = s->pri == ANY ? in.pri : s->pri;
+	}
+	/* The filter against the tag as the PON sees it. What is open there, is open here */
+	if (vid != ANY && pon.vid != ANY && pon.vid != vid)
+		return;
+	if (pri != ANY && pon.pri != ANY && pon.pri != pri)
+		return;
+	if (pon.vid == ANY)
+		pon.vid = in.vid = vid;
+	if (pon.pri == ANY)
+		pon.pri = in.pri = pri;
+	known = pon.pri;
+
+	if (!(in.tagged && taken(number, &in))) {
+		if (known != ANY || w->one) {
+			p = known == ANY ? 0 : known;
+			if (w->flow[p] != NONE)
+				rule(false, in, s->op, s->vid, s->pri, w->flow[p]);
+		} else {
+			for (p = 0; p < 8; p++) {
+				in.pri = p;
+				if (w->flow[p] != NONE && !taken(number, &in))
+					rule(false, in, s->op, s->vid, s->pri, w->flow[p]);
+			}
+		}
+	}
+
+	/* What a rule of the OLT takes or discards, a default row does not bring back */
+	if (s->last && in.vid != ANY && taken(number, &in))
+		return;
+
+	/* Back: the VID finds the frame, whatever priority the OLT gave it */
+	pon.pri = pri;
+	if (down_as_is || s->op == KEEP)
+		rule(true, pon, KEEP, ANY, ANY, 0);
+	else if (s->op == ADD)
+		rule(true, pon, REMOVE, ANY, ANY, 0);
+	else if (s->in.vid != ANY)
+		rule(true, pon, CHANGE, s->in.vid, s->in.pri, 0);
+	else
+		rule(true, pon, KEEP, ANY, ANY, 0);
+}
+
+static void join_untagged(int number, const struct way *w)
+{
+	const struct step *s = &steps[number];
+	struct frame pon = { .tagged = false, .vid = ANY, .pri = ANY };
+
+	if (!(s->in.tagged && taken(number, &s->in)))
+		rule(false, s->in, s->op, ANY, ANY, w->untagged);
+	if (s->op == KEEP || down_as_is)
+		rule(true, pon, KEEP, ANY, ANY, 0);
+	else if (s->in.vid != ANY)
+		rule(true, pon, ADD, s->in.vid, s->in.pri == ANY ? 0 : s->in.pri, 0);
+}
+
+static void join_step(int number, u16 bridge)
+{
+	const struct step *s = &steps[number];
+	bool untagged = s->op == REMOVE || (!s->in.tagged && s->op == KEEP);
+	struct me *pon;
+	int i;
+
+	if (s->op == DROP)
+		return;
+	for (pon = mib; pon; pon = pon->next) {
+		struct filter f;
+		struct way w;
+
+		if (pon->class->id != 47 || val(pon, 1) != bridge ||
+		    (val(pon, 3) != 3 && val(pon, 3) != 5) || (with_filter && !mib_find(84, pon->id)) || !read_way(pon, &w))
+			continue;
+		f = read_filter(pon->id);
+		if (untagged) {
+			if (f.untagged)
+				join_untagged(number, &w);
+			continue;
+		}
+		if (f.all_tagged && !s->listed)
+			join(number, &w, ANY, ANY);
+		for (i = 0; i < f.n; i++)
+			join(number, &w, f.tag[i].vid, f.tag[i].pri);
+	}
+}
+
+/* The UNI against each port of its bridge that goes to the PON */
+static void join_uni(u16 class, u16 uni, u8 port_type)
+{
+	struct me *port;
+	int i, turn;
+
+	for (port = mib; port; port = port->next)
+		if (port->class->id == 47 && val(port, 3) == port_type && val(port, 4) == uni)
+			break;
+	if (!port)
+		return;
+	read_steps(class, uni, port->id);
+	for (turn = 0; turn < 2; turn++)
+		for (i = 0; i < step_count; i++)
+			if (steps[i].last == turn)
+				join_step(i, (u16)val(port, 1));
+}
+
+static bool has_uni(u16 bridge)
+{
+	struct me *m;
+
+	for (m = mib; m; m = m->next)
+		if (m->class->id == 47 && val(m, 1) == bridge && (val(m, 3) == 1 || val(m, 3) == 11))
+			return true;
+	return false;
+}
+
+/* An OLT can give a filter on the PON side and no VEIP and no PPTP in the bridge. Then the
+ * frames of the filter go to the host port as they are. */
+static void join_filters(void)
+{
+	struct me *m;
+	int i;
+
+	read_steps(0, 0, 0xffff);	/* no Extended VLAN: each frame as it is */
+	with_filter = true;
+	for (m = mib; m; m = m->next)
+		if (m->class->id == 47 && (val(m, 3) == 3 || val(m, 3) == 5) && mib_find(84, m->id) &&
+		    !has_uni((u16)val(m, 1)))
+			for (i = 0; i < step_count; i++)
+				join_step(i, (u16)val(m, 1));
+	with_filter = false;
+}
+
+/* In a T-CONT the queues with a weight come first, then the strict ones with the highest
+ * priority at the end: the switch takes the last strict one first */
+static bool goes_after(int a, int b)
+{
+	struct me *x = mib_find(277, queue_me[a]), *y = mib_find(277, queue_me[b]);
+
+	if (!out->queue[a].weight != !out->queue[b].weight)
+		return !out->queue[a].weight;
+	return !out->queue[a].weight && x && y && (val(x, 6) & 0xffff) > (val(y, 6) & 0xffff);
+}
+
+static void sort_queues(void)
+{
+	int i, j, k;
+
+	for (i = 1; i < out->queues; i++)
+		for (j = i; j > 0 && goes_after(j - 1, j); j--) {
+			struct nj_queue q = out->queue[j];
+			u16 me = queue_me[j];
+
+			out->queue[j] = out->queue[j - 1];
+			queue_me[j] = queue_me[j - 1];
+			out->queue[j - 1] = q;
+			queue_me[j - 1] = me;
+			for (k = 0; k < out->ups; k++) {
+				if (out->up[k].queue == j)
+					out->up[k].queue = (u16)(j - 1);
+				else if (out->up[k].queue == j - 1)
+					out->up[k].queue = (u16)j;
+			}
+		}
+}
+
+bool plan_make(struct nj_bridge *b)
+{
+	struct me *m, *gem;
+	int turn, i;
+
+	memset(b, 0, sizeof(*b));
+	out = b;
+	full = false;
+	for (turn = 0; turn < 2; turn++) {
+		if ((turn == 0) == pptp_first)
+			join_uni(11, 0x0101, 1);
+		else
+			join_uni(329, 0x0601, 11);
+	}
+	if (!b->rules)
+		join_filters();
+	for (m = mib; m; m = m->next) {	/* the GEM ports for multicast */
+		if (m->class->id != 281 || !(gem = mib_find(268, (u16)val(m, 1))))
+			continue;
+		for (i = 0; i < b->downs && b->down[i].gem != val(gem, 1); i++)
+			;
+		if (i == NJ_BRIDGE_DOWN) {
+			full = true;
+			continue;
+		}
+		b->down[i].gem = (u16)val(gem, 1);
+		b->down[i].multicast = 1;
+		if (i == b->downs)
+			b->downs++;
+	}
+	sort_queues();
+	if (full)
+		note("the bridge of the OLT is too large, a part is left out");
+	return !full;
+}
+
+void plan_print(FILE *f, const struct nj_bridge *b)
+{
+	static const char *const tag[] = { "no", "yes", "any" };
+	int i;
+
+	for (i = 0; i < b->queues; i++)
+		fprintf(f, "queue %d alloc %u weight %u\n", i, b->queue[i].alloc_id, b->queue[i].weight);
+	for (i = 0; i < b->ups; i++)
+		fprintf(f, "up %d gem %u queue %u\n", i, b->up[i].gem, b->up[i].queue);
+	for (i = 0; i < b->downs; i++)
+		fprintf(f, "down gem %u%s\n", b->down[i].gem, b->down[i].multicast ? " multicast" : "");
+	for (i = 0; i < b->rules; i++) {
+		const struct nj_rule *r = &b->rule[i];
+
+		fprintf(f, "rule %s tag %s vid %d pri %d", r->down ? "down" : "up", tag[r->ctag],
+			r->vid, r->pri);
+		if (r->ethertype)
+			fprintf(f, " type %04x", r->ethertype);
+		if (r->c_op == NJ_OP_SET)
+			fprintf(f, " set %d/%d", r->c_vid, r->c_pri);
+		else
+			fputs(r->c_op == NJ_OP_REMOVE ? " remove" : " keep", f);
+		if (!r->down)
+			fprintf(f, " flow %u", r->up);
+		fputc('\n', f);
+	}
+}

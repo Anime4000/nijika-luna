@@ -109,6 +109,12 @@ struct nj_gpon_hw_state {
 	uint32_t ber_interval_frames;
 
 	int tx_disabled;	/* the laser is held off for O7 */
+
+	/* The data GEM ports of bridge.c by row, and each GEM port that the OLT encrypts.
+	 * That message can come before the port is made.
+	 */
+	struct { u16 gem; u8 type; } data_port[64];
+	u32 crypt[4096 / 32];
 };
 
 static struct nj_gpon_hw_state nj_gpon_hw;
@@ -670,13 +676,65 @@ void nj_gpon_hw_gem_port_configure(uint16_t gem_port_id, int activate)
 	nj_gpon_hw.gem_port_active = activate;
 }
 
-/* Encrypted_Port-ID for the OMCI channel: the type gets the bit that decrypts. The capture
- * reads the row first. The data GEM ports come with stage 5: false for them.
+static u32 data_port_type(unsigned int row)
+{
+	u16 gem = nj_gpon_hw.data_port[row].gem;
+
+	return nj_gpon_hw.data_port[row].type |
+	       (nj_gpon_hw.crypt[gem / 32] & BIT(gem % 32) ? NJ_GEM_TYPE_DECRYPT : 0);
+}
+
+/* A data GEM port into its row, type 0 takes it out. The type is off before the row changes. */
+int nj_gpon_hw_data_port(unsigned int row, u16 gem, u8 type)
+{
+	int rc;
+
+	if (row >= ARRAY_SIZE(nj_gpon_hw.data_port) || gem > NJ_CAM_ID)
+		return -EINVAL;
+	nj_switch_write(NJ_GEM_TYPE(row), 0);
+	rc = nj_cam(NJ_CAM_GEM, type ? NJ_CAM_WRITE : NJ_CAM_CLEAR, row, gem, NULL);
+	nj_gpon_hw.data_port[row].gem = gem;
+	nj_gpon_hw.data_port[row].type = rc ? 0 : type;
+	if (!rc && type)
+		nj_switch_write(NJ_GEM_TYPE(row), data_port_type(row));
+	return rc;
+}
+
+/* Encrypted_Port-ID for a data GEM port */
+static void data_port_encrypted(u16 gem, bool encrypted)
+{
+	unsigned int row;
+
+	if (encrypted)
+		nj_gpon_hw.crypt[gem / 32] |= BIT(gem % 32);
+	else
+		nj_gpon_hw.crypt[gem / 32] &= ~BIT(gem % 32);
+	for (row = 0; row < ARRAY_SIZE(nj_gpon_hw.data_port); row++)
+		if (nj_gpon_hw.data_port[row].type && nj_gpon_hw.data_port[row].gem == gem)
+			nj_switch_write(NJ_GEM_TYPE(row), data_port_type(row));
+}
+
+/* The OLT says it again after the next activation */
+static void data_ports_plain(void)
+{
+	unsigned int row;
+
+	for (row = 0; row < ARRAY_SIZE(nj_gpon_hw.data_port); row++)
+		if (nj_gpon_hw.data_port[row].type &&
+		    data_port_type(row) != nj_gpon_hw.data_port[row].type)
+			nj_switch_write(NJ_GEM_TYPE(row), nj_gpon_hw.data_port[row].type);
+	memset(nj_gpon_hw.crypt, 0, sizeof(nj_gpon_hw.crypt));
+}
+
+/* Encrypted_Port-ID. For the OMCI channel the type gets the bit that decrypts, and the capture
+ * reads the row first. False: it is a data GEM port.
  */
 bool nj_gpon_hw_gem_port_encrypted(uint16_t gem_port_id, int encrypted)
 {
-	if (!nj_gpon_hw.gem_port_active || gem_port_id != nj_gpon_hw.gem_port_id)
+	if (!nj_gpon_hw.gem_port_active || gem_port_id != nj_gpon_hw.gem_port_id) {
+		data_port_encrypted(gem_port_id & NJ_CAM_ID, encrypted);
 		return false;
+	}
 	if (nj_cam(NJ_CAM_GEM, NJ_CAM_READ, NJ_GPON_HW_GEM_ROW_PRIMARY, 0, NULL) ||
 	    hw_omci_port_write(NJ_GEM_TYPE_OMCI | (encrypted ? NJ_GEM_TYPE_DECRYPT : 0),
 			       gem_port_id))
@@ -693,6 +751,14 @@ static int hw_alloc_id_find(uint16_t alloc_id)
 		if ((nj_gpon_hw.alloc_used & (1U << row)) && nj_gpon_hw.alloc_id_values[row] == alloc_id)
 			return (int)row;
 	return -1;
+}
+
+/* The T-CONT that bridge.c may use for an Alloc-ID, or -1 */
+int nj_gpon_hw_tcont(u16 alloc_id)
+{
+	int row = hw_alloc_id_find(alloc_id);
+
+	return row == NJ_GPON_HW_ALLOC_ROW_DEFAULT ? -1 : row;
 }
 
 /* Assign_Alloc-ID: the first free row, without row 16. The second and third copy of the
@@ -819,6 +885,7 @@ static void hw_release_rows(void)
 		if (!rc)
 			nj_gpon_hw.alloc_used &= ~(1U << row);
 	}
+	data_ports_plain();
 	if (nj_gpon_hw.gem_port_active) {
 		if (!rc)
 			rc = nj_cam(NJ_CAM_GEM, NJ_CAM_CLEAR, NJ_GPON_HW_GEM_ROW_PRIMARY, 0, NULL);

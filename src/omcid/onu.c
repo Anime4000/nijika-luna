@@ -55,6 +55,7 @@ bool onu_setup(const char *settings)
 	char v[64];
 
 	reboot_allowed = look_up(settings, "OMCI_REBOOT", '=', v, sizeof(v)) && !strcmp(v, "on");
+	pptp_first = look_up(settings, "UNI_FIRST", '=', v, sizeof(v)) && !strcmp(v, "pptp");
 	ont = onts;
 	if (!look_up(settings, "ONT_PRESET", '=', v, sizeof(v)) || !v[0])
 		return true;
@@ -68,6 +69,24 @@ bool onu_setup(const char *settings)
 		}
 	}
 	return false;
+}
+
+int onu_alloc_ids(u16 *to, int room)
+{
+	char v[256], *p = v, *end;
+	int n = 0;
+
+	if (!proc("nijika_pon", "alloc_ids", v, sizeof(v)))
+		return 0;
+	while (n < room) {
+		unsigned long id = strtoul(p, &end, 10);
+
+		if (end == p)
+			break;
+		to[n++] = (u16)id;
+		p = end;
+	}
+	return n;
 }
 
 /* The serial number as the PON sends it: 4 letters, then 4 bytes in hex */

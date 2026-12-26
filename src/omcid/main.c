@@ -3,10 +3,11 @@
  * omcid [-s settings] [-t trace] [-d device]
  *     answers the OLT. -t writes each message to a file, with all its content: it can have
  *     passwords and addresses.
- * omcid -r [-s settings] [-p directory]
+ * omcid -r [-b] [-s settings] [-p directory]
  *     for tests: messages as hex lines from the standard input, the CRC is made here. The
  *     answers go to the standard output, the log to the standard error. -p replaces /proc.
- * SIGUSR1 writes the MIB to /var/run/omcid.mib.
+ *     -b writes the bridge of the MIB at the end.
+ * SIGUSR1 writes the MIB to /var/run/omcid.mib and the bridge to /var/run/omcid.bridge.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -16,15 +17,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <syslog.h>
+#include <time.h>
 #include <unistd.h>
 #include "omcid.h"
 
 enum { TRACE_MAX = 512 * 1024 };	/* /var is RAM */
 
 static int device = -1;
-static bool replay;
+static bool replay, print_bridge;
+static struct nj_bridge bridge;
 static FILE *trace;
 static volatile sig_atomic_t want_dump, want_end;
 
@@ -83,20 +87,33 @@ static void send_msg(const u8 *msg)
 		note("an answer was not sent: %s", strerror(errno));
 }
 
-static void dump(const char *file)
+static FILE *new_file(const char *file)
 {
-	int fd, a;
-	const struct me *m;
-	const struct row *r;
+	int fd;
 	FILE *f;
 
 	unlink(file);
 	fd = open(file, O_WRONLY | O_CREAT | O_EXCL, 0600);
 	f = fd < 0 ? NULL : fdopen(fd, "w");
-	if (!f) {
+	if (!f)
 		note("%s: %s", file, strerror(errno));
-		return;
+	return f;
+}
+
+static void dump(void)
+{
+	FILE *f = new_file("/var/run/omcid.bridge");
+	const struct me *m;
+	const struct row *r;
+	int a;
+
+	if (f) {
+		plan_print(f, &bridge);
+		fclose(f);
 	}
+	f = new_file("/var/run/omcid.mib");
+	if (!f)
+		return;
 	for (m = mib; m; m = m->next) {
 		const struct class *c = m->class;
 
@@ -141,7 +158,50 @@ static int replay_all(void)
 		omci_finish(msg);
 		omci_input(msg, OMCI_LEN, send_msg);
 	}
+	if (print_bridge) {
+		plan_make(&bridge);
+		plan_print(stdout, &bridge);
+	}
 	return 0;
+}
+
+static long now_ms(void)
+{
+	struct timespec t;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+/* After one second without a change in the MIB the kernel gets the bridge, and then each
+ * second again: an Alloc-ID can come late, and after a loss of the PON the tables are empty.
+ * Before the first reset by the OLT nothing goes to the kernel. After a restart of omcid the
+ * MIB is empty, but the services in the switch still run. */
+static void bridge_update(void)
+{
+	static u32 seen, made;
+	static long changed_at, sent_at;
+	static int last;
+	long now = now_ms();
+	int rc;
+
+	if (mib_changes != seen) {
+		seen = mib_changes;
+		changed_at = now;
+	}
+	if (!seen || now - changed_at < 1000 || now - sent_at < 1000)
+		return;
+	sent_at = now;
+	if (made != seen || last) {
+		made = seen;
+		plan_make(&bridge);
+	}
+	rc = ioctl(device, NJ_BRIDGE_SET, &bridge);
+	if (rc < 0)
+		rc = -errno;
+	if (rc != last && rc != -EAGAIN)
+		note("bridge: %s", rc < 0 ? strerror(-rc) : rc ? "waits for an Alloc-ID" : "complete");
+	last = rc;
 }
 
 static void on_signal(int number)
@@ -158,13 +218,14 @@ int main(int argc, char **argv)
 	struct sigaction s = { .sa_handler = on_signal };
 	int o;
 
-	while ((o = getopt(argc, argv, "s:t:d:p:r")) != -1) {
+	while ((o = getopt(argc, argv, "s:t:d:p:rb")) != -1) {
 		switch (o) {
 		case 's': settings = optarg; break;
 		case 't': to = optarg; break;
 		case 'd': path = optarg; break;
 		case 'p': proc_dir = optarg; break;
 		case 'r': replay = true; break;
+		case 'b': print_bridge = true; break;
 		default: return 2;
 		}
 	}
@@ -198,10 +259,11 @@ int main(int argc, char **argv)
 
 		if (want_dump) {
 			want_dump = 0;
-			dump("/var/run/omcid.mib");
+			dump();
 		}
-		/* A second is the longest that a signal just before the poll waits */
-		if (poll(&p, 1, 1000) <= 0)
+		bridge_update();
+		/* A quarter of a second is the longest that a signal just before the poll waits */
+		if (poll(&p, 1, 250) <= 0)
 			continue;
 		n = read(device, msg, sizeof(msg));
 		if (n < 0 && errno != EINTR && errno != EAGAIN) {

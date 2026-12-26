@@ -15,7 +15,7 @@ for f in test/model/*.c; do
 	# Each kernel header that the driver wants is an empty file: kernel.h has it all.
 	src=$(sed -n 's/^#include "\.\.\/\.\.\/\(.*\)"$/\1/p' "$f")
 	# shellcheck disable=SC2046,SC2086 # more than one driver file
-	sed -n 's/^#include <\(\(linux\|asm\)\/.*\)>.*$/\1/p' $src $(dirname $src | sort -u | sed 's/$/\/gpon_*.h/') 2>/dev/null | grep -v '^asm/mach-rtl9602c/\|^linux/errno.h$' |
+	sed -n 's/^#include <\(\(linux\|asm\)\/.*\)>.*$/\1/p' $src $(dirname $src | sort -u | sed 's/$/\/gpon_*.h/') 2>/dev/null | grep -v '^asm/mach-rtl9602c/\|^linux/errno.h$\|^linux/nijika_' |
 		while IFS= read -r h; do mkdir -p "$t/$n/$(dirname "$h")"; : >"$t/$n/$h"; done
 	python3 tools/switch-table.py kernel/tables "$t/$n" >/dev/null
 	run() {
@@ -24,6 +24,7 @@ for f in test/model/*.c; do
 		cc -std=gnu11 -g -Wall -Wextra -Werror -Wno-unused-parameter \
 			-fsanitize=address,undefined -fno-sanitize-recover=all \
 			-I "$t/$n" -I kernel/overlay/arch/mips/include \
+			-I kernel/overlay/include/uapi \
 			-o "$t/$n/test" "$f" && ASAN_OPTIONS=detect_leaks=0 timeout 60 setarch -R "$t/$n/test"
 	}
 	check "driver: $n" run

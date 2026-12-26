@@ -275,7 +275,7 @@ do_omcid() {
 	read -ra f < <(target_flags)
 	run omcid "${CROSS}gcc" -std=gnu11 "${f[@]}" -Os -static -s -Wall -Wextra -Werror \
 		-Wno-missing-field-initializers -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -I$d -o build/omcid.elf src/omcid/*.c
+		-Wl,--gc-sections -I$d -Ikernel/overlay/include/uapi -o build/omcid.elf src/omcid/*.c
 }
 
 do_rootfs() {
@@ -376,7 +376,7 @@ in_root() {
 	dropbear) if fresh dropbear packages/dropbear/localoptions.h sources.conf; then
 			do_dropbear; finished dropbear
 		fi ;;
-	omcid) if fresh omcid src/omcid/*.[ch] presets/ont.tsv tools/presets.py; then
+	omcid) if fresh omcid src/omcid/*.[ch] kernel/overlay/include/uapi/linux/nijika_bridge.h presets/ont.tsv tools/presets.py; then
 			do_omcid; finished omcid
 		fi ;;
 	rootfs|image) "do_$1" ;;
