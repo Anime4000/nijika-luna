@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# SSH server, on the management address only. init starts it again when it ends.
+# SSH server, on the management address only. With the PPPoE Half-Bridge also on its gateway
+# address, where the firewall lets in the router only. init starts it again when it ends.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 dir=/etc/config/nijika/ssh
 addr=192.168.1.1
@@ -18,4 +19,10 @@ if [ ! -s "$key" ]; then
 fi
 # -D: the file authorized_keys of the user is in this directory too. -B: a test image has
 # no root password. With a password set it has no effect.
-exec dropbear -F -B -r "$key" -D "$dir" -p "$addr:22"
+set -- -p "$addr:22"
+if grep -qx 'HALF_BRIDGE=on' /etc/config/nijika/settings 2>/dev/null; then
+	# The gateway address can come after this start
+	echo 1 >/proc/sys/net/ipv4/ip_nonlocal_bind
+	set -- "$@" -p 198.51.100.1:22
+fi
+exec dropbear -F -B -r "$key" -D "$dir" "$@"

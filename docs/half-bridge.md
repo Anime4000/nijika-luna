@@ -1,8 +1,8 @@
 # PPPoE Half-Bridge: plan of stage 6
 
 The ONU holds the PPPoE session, the router behind it gets the PPPoE address by DHCP. Rules and
-reasons: `CLAUDE.md`, section 5. This page has the design for this firmware. **Steps 1 and 2
-run on a unit, and the unit side of step 3, see "First session" and "Services".** Stage 6 is the way over the CPU: correct, not fast. Stage 7 gives the work to the L34 engine.
+reasons: `CLAUDE.md`, section 5. This page has the design for this firmware. **Steps 1 to 3
+run on a unit, see "First session", "Services" and "Router".** Stage 6 is the way over the CPU: correct, not fast. Stage 7 gives the work to the L34 engine.
 
 Started on 2026-12-27 by the user, before the web UI and before a test on the Unifi line.
 
@@ -88,10 +88,28 @@ Checked on the M110 on 2026-12-27, all programs in the RAM, kernel started by `-
 | Right password again | session, the first address again |
 | A PC with a management address, role on | the unit and another PC of that subnet answer |
 
-Not tested: a router on the host port. `tools/router-test.sh` does it with a PC.
-
 **Limit:** the host link stays up when the session gets another address, because it is the way to the
 management address too. The router then has the old address until it renews its lease, up to 150 s.
+
+## Router
+
+A PC as the router, `tools/router-test.sh`, on the same unit and day. MTU 1492. Log:
+`log/router-test.txt`.
+
+| Item | Result |
+|---|---|
+| DHCP | 100.64.0.2/32, gateway 198.51.100.1, two name servers, MTU 1492, lease 300 s |
+| Ping: unit, Internet, 1492 bytes without fragments | no loss |
+| 20 MB by HTTPS | 57 Mbit/s |
+| TCP with 4 streams, 8 s, to a PC behind the PPPoE server | 88 Mbit/s up, 90 Mbit/s down |
+| Management address, telnet, another source address | closed for the router |
+| Router off for 3 s, DHCP again | the same address, the session stayed |
+| SSH at 198.51.100.1 | failed: the server listened on 192.168.1.1 only. Changed after the test: it listens on both. Not tested from a router yet |
+
+- The server has a limit of 1 Gbit/s for the session, so it is not the cause of the 90 Mbit/s. Probably it
+  is the CPU, its load was not measured. A bridge on the same unit does 1177 up and 2036 down.
+- `not_sent` of `pon0` was 2268 after the test: the ring to the PON was full during the upload.
+- Not tested: the way in from the PON to 198.51.100.1 and 192.168.1.1, and a session with 1500 bytes.
 
 ## Not decided by pppd
 

@@ -109,8 +109,8 @@
   rootfs 221,184.
 - PPPoE Half-Bridge: the services `pppoe` and `halfbridge`, off without `HALF_BRIDGE=on`. Account in
   `PPPOE_USER` and `PPPOE_PASSWORD`. The router gets the PPPoE address by DHCP from the programs of
-  pppoe-half-bridge, commit bb60a3d with the new adapter `nijika-luna`. The unit side ran on an M110, a
-  router behind it was not tested. The rootfs is 28,672 bytes larger.
+  pppoe-half-bridge, commit bb60a3d with the new adapter `nijika-luna`. On an M110 with a
+  PC as the router: address, Internet, 88 Mbit/s up and 90 down over the CPU. The rootfs is 28,672 bytes larger.
 - `tools/router-test.sh`: a PC as the router behind the unit.
 - `tools/boot-test.py`: locks the serial port, and asks U-Boot again when its prompt does not come.
 - `tools/boot-test.py --ram`: starts a kernel from the RAM over the serial port, without a flash write.
