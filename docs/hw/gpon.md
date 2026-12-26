@@ -1,0 +1,275 @@
+# PON: GPON MAC, PLOAM, optics
+
+**Not checked on a unit of this firmware.** Status `odi` for all facts, if no other status is
+given: ODI OSS, commit `6aa82124`, files `odi_gpon*.c` and `.h`, `odi_i2c.*`, `odi_ddm.*`,
+`odi_board.*`, `odi_switch_hw.h` in `kernel/extra/drivers/net/ethernet/odi/`,
+`tools/regtrace/tables`, `docs/BOOT.md` and `docs/kb`. Its unit is an ODI DFP-34X-2C2, and it
+reached O5 on two ISP lines. Users report O5 for sticks sold by HSGQ, hardware v08
+(`docs/QUALIFICATION.md` there). The author never ran one.
+
+Offsets below 0x1000000 are in the switch core window (`switch.md`), physical 0x1b000000.
+GPIO addresses are physical. Message formats, states and timers: ITU-T G.984.3, clauses 9 and 10.
+
+## Safety of the line
+
+A PON is shared. A laser that lights outside its time slot stops all ONUs of the OLT port.
+
+- After a reset the laser is off: the line for "transmitter off" of the module is an input, and
+  the module pulls it high.
+- The laser is switched on only when the laser driver chip is known: ID 0x6a, a GN25L95 that
+  loads its calibration by itself. With another ID, or with no answer, the laser stays off and
+  the MAC is not started.
+- An HSGQ stick had this ID with the earlier firmware of the user (rtl9601-nijika-luna, README,
+  2026-11-13). There was no fibre then: neither light nor O5 were checked.
+- The module has pages with the calibration of the laser. Write nothing to the module except the
+  page select, byte 127 of address 0x51.
+- A row that stays in the table of Alloc-IDs after a deactivation can answer a grant that
+  belongs to another ONU. Remove all rows when the ONU-ID is lost.
+- In state O7 the laser line goes to off.
+
+## Order of the start
+
+| Step | What | Note |
+|---|---|---|
+| 1 | bit 5 of 0x1800063c on | before the first write to the PON block. Without it the bus stops, and the watchdog did not end that. The start of the switch in stage 3 has it |
+| 2 | 0x48 = 0x08082001 | pins 0, 13, 19 and 27 as GPIO. Without it the module does not answer on I2C |
+| 3 | part i2c, then i2cen of the recorded table | before them a read gives 0 and no error |
+| 4 | read the ID of the laser driver, then switch the laser on | see "Laser" |
+| 5 | part gpon, then rxsd | rxsd is one write: 0x225b0 = 0xc848. Without bit 15 the receiver reports a loss of signal for ever |
+| 6 | start of the switch | the start of the switch turns the ONU off, so step 7 comes after it |
+| 7 | the second recorded table, `gpon_init`, 800 writes, with the serial number put in | with the reset of the MAC and the clean of its tables inside |
+
+- The parts of steps 3 and 5 are in `kernel/tables/sdkinit.txt` already. `gpon_init` is not in
+  this repository yet.
+- In this firmware the start of the switch runs first, in stage 3. Whether steps 2 to 5 may come
+  after it is to be checked: compare the registers with those of ODI OSS.
+- Below 0x701000 the block answers at any time. From 0x701000 on it answers 0xca0eca0f until the
+  start is done. This is no register content. As an alarm word it would read as four alarms.
+
+### Reset and clean of the tables
+
+Inside `gpon_init`, after the reset pulse (0x70000c: bit 0 on, then off):
+
+1. Wait until bit 8 of 0x70000c is 1. Limit 20 ms.
+2. Clear all rows of the four tables: GEM ports (128), flow types (128), Alloc-IDs (32),
+   multicast filter (256). After a power cut they have random content.
+3. Read them back. When a row is still in use, clear once more. Then go on in each case.
+4. Go on with the rest of the recorded table.
+
+### What the recorded table contains
+
+- It sets a serial number of the capture first (`RTKG` and 0x11111111) and the real one later.
+  Bytes 0 to 7 of the real one go to 0x7050e4, 0x7050e8, 0x7050ec and 0x7050f0, two bytes each.
+  Never leave the first one in place.
+- Its last writes set a burst header of the OLT of the capture and the state 3 in 0x701010. ODI
+  OSS then takes O2 as its state and waits for the header of the real OLT.
+- It has no write to 0x27004. The closed way between the PON and the CPU stays closed.
+
+## Laser
+
+| Item | Value |
+|---|---|
+| Line "transmitter off" | GPIO 13. High is off |
+| Direction | 0x18003308, bit 13, 1 is output |
+| Level | 0x1800330c, bit 13 |
+| Switch on | level to 0 first, then direction to output, so that the pin is never driven high |
+| ID of the laser driver | address 0x51: select page 2 with byte 127, read byte 0xa0, put the page back |
+
+- Both words are shared by all pins: change only bit 13.
+- After a page change the module may not answer for a while. Read byte 127 back, up to 20 times,
+  10 ms apart. Write it only when it differs: it is kept in the module.
+- When the ID cannot be read, try 3 times, 200 ms apart. Another ID is an answer, no reason to
+  try again.
+- With the line high the receiver works: the ONU syncs, but the OLT never sees it.
+
+## I2C to the module
+
+Second port of the I2C block. One byte for each transaction.
+
+| Offset | Register |
+|---|---|
+| 0x23008 | bus: bits 9:0 clock divider (0x13a), bits 20:14 device address. 0x0234013a for address 0x50, 0x0234413a for 0x51 |
+| 0xb4 | byte to write |
+| 0xbc | byte address in the device |
+| 0xc4 | command: bit 0 start, bit 1 write, bit 2 busy, bit 3 no answer from the device |
+| 0xcc | byte that was read, bits 7:0 |
+
+Order: bus, byte to write (for a write), byte address, command, wait for bit 2 to clear (limit
+5 ms), check bit 3, read the byte. Only one user at a time for a whole run of bytes.
+
+Values of the module: SFF-8472, address 0x51, big-endian, internal calibration.
+
+| Bytes | Value | Unit |
+|---|---|---|
+| 96, 97 | temperature, with sign | 1/256 degree C |
+| 98, 99 | supply | 100 uV |
+| 100, 101 | laser current | 2 uA |
+| 102, 103 | light sent | 0.1 uW |
+| 104, 105 | light received | 0.1 uW |
+| 110, bit 1 | loss of signal, as the module sees it | - |
+
+The two bytes of a value are two transactions, so the module can change it between them. Read the
+high byte once more. When it differs, read the value again.
+
+## GPON MAC
+
+### Interrupt
+
+Source 8 of the interrupt controller is the switch. All of its sources come on this line.
+
+| Offset | Register |
+|---|---|
+| 0x1d000 | polarity, 0 |
+| 0x1d00c | enable for each source, bit 10 GPON |
+| 0x1d010 | pending, same bits. Write 1 to clear |
+| 0x700040 | enable in the MAC: bit 1 downstream framer, bit 5 upstream framer. Working value 0x22 |
+| 0x700044 | pending in the MAC, same bits |
+| 0x701000 | downstream events, **cleared by a read**: bit 0 LOS, 1 LOF, 2 FEC, 3 LOM changed, 8 request for the serial number, 9 ranging request, 10 PLOAM received |
+| 0x701004 | downstream enable, same bits. Working value 0x70f |
+| 0x705000 | upstream events, **cleared by a read** |
+| 0x705004 | upstream enable. Working value 0xa4 |
+| 0x705008 | upstream state. A read clears nothing |
+
+- Service: 0 to 0x700040, read 0x700044, read the event word of each framer that is pending,
+  work, 0x22 to 0x700040, then clear bit 10 in 0x1d010.
+- The upstream event word must be read, not only the state word. Otherwise the interrupt comes
+  about 16000 times a second.
+- One PLOAM event can stand for more than one message: read until the queue is empty.
+- No interrupt is proven for each loss of signal. Read the alarm word each 100 ms too.
+
+### State and alarms
+
+| Offset | Register |
+|---|---|
+| 0x701008 | alarms now: bit 0 LOS, 1 LOF, 2 FEC, 3 LOM |
+| 0x701010 | bits 3:0 state 1 to 7, bits 15:8 ONU-ID. The software writes the state |
+| 0x701014 | downstream setup. Written back unchanged with each new burst header |
+| 0x701040 | sources of LOS: bit 0 module, bit 1 its polarity, bit 2 clock, bit 3 its polarity, bit 8 module now, bit 10 clock now. Working value 3 |
+| 0x701048 | superframe counter, bits 29:0 |
+| 0x705010 | bits 15:8 ONU-ID for the upstream |
+
+No ONU-ID is 0xff in both places. Write the ONU-ID before the state.
+
+### PLOAM messages
+
+12 bytes: ONU-ID, type, 10 bytes of content. Six words of 16 bits, first byte in bits 15:8. The
+MAC makes and checks the CRC.
+
+| Offset | Register |
+|---|---|
+| 0x701080 | downstream queue: bit 0 take a message off, bit 4 full, bit 5 empty |
+| 0x7010a0 + 4n | downstream message, n 0 to 5 |
+| 0x7050c0 | upstream queue: bit 0 send, bit 4 urgent full, bit 5 urgent empty, bit 6 normal full, bit 7 normal empty, bits 10:8 slot |
+| 0x7050e0 + 4n | upstream message, n 0 to 5 |
+| 0x705100 | upstream setup. The recorded start writes 3. In the capture of a ranging bit 4 goes off and on (0x3, 0x13), which empties the queue |
+
+- Receive: check empty, read six words, write 0 and then 1 to 0x701080. After that read the empty
+  bit twice: the first read can be old.
+- Send: slot with bit 0 clear, wait while the urgent queue is full (limit 1 ms), six words, slot
+  with bit 0 set. Slot 1 is for all messages of the software.
+- **The MAC sends three messages by itself**, from slots that are filled at the start: slot 5
+  Dying_Gasp, slot 6 Serial_Number_ONU, slot 7 No_Message. The software never sends the serial
+  number. A new serial number means: fill slot 6 again, only in state O1.
+
+### Burst and delay
+
+| Offset | Register |
+|---|---|
+| 0x705040 | shortest answer time, bits 15:7 used below. Value 0x9132 |
+| 0x705044 | delay: bits 26:24 whole frames, bits 17:0 bits in the frame |
+| 0x70504c | time margins of the laser, on bits 13:8, off bits 5:0. Value 0x2028 |
+| 0x705054 | burst header: bits 7:0 length in bytes, bits 11:8 repeat, value 8 |
+| 0x705080 + 4n | burst header, n 0 to 8 the pattern byte, n 9 to 11 the delimiter |
+
+- Delay: the total is the delay of the OLT in bits plus 128 times bits 15:7 of 0x705040. An
+  upstream frame has 155520 bits. The whole frames go to bits 26:24, the rest to bits 17:0.
+  The added part is 37120 bits.
+- Before ranging, the same with the pre-assigned delay of Upstream_Overhead (256 bits for each
+  step), or with 0.
+- The frame part is proven for one fibre length only. **To be watched on the lab OLT.**
+- Header length: 12 bytes, until the OLT sends Extended_Burst_Length in O3. Then: its count for
+  the state (before or after ranging), plus the guard and type 1 and 2 bits in bytes, plus 3, at
+  most 128.
+
+### Tables for GEM ports and Alloc-IDs
+
+| Item | GEM ports | Alloc-IDs |
+|---|---|---|
+| Control | 0x701100, row bits 6:0 | 0x7010c0, row bits 4:0 |
+| Value to write, bits 11:0 | 0x701104 | 0x7010c4 |
+| Value that was read | 0x70110c | 0x7010cc |
+
+- Control word of both: bits 9:8 operation (1 write, 2 read, 3 clear), bit 13 row in use, bit 14
+  done, bit 15 start. Write it with bit 15 clear, then with bit 15 set, then wait for bit 14
+  (limit 1 ms).
+- The multicast filter works the same way: control 0x704084, row bits 7:0, read 0x704090.
+- 0x701400 + 4 x row: type of the GEM port. Bit 0 multicast, 1 Ethernet, 2 OMCI, 4 decrypt.
+- 0x706400 + 4 x flow: GEM port of an upstream flow, bits 11:0.
+- 0xf02144 bit 0: the queue of the OMCI flow may send.
+- Fixed rows: GEM port row 64 is the OMCI channel, Alloc-ID row 16 is the ONU-ID. Other Alloc-IDs
+  go to the free rows from 0 on.
+
+### Keys
+
+Two places for a 128-bit key: in use and next.
+
+| Offset | Register |
+|---|---|
+| 0x703010 | bit 15 arm, bit 14 set when the key goes to the place in use, clear for the next one |
+| 0x703014 | superframe at which the next key is used, bits 29:0 |
+| 0x703020 | bits 2:0 word, bit 14 done, bit 15 start |
+| 0x703024 | 16 bits of the key |
+
+- Write 0x703010 without and then with bit 15. For each of the 8 words: value, word number, word
+  number with bit 15, wait for done.
+- A new key replaces one that waits. Then move the old switch time to a superframe that is past.
+
+### Counters
+
+43 counters, **each cleared by a read**. So only one place in the driver may read them, once a
+second, and it keeps 64-bit sums.
+
+| Place | Content |
+|---|---|
+| 0x701180 to 0x7011c8 | downstream: errors, FEC, PLOAM, bandwidth map, GEM. 0x701180 is the BIP count for the REI message |
+| 0x704064 number, 0x704068 value | downstream GEM, 0 to 6. 6 is OMCI |
+| 0x705140 number, 0x705148 value | upstream, 0 to 4: bursts and PLOAM, reports and GEM frames, PLOAM of the software, PLOAM of the MAC, bytes |
+
+## States
+
+As in G.984.3, table 10-1. What this chip or ODI OSS adds:
+
+| Item | Value |
+|---|---|
+| TO1, for O3 and O4 together | 10 s, not started again between them |
+| TO2, for O6 | 100 ms |
+| Entry to O5 | stop TO1, set the delay, empty the upstream queue, set the state, 0x11018 = 0x7ef and 0x11010 = 3 (frame length of the PON port) |
+| Leaving O5 | 0x11018 = 0, so that the switch sends nothing to the PON |
+| Loss of signal in O5 | O6, then O1 after TO2, then O2 when the light is back |
+| Password | 3 copies. 10 bytes |
+| Key | a new random key for each request, 2 parts, sent 3 times in turn |
+| REI | period from the OLT: frames of 125 us. 80000 frames are 10 s |
+| Acknowledge | for Configure_Port-ID, Encrypted_Port-ID, Assign_Alloc-ID, BER_Interval and Key_Switching_Time. Not for Assign_Alloc-ID of type 2 |
+
+- The OLT sends most messages three times. A copy may not change anything, but is acknowledged.
+- Use a directed message only in O4 to O6 and only with the own ONU-ID.
+- No log line to the serial console while the interrupt is served: a line takes about 10 ms, and
+  the answer to the OLT would be late.
+
+## What stage 4 does and does not show
+
+- PLOAM needs no way from the PON to the CPU port. That way stays closed in stage 4.
+- O5 needs no OMCI. Without an OMCI answer an OLT can turn the ONU off again after some time.
+  With stage 4 alone, O5 that ends with a message of the OLT is not a fault of the MAC.
+- There is no data path yet: that is stage 5.
+
+## Open, to check on a unit
+
+| Question | How |
+|---|---|
+| ID of the laser driver on the M110 | with the MAC off and no fibre: page 2, byte 0xa0 |
+| Light is off before the start and after a reset by the watchdog | GPIO direction and value 102, 103 of the module |
+| Steps 2 to 5 after the start of the switch | registers after the start against the same list on ODI OSS |
+| Start after a power cut | reset complete, tables clean, O5, 20 times. openwrt-rtl960xc reports a lost start of its PON SerDes on about 40 percent of cold boots |
+| Delay with another fibre length | O5 with a short and a long fibre |
+| 0x01106c, routing engine | stays off (`switch.md`) |
