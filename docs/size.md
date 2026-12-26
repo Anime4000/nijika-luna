@@ -7,7 +7,7 @@ Measured on 2026-12-25 with Linux 6.18.71, nijika-toolchain 1.
 | Stage 1, no board drivers | 1,010,982 | 348,890 |
 | Stage 2: cache, interrupts, timers, flash, watchdog, early console | 1,025,778 | 334,094 |
 | Stage 3: switch with its table, host port, network device | 1,036,230 | 323,642 |
-| Stage 4: GPON MAC, PLOAM, optics (not run on a unit yet) | 1,045,166 | 314,706 |
+| Stage 4: GPON MAC, PLOAM, optics | 1,045,131 | 314,741 |
 
 The rest of this page is stage 1.
 

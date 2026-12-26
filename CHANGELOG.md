@@ -64,3 +64,5 @@
   Off without `PON=on`. Tested against a register model and a recorded activation, not on a unit.
 - Settings `PON`, `GPON_SN` and `GPON_PLOAM_PASSWD`. The kernel is 8,820 bytes larger.
 - `docs/hw/gpon.md`: the order of the start corrected.
+- PON, first start on an M110 without a fibre, image ec9b716: laser driver known, MAC ready, state
+  O1 with loss of signal, values of the module, stop and start. The host port was not disturbed.

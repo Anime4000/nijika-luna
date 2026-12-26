@@ -1,7 +1,8 @@
 # PON: GPON MAC, PLOAM, optics
 
-**Not checked on a unit of this firmware.** The driver (`gpon*.c`, `i2c.c`) runs against a
-model only, where it makes the same writes as a recorded activation of the stock firmware.
+**Checked on a unit without a fibre only**, see "First start on a unit". O5 and light were never
+seen with this firmware. The driver (`gpon*.c`, `i2c.c`) makes the same writes as a recorded
+activation of the stock firmware against a model.
 Status `odi` for all facts, if no other status is given: ODI OSS, commit `6aa82124`, files
 `odi_gpon*.c` and `.h`, `odi_i2c.*`, `odi_ddm.*`, `odi_board.*`, `odi_switch_hw.h` in
 `kernel/extra/drivers/net/ethernet/odi/`, `tools/regtrace/tables`, `docs/BOOT.md` and
@@ -273,6 +274,30 @@ As in G.984.3, table 10-1. What this chip or ODI OSS adds:
   With stage 4 alone, O5 that ends with a message of the OLT is not a fault of the MAC.
 - There is no data path yet: that is stage 5.
 
+## First start on a unit
+
+M110 of the user in a media converter at 2.5G, image `ec9b716` in slot 0, no fibre, 2026-12-26.
+Started and stopped by `/sys/module/nijika_gpon/parameters/on`.
+
+| Item | Result |
+|---|---|
+| After the boot, without `PON=on` | PON off, no interrupt. The values of the module were not read before the first start |
+| ID of the laser driver | 0x6a, page of the module put back |
+| Reset of the MAC, clean of the tables | complete. All tables were empty already: this was no start after a power cut |
+| State | O2, then at once O1 with LOS and LOF, for 31 s. One interrupt in all |
+| Light sent, laser current | 0 in each reading, also with the laser line on |
+| Supply | 3.21 V with the laser line on, 3.23 V with it off |
+| Temperature of the module | 70.5 degrees C at the first reading, 76.2 after 31 s with the line on, 73.2 one second after the stop |
+| Stop, second start, second stop | good |
+| Host port in that time | 300 pings, none missing, no write to the host SerDes |
+| Reboot with the PON on | no hang, back in slot 1 |
+
+- With it, these are `verified` on this unit: the I2C block and its pins, the ID of the laser
+  driver, bytes 96 to 105 as plausible values, the reset bits of 0x70000c, the control words of the
+  tables, and 0x701008 with LOS and LOF.
+- The supply and the temperature follow the laser line, so GPIO 13 is the right line.
+- 76 degrees C is hot for a module. Whether it is normal for this stick in the converter is open.
+
 ## Use
 
 | File | Content |
@@ -292,8 +317,8 @@ are for root only: the state has the serial number, and so has one message of th
 
 | Question | How |
 |---|---|
-| ID of the laser driver on the M110 | with the MAC off and no fibre: page 2, byte 0xa0 |
-| Light is off before the start and after a reset by the watchdog | GPIO direction and value 102, 103 of the module |
+| Laser is off before the start and after a reset by the watchdog | GPIO direction and level, or a light meter |
+| Temperature of the module | the same stick and converter with the stock firmware, and the limits in the module |
 | Laser on after the start of the MAC | O5. If not, the order of ODI OSS |
 | Without the sequence of the OMCI modules | O5 |
 | Start after a power cut | reset complete, tables clean, O5, 20 times. openwrt-rtl960xc reports a lost start of its PON SerDes on about 40 percent of cold boots |
