@@ -1,7 +1,7 @@
 # PPPoE Half-Bridge: plan for IPv6
 
 The ISP gives a prefix to the PPPoE session. This unit gives the whole prefix to the router, as
-`half-bridge.md` describes it for the IPv4 address. **The steps 1 to 5 are done: the router gets the
+`half-bridge.md` describes it for the IPv4 address. **All six steps are done: the router gets the
 whole prefix.** All of it goes over the CPU: no IPv6 table of the routing engine is known (`hw/l34.md`).
 
 Started on 2026-12-27.
@@ -153,7 +153,6 @@ fd4e:1a5c:500::1 as an address to ping.
   calls wait now, for IPv4 too.
 - `ip` of busybox does not know `nodad`, so `fe80::1` was missing at first. The adapter sets it another way.
 - Not tested: name servers. This server gives none by DHCPv6, so the router needs another source for them.
-- `tools/router-test.sh` was not run with this version.
 
 ## Results of step 5
 
@@ -176,6 +175,23 @@ The same unit, 2026-12-27. The server got a profile of its own for the lab accou
   multicast from the CPU, and only the rules of the routing engine let it through, which wait for an IPv4
   lease. The rule belongs to the PPPoE role now. Checked with the engine off: the router had its prefix 29 s
   after the start.
+
+## Results of step 6
+
+All of `tools/router-test.sh` passes on the M110, 2026-12-27, image `8852406` from slot 0, 1500 bytes, with its
+new part for IPv6. Log: `log/router-test-ipv6-flash-20261227.txt`.
+
+| | Up | Down |
+|---|---|---|
+| IPv4, in the hardware | 937 Mbit/s | 798 Mbit/s |
+| IPv6, over the CPU | 83 | 85 |
+| Both at the same time | IPv4 843, IPv6 88 | not measured |
+
+- Both together are 931 Mbit/s, and the lab has 1 Gbit/s before the server. So IPv6 under full load does not
+  slow the hardware here.
+- Also passed over IPv6: 1500 bytes without fragments, a wrong source address does not get out, SSH of the unit
+  is closed, the MSS, and the same prefix after a restart of the router.
+- IPv4 down was 798, the lowest of the full router tests (819 to 910 before). The reason is not known.
 
 After that: Internet over IPv6 in the lab, then the Unifi line. IPv6 in the hardware is a question for a
 research session.
