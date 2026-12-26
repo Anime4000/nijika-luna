@@ -133,6 +133,7 @@ int nj_table_write(enum nj_sw_table t, u32 index, const u32 *w, u32 n)
  * the decision: 2 with no port changes nothing, 1 sends to its ports only.
  */
 struct frame { u32 port, type, vid, source; const u8 *to; u32 protocol, flags; };
+#define UNCHANGED 100	/* to the CPU as it came in */
 static int list(struct frame f)
 {
 	u32 slot, code, val, row, i, one, zero, t;
@@ -162,6 +163,8 @@ static int list(struct frame f)
 			continue;
 		CHECK(acl_parts[row] == 0x10);
 		val = acl[2][row][1];
+		if ((val >> 9 & 3) == 3)
+			return UNCHANGED;
 		return (val >> 9 & 3) == 2 && !(val >> 5 & 0xf) ? -1 : (val >> 9 & 3) == 1 ? (int)(val >> 5 & 0xf) : -2;
 	}
 	return -1;
@@ -294,8 +297,8 @@ int main(void)
 		r = good;
 		r.mtu = 1492;
 		CHECK(nj_l34_set(&r) == 0 && acl_on == 5);
-		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400002, good.own, 6, 0xa002 }) == 8);
-		CHECK(list((struct frame){ 2, 0x8864, 500, 1, good.own, 6, 0xa012 }) == 8);
+		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400002, good.own, 6, 0xa002 }) == UNCHANGED);
+		CHECK(list((struct frame){ 2, 0x8864, 500, 1, good.own, 6, 0xa012 }) == UNCHANGED);
 		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400002, good.own, 6, 0x5010 }) == -1);
 		CHECK(list((struct frame){ 2, 0x8864, 500, 1, good.own, 6, 0x5018 }) == -1);
 		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400002, good.own, 17, 0xffff }) == -1);

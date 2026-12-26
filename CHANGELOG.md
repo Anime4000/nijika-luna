@@ -116,7 +116,7 @@
   `OFFLOAD`. With 1492 bytes the CPU routes, unless `OFFLOAD=on`.
 - LCP has an upstream queue of its own that goes first, so a full PON does not end the session.
 - The routing engine takes sessions with less than 1500 bytes too: the first packets of a TCP connection go
-  over the CPU, which sets the MSS. Not tested with a router yet. `OFFLOAD=on` has no meaning of its own now.
+  over the CPU, which sets the MSS. `OFFLOAD=on` has no meaning of its own now.
 - The routing engine takes packets with the address of the router only. Each other untagged frame of the host
   port goes to the CPU alone. Before, the engine sent broadcasts and false source addresses to the PON.
 - Fixed: with the Half-Bridge on, untagged frames of the PON still came to the host port, so a DHCP server

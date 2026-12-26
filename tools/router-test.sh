@@ -130,6 +130,14 @@ if [ -n "$peer" ]; then
 	n ip link set hb0 mtu 1500
 	check "the MSS fits, both ways" mss $((mtu - 40))
 	cat "$t/out"
+	if [ "$mtu" -lt 1500 ]; then
+		# A host with 1500 bytes behind the router. The unit answers for the smaller way.
+		# shellcheck disable=SC2016 # for the inner shell
+		check "too large a packet: the unit answers with its MTU" n sh -c \
+			'ping -c 3 -i 0.3 -W 1 -M "do" -s 1472 "$1" 2>&1 | grep "From $2 .*mtu = $3"' x "$peer" "$gw" "$mtu"
+		n ip route flush cache
+		check "the same packet without DF arrives" n ping -c 3 -i 0.3 -W 1 -M dont -s 1472 "$peer"
+	fi
 	n ip link set hb0 mtu "$mtu"
 fi
 

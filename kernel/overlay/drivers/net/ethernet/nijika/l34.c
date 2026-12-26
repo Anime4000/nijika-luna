@@ -49,6 +49,10 @@
 #define ACL_PASS	0x15044			/* a frame without a match goes on */
 #define ACL_PARTS(row)	(0x15048 + 4 * (row))
 #define  ACL_FORWARD	0x10
+/* Decisions. A frame that is only sent to the CPU port can come with the changes of the engine, one
+ * for the CPU comes as it was. A copy to no port: as without a rule.
+ */
+enum { ACL_SEND = 1, ACL_COPY = 2, ACL_TO_CPU = 3 };
 #define FIELDS(a, b, c, d) ((a) | (b) << 7 | (c) << 14 | (u32)(d) << 21)
 #define F_MAC(n)	(1 + (n))		/* destination, the last 16 bits first */
 #define F_ETHERTYPE	7
@@ -272,8 +276,8 @@ static int filter_syn(const struct nj_l34_route *r)
 	acl_field(&down, 0, 6, 0xff);
 	acl_field(&down, 1, TCP_SYN, TCP_SYN);
 	acl_field(&down, 2, r->vlan, 0xfff);
-	rc = acl_write(ROW_SYN_UP, PORT_HOST, TEMPLATE_TCP, &up, 1, 1U << PORT_CPU);
-	return rc ? rc : acl_write(ROW_SYN_DOWN, PORT_PON, TEMPLATE_TCP, &down, 1, 1U << PORT_CPU);
+	rc = acl_write(ROW_SYN_UP, PORT_HOST, TEMPLATE_TCP, &up, ACL_TO_CPU, 0);
+	return rc ? rc : acl_write(ROW_SYN_DOWN, PORT_PON, TEMPLATE_TCP, &down, ACL_TO_CPU, 0);
 }
 
 /* The engine routes any source address and sends IPv4 broadcasts of the router to the PON, and
@@ -297,10 +301,11 @@ static int filter(const struct nj_l34_route *r)
 	acl_field(&router, 4, r->address & 0xffff, 0xffff);
 	acl_field(&router, 5, r->address >> 16, 0xffff);
 	acl_field(&untagged, 0, 0, 0xfff);
-	/* A copy to no port: as without a rule. It needs a decision, or the next row decides. */
-	rc = acl_write(ROW_ROUTER, PORT_HOST, TEMPLATE_IP, &router, 2, 0);
+	/* It needs a decision, or the next row decides */
+	rc = acl_write(ROW_ROUTER, PORT_HOST, TEMPLATE_IP, &router, ACL_COPY, 0);
 	if (!rc)
-		rc = acl_write(ROW_UNTAGGED, PORT_HOST, TEMPLATE_TAG, &untagged, 1, 1U << PORT_CPU);
+		rc = acl_write(ROW_UNTAGGED, PORT_HOST, TEMPLATE_TAG, &untagged,
+			       ACL_SEND, 1U << PORT_CPU);
 	if (!rc && r->mtu < 1500) {
 		rc = filter_syn(r);
 		on_ports |= 1U << PORT_PON;
