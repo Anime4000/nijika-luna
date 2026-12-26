@@ -147,7 +147,7 @@ Checked on the M110, 2026-12-27, kernel and programs in the RAM, logs `log/hb2-2
 | CPU | 0 percent idle, 82 to 94 percent in the packet work of the kernel. **So the CPU is the limit** |
 | Session | the same number before and after, `not_sent` 0 |
 | 1500 bytes to the Internet | no answer. The uplink of the lab has 1492: a PC without the unit gets the same |
-| SSH at 198.51.100.1 | failed. The server was started before the setting was there, so this was no test of it |
+| SSH at 198.51.100.1 | failed, the server was started before the setting was there. Later from `tools/router-lab.sh`: works |
 
 ## Size
 
