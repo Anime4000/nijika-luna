@@ -77,9 +77,21 @@ not measured.
 
 ## Lab
 
-The server is the MikroTik of `half-bridge.md`. Its PPPoE profile names two IPv6 pools that do not exist, so it
-gives no prefix. Two pools with private addresses (RFC 4193) are enough for the steps 1 to 5. The Internet
-over IPv6 needs a part of a real prefix, later.
+The server is the MikroTik of `half-bridge.md`. Its PPPoE profile names two IPv6 pools, which did not exist
+until 2026-12-27. They have private addresses (RFC 4193), enough for the steps 1 to 5:
+
+```
+/ipv6 pool add name=pool1 prefix=fd4e:1a5c:500:100::/56 prefix-length=64
+/ipv6 pool add name=pool2 prefix=fd4e:1a5c:500:8000::/49 prefix-length=56
+```
+
+| From the ISP side | In the lab |
+|---|---|
+| RA | `remote-ipv6-prefix-pool=pool1`: a /64 for the PPPoE link |
+| IA_PD | `dhcpv6-pd-pool=pool2`: a /56 for the session |
+| IA_NA | the profile has no setting for it, so it is not tested here |
+
+No session used them yet. The Internet over IPv6 needs a part of a real prefix, later.
 
 ## Steps
 
