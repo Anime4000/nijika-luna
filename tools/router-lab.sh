@@ -27,7 +27,7 @@ trap 'exit 0' INT TERM
 cat >"$t/lease" <<'X'
 #!/bin/sh
 case $1 in bound|renew) ;; *) exit 0 ;; esac
-ip addr show dev "$interface" | grep -q " $ip/32 " || { ip addr flush dev "$interface"; ip addr add "$ip/32" dev "$interface"; }
+ip addr show dev "$interface" | grep -q " $ip/32 " || { ip -4 addr flush dev "$interface"; ip addr add "$ip/32" dev "$interface"; }
 ip link set "$interface" mtu "${mtu:-1500}"
 ip route replace "$router" dev "$interface" scope link
 ip route replace default via "$router" dev "$interface"
