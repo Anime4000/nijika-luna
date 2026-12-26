@@ -20,6 +20,9 @@ Each of these files names its source and what was changed.
   omci.c, bridge.c and src/omcid are written new. The facts come from ITU-T G.988 and from odi_omci.c,
   odi_nic_hw.h, odi_switch_bdgconn.c and src/omci of ODI OSS, which were read and not copied.
 
+busybox, https://busybox.net/, GPL-2.0-only
+  In the image, with packages/busybox/0001-ash-read-after-a-signal.patch.
+
 ppp, https://github.com/ppp-project/ppp, version 2.5.5
   In the image as pppd, with packages/ppp/0001-static-pppoe.patch. BSD and GPL-2.0-or-later, see its
   LICENSE files.

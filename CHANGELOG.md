@@ -115,6 +115,8 @@
   follows the session. 938 Mbit/s up and 886 down on an M110, over the CPU it was 102 and 88. Setting
   `OFFLOAD`.
 - LCP has an upstream queue of its own that goes first, so a full PON does not end the session.
+- Fixed: a service did not stop on SIGTERM when its cleanup used `read`, a fault of ash in busybox 1.38.0.
+  The Half-Bridge kept its routes and its DHCP server. Patch in `packages/busybox`.
 - The ICMP answer for a packet that is too large comes from the gateway address 198.51.100.1.
 - The routing engine takes sessions with less than 1500 bytes too: the first packets of a TCP connection go
   over the CPU, which sets the MSS. `OFFLOAD=on` has no meaning of its own now.

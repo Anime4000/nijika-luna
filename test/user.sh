@@ -144,6 +144,16 @@ check "pppd: static, version, and the PPPoE part asks for its kernel driver" she
 check "iptables: static, with the MSS target" shell 'iptables --version | grep -q legacy &&
 	iptables -j TCPMSS -h | grep -q set-mss'
 
+trap_read() { # read in a trap, and after one: busybox 1.38.0 spins without the patch
+	shell 'mount -t tmpfs none /var; echo 7 >/var/n
+		f() { read -r x </var/n; echo "$x"; }
+		trap "a=\$(f)" TERM
+		(sleep 1; kill $$) & (sleep 5; echo "read does not end"; kill -9 $$) & w=$!
+		wait $w; read -r b </var/n; kill -9 $w
+		[ "$a$b" = 77 ]'
+}
+check "shell: read works in a trap and after it" trap_read
+
 hb_settings() { # the settings as pppoe-half-bridge sees them, with its own shell library
 	shell 'mount -t tmpfs none /var && mkdir -p /var/config/nijika
 		PATH=/usr/libexec/halfbridge:$PATH

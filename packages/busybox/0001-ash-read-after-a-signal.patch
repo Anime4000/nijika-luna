@@ -1,0 +1,18 @@
+ash: read spins after a signal that a trap handled.
+
+The signal handler sets bb_got_signal, and nothing clears it for the read builtin. When a trap
+runs a command substitution with read, or when a script goes on after a trap, read sees the
+old signal, returns EINTR, finds no pending signal and starts again, without an end. Seen with
+busybox 1.38.0, not with 1.36.1. Written for Nijika Luna. License as the file.
+
+--- a/shell/ash.c
++++ b/shell/ash.c
+@@ -14653,5 +14653,8 @@
+  again:
+ 	INTOFF;
++	/* A signal that was handled before this read must not end it */
++	if (!pending_sig)
++		bb_got_signal = 0;
+ 	r = shell_builtin_read(&params);
+ 	INTON;
+ 

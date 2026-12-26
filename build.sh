@@ -239,9 +239,17 @@ do_kernel() {
 	cp "$src/vmlinux" build/vmlinux
 }
 
+apply_patches() { # apply_patches <package> <directory>
+	local p
+	for p in packages/"$1"/*.patch; do
+		patch -d "$2" -p1 --batch --forward --fuzz=0 <"$p" >/dev/null || die "$p does not apply"
+	done
+}
+
 do_busybox() {
 	local src=build/busybox b
 	unpack "$BUSYBOX_FILE" "$src"
+	apply_patches busybox "$src"
 	b=(make -C "$src" ARCH=mips CROSS_COMPILE="$CROSS" KCONFIG_NOTIMESTAMP=1)
 	{ cat packages/busybox/config
 		echo "CONFIG_EXTRA_CFLAGS=\"$(target_flags)\""; } >build/busybox.options
@@ -289,9 +297,7 @@ do_dropbear() {
 do_ppp() {
 	local src=$TOP/build/ppp flags f o=()
 	unpack "$PPP_FILE" "$src"
-	for f in packages/ppp/*.patch; do
-		patch -d "$src" -p1 --batch --forward --fuzz=0 <"$f" >/dev/null || die "$f does not apply"
-	done
+	apply_patches ppp "$src"
 	flags="$(target_flags) -Os -ffunction-sections -fdata-sections -DNIJIKA_PPPOE"
 	flags="$flags -I$TOP/packages/ppp/include -ffile-prefix-map=$src=."
 	cd "$src"
@@ -471,7 +477,7 @@ in_root() {
 				kernel/tables/* tools/switch-table.py "${overlay[@]}" sources.conf; then
 			do_kernel; finished kernel
 		fi ;;
-	busybox) if fresh busybox packages/busybox/config sources.conf; then
+	busybox) if fresh busybox packages/busybox/*.patch packages/busybox/config sources.conf; then
 			do_busybox; finished busybox
 		fi ;;
 	dropbear) if fresh dropbear packages/dropbear/localoptions.h sources.conf; then
