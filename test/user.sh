@@ -49,11 +49,13 @@ check "no link points to nothing" links
 # Each word at the start of a command in our scripts must be something that this
 # shell can run.
 commands() {
-	sed -E "s/'[^']*'//g"'; s/#.*//; s/\$\(\([^)]*\)\)//g; s/"[^"]*"//g' rootfs/etc/init.d/* image/fwu.sh |
+	sed -E -e '/<<X$/,/^X$/d' -e "s/'[^']*'//g" \
+		-e 's/^[[:space:]]*#.*//; s/\$\{[^}]*\}//g; s/#.*//; s/\$\(\([^)]*\)\)//g; s/"[^"]*"//g' \
+		rootfs/etc/init.d/* image/fwu.sh |
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|say|clock|value'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|quote|logger|run-c|say|clock|value'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -141,6 +143,36 @@ check "pppd: static, version, and the PPPoE part asks for its kernel driver" she
 	pppd --version 2>&1 | grep -q "2\.5\.5" || pppd 2>&1 | grep -q "does not support PPPoE"'
 check "iptables: static, with the MSS target" shell 'iptables --version | grep -q legacy &&
 	iptables -j TCPMSS -h | grep -q set-mss'
+
+hb_settings() { # the settings as pppoe-half-bridge sees them, with its own shell library
+	shell 'mount -t tmpfs none /var && mkdir -p /var/config/nijika
+		PATH=/usr/libexec/halfbridge:$PATH
+		get() { . /usr/share/halfbridge/lib.sh; hb_config
+			echo "$HB_ENABLED $HB_PLATFORM $HB_BACKEND $HB_PORT $HB_FW $HB_ADDR $HB_IPV6 $HB_TABLE $NL_MGMT"; }
+		[ "$(get)" = "0 nijika-luna c eth0 iptables 198.51.100.1 0 270 192.168.1.1/24" ] || { get; exit 1; }
+		echo HALF_BRIDGE=on >/var/config/nijika/settings
+		[ "$(get)" = "1 nijika-luna c eth0 iptables 198.51.100.1 0 270 192.168.1.1/24" ] || { get; exit 1; }'
+}
+check "Half-Bridge: off without a setting, on with HALF_BRIDGE=on" hb_settings
+
+hb_commands() { # each program that the scripts of that project need for IPv4
+	shell 'for c in awk cat cut date grep head ip kill logger mkdir mv rm sed sleep sort tr wc chmod; do
+			type $c >/dev/null 2>&1 || { echo "no $c"; exit 1; }; done
+		ip rule 2>&1 | grep -q "not found" && exit 1
+		/usr/libexec/halfbridge/nbdhcpd 2>&1 | grep -qi usage'
+}
+check "Half-Bridge: the programs are there, the DHCP server starts" hb_commands
+
+ppp_scripts() { # the state files of ip-up and ip-down, and an account with quotes
+	shell 'mount -t tmpfs none /var && mkdir -p /var/run/nijika && cd /usr/libexec/nijika
+		DNS1=192.0.2.1 DNS2=192.0.2.2 sh /dev/fd/5 5<ip-up lo pon0.500 0 100.64.0.3 100.64.0.1 2>/dev/null
+		[ "$(tr "\n" " " </var/run/nijika/session)" = "PPP=lo IP=100.64.0.3 GW=100.64.0.1 DNS=192.0.2.1 192.0.2.2 " ] || exit 1
+		sh /dev/fd/5 5<ip-down lo 2>/dev/null
+		[ ! -e /var/run/nijika/session ] && [ -e /var/run/nijika/down ] || exit 1
+		eval "$(grep "^quote()" /etc/init.d/pppoe)"
+		[ "$(quote "a\"b\\c d")" = "a\\\"b\\\\c d" ] || { quote "a\"b\\c d"; exit 1; }'
+}
+check "PPPoE: session file of ip-up and ip-down, quotes in the account" ppp_scripts
 
 # The same test as on the PC: byte order and libc
 check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid

@@ -1,0 +1,96 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# The PPPoE session of the Half-Bridge. init starts this again when it ends.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+conf=/etc/config/nijika/settings
+run=/var/run/nijika
+log() { logger -t pppoe "$*"; }
+value() { sed -n "s/^$1=//p" $conf 2>/dev/null | head -n 1; }
+stop() { log "$*"; exec sleep 3600; }
+
+until [ -S /dev/log ]; do sleep 1; done
+[ "$(value HALF_BRIDGE)" = on ] || exec sleep 3600
+vlan=$(value PPPOE_VLAN)
+case $vlan in ''|*[!0-9]*) stop "PPPOE_VLAN is not set" ;; esac
+user=$(value PPPOE_USER)
+[ -n "$user" ] || stop "PPPOE_USER is not set"
+mtu=1500
+[ "$(value PPPOE_MTU)" != 1492 ] || mtu=1492
+
+mkdir -p $run
+rm -f $run/session $run/was_up
+
+# Nothing of the PPPoE side reaches this system, and nothing is forwarded, before the first
+# session. The rules of pppoe-half-bridge come ahead of these.
+iptables -P FORWARD DROP || stop "no firewall, so no session"
+iptables -C INPUT -i ppp+ -j DROP 2>/dev/null || iptables -A INPUT -i ppp+ -j DROP ||
+	stop "no firewall, so no session"
+echo 1 >/proc/sys/net/ipv4/ip_forward
+
+# omcid gives the VLAN to the CPU as soon as the OLT has set it up
+[ -e /sys/class/net/pon0 ] || stop "no pon0"
+until grep -qx "vlan $vlan" /proc/nijika_pon0; do sleep 2; done
+for d in /sys/class/net/pon0.*; do
+	[ ! -e "$d" ] || [ "${d##*/}" = "pon0.$vlan" ] || ip link del "${d##*/}"
+done
+if [ ! -e "/sys/class/net/pon0.$vlan" ]; then
+	ip link set pon0 address "$(cat /sys/class/net/eth0/address)"
+	ip link set pon0 up
+	ip link add link pon0 name "pon0.$vlan" type vlan id "$vlan"
+fi
+# RFC 4638: 1500 bytes and the 8 of PPPoE
+ip link set "pon0.$vlan" mtu 1508 up
+
+quote() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
+umask 077
+cat >/var/ppp/options.new <<X
+nic-pon0.$vlan
+user "$(quote "$user")"
+password "$(quote "$(value PPPOE_PASSWORD)")"
+mtu $mtu
+mru $mtu
+unit 0
+noauth
+noipdefault
+nodefaultroute
+noaccomp
+nopcomp
+novj
+noccp
+usepeerdns
+lcp-echo-interval 10
+lcp-echo-failure 4
+ip-up-script /usr/libexec/nijika/ip-up
+ip-down-script /usr/libexec/nijika/ip-down
+X
+mv /var/ppp/options.new /var/ppp/options
+umask 022
+
+# SIGTERM to pppd sends the end of the session to the server
+pid=""
+trap '[ -z "$pid" ] || { kill $pid; wait $pid; }; exit 0' TERM INT
+wait=5
+while :; do
+	pppd nodetach file /var/ppp/options >/dev/null 2>&1 &
+	pid=$!
+	wait $pid
+	rc=$?
+	pid=""
+	if [ -e $run/was_up ]; then wait=5; rm -f $run/was_up; fi
+	# 19: the server refused the login. Each time a longer pause, up to 60 s
+	if [ $rc = 19 ]; then
+		log "the server refused the login, next try in $wait s"
+	else
+		log "pppd ended with $rc, next try in 5 s"
+		wait=5
+	fi
+	sleep $wait &
+	pid=$!
+	wait $pid
+	pid=""
+	if [ $rc = 19 ]; then
+		wait=$((wait * 2))
+		[ $wait -le 60 ] || wait=60
+	fi
+done

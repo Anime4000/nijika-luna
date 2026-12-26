@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Answers "uci -q get halfbridge.main.<option>" for pppoe-half-bridge, from the settings of
+# this firmware. An option without an answer gets the default of that project.
+[ "$1 $2" = "-q get" ] || exit 1
+value() { sed -n "s/^$1=//p" /etc/config/nijika/settings 2>/dev/null | head -n 1; }
+case $3 in
+halfbridge.main.enabled) [ "$(value HALF_BRIDGE)" = on ] && echo 1 ;;
+halfbridge.main.platform) echo nijika-luna ;;
+halfbridge.main.backend) echo c ;;
+halfbridge.main.ipv6) echo 0 ;;
+halfbridge.main.table) echo 270 ;; # busybox ip takes tables up to 1023
+halfbridge.main.dns) value HALF_BRIDGE_DNS ;;
+*) exit 1 ;;
+esac

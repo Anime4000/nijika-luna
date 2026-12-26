@@ -2,7 +2,7 @@
 
 The ONU holds the PPPoE session, the router behind it gets the PPPoE address by DHCP. Rules and
 reasons: `CLAUDE.md`, section 5. This page has the design for this firmware. **Steps 1 and 2
-run on a unit, see "First session".** Stage 6 is the way over the CPU: correct, not fast. Stage 7 gives the work to the L34 engine.
+run on a unit, and the unit side of step 3, see "First session" and "Services".** Stage 6 is the way over the CPU: correct, not fast. Stage 7 gives the work to the L34 engine.
 
 Started on 2026-12-27 by the user, before the web UI and before a test on the Unifi line.
 
@@ -38,7 +38,9 @@ that a password is set, never the password.
 | `HALF_BRIDGE` | `on`: the role. Else the unit is a bridge only | in `omcid` |
 | `PPPOE_VLAN` | VLAN of the Internet, 1 to 4094 | in `omcid` |
 | `PPPOE_PRIO` | priority of its tag, 0 to 7, default 0 | not built |
-| `PPPOE_USER`, `PPPOE_PASSWORD` | account | not built |
+| `PPPOE_USER`, `PPPOE_PASSWORD` | account | in `pppoe` |
+| `PPPOE_MTU` | `1492`: do not ask for 1500 | in `pppoe` |
+| `HALF_BRIDGE_DNS` | name servers for the router. Empty: those of the ISP | in `halfbridge` |
 
 ## First session
 
@@ -57,14 +59,46 @@ M110 on the lab OLT, 2026-12-27. Kernel, `omcid`, `pppd` and `iptables` in the R
 
 - **The CPU port has 7 sub-ports** (`switch.md`). With only the port open in the isolation and in the
   VLAN table no frame came. With the sub-ports open too, all came.
-- `pppd` runs by hand. There is no start script, no address for the router and no firewall yet.
+- `pppd` ran by hand in this test.
+
+## Services
+
+init starts two services. Without `HALF_BRIDGE=on` both do nothing.
+
+| Service | Work |
+|---|---|
+| `pppoe` | the firewall rules that are there before a session, the VLAN device on `pon0`, `pppd`, and the pause after a refused login: 5, 10, 20, 40, 60 s |
+| `halfbridge` | `run-c` of pppoe-half-bridge, not changed: address, routes, firewall, MSS, `nbdhcpd`. A small `uci` program gives it the settings |
+
+- `pppd` runs `ip-up` and `ip-down` in `/usr/libexec/nijika`. They write `/var/run/nijika/session` and
+  `down`, which the adapter `nijika-luna` reads.
+- Before the first session nothing is forwarded, and nothing from a PPP device reaches the unit.
+  Without the firewall there is no session.
+- The management address answers on the host port for its own subnet only. A rule sends that subnet to
+  the main table. Without it the unit would answer ARP for the other hosts there.
+- The table is 270, not 2700: `ip` of busybox takes tables up to 1023.
+
+Checked on the M110 on 2026-12-27, all programs in the RAM, kernel started by `--ram`:
+
+| Case | Result |
+|---|---|
+| Start of both services | session, address off `ppp0`, routes, rules and DHCP server as designed |
+| `pppd` killed, so no PADT | new session after 5 s. **The server still had the old one and gave another address.** So the PADT for the old session is needed |
+| Wrong password | next try after 5, 10 and 20 s |
+| Right password again | session, the first address again |
+| A PC with a management address, role on | the unit and another PC of that subnet answer |
+
+Not tested: a router on the host port. `tools/router-test.sh` does it with a PC.
+
+**Limit:** the host link stays up when the session gets another address, because it is the way to the
+management address too. The router then has the old address until it renews its lease, up to 150 s.
 
 ## Not decided by pppd
 
 `pppd` has no function for these rules of section 5, so a small own program or script does them:
 
 - PADT for the session before a power cut, from the same MAC address, before the first PADI.
-- A longer wait after a refused login, up to 60 s.
+- A longer wait after a refused login, up to 60 s. Done, see "Services".
 - The check of the path with a full-size LCP echo after 1500 was agreed.
 
 ## Size
@@ -79,8 +113,8 @@ can be used:
 | the same and iptables with the MSS rule | 1,075,139 | 25,344 | 284,733 |
 | the same and nftables instead (without its MSS rule) | 1,123,744 | 73,949 | 236,128 |
 
-In the rootfs `pppd` and `iptables` take 221,184 bytes together, 1,900,544 are free. `nbdhcpd` is not
-measured.
+In the rootfs `pppd` and `iptables` take 221,184 bytes together. `nbdhcpd`, the scripts and `ip rule`
+take 28,672 more, 1,871,872 are free.
 
 ## Steps
 

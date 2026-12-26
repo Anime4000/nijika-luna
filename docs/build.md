@@ -23,6 +23,8 @@ Without them it prints `SKIP`, and the level fails.
   image by digest with packages of one date, without a network.
 - The toolchain is not published. Put its archive in `dl/`, or give the path in
   `NIJIKA_TOOLCHAIN`. The hash in `sources.conf` is checked in both cases.
+- pppoe-half-bridge is taken from its commit in `sources.conf`. While that commit is not published, give
+  the path of a clone in `NIJIKA_HALFBRIDGE`.
 - The name and all dates in the image come from the last commit. A tree with changes gives
   a name with `-dirty`.
 - A test image has an empty root password, for development: the serial console and SSH on the

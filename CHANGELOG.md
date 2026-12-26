@@ -105,7 +105,12 @@
 - PPPoE on the unit: `pon0`, a network device to the PON for one VLAN. From the fibre it takes only PPPoE
   for its own address. `HALF_BRIDGE=on` and `PPPOE_VLAN` give the VLAN to the unit, all others stay in
   the bridge. pppd 2.5.5 and iptables 1.8.13, both with checked signatures. First session on an M110 with
-  a lab server. No start script and no DHCP for the router yet. The kernel is 26,029 bytes larger, the
+  a lab server. The kernel is 26,029 bytes larger, the
   rootfs 221,184.
+- PPPoE Half-Bridge: the services `pppoe` and `halfbridge`, off without `HALF_BRIDGE=on`. Account in
+  `PPPOE_USER` and `PPPOE_PASSWORD`. The router gets the PPPoE address by DHCP from the programs of
+  pppoe-half-bridge, commit bb60a3d with the new adapter `nijika-luna`. The unit side ran on an M110, a
+  router behind it was not tested. The rootfs is 28,672 bytes larger.
+- `tools/router-test.sh`: a PC as the router behind the unit.
 - `tools/boot-test.py`: locks the serial port, and asks U-Boot again when its prompt does not come.
 - `tools/boot-test.py --ram`: starts a kernel from the RAM over the serial port, without a flash write.

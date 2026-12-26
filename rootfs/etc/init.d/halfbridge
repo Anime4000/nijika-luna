@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# PPPoE Half-Bridge: gives the address of the PPPoE session to the router on the host port.
+# The programs are those of pppoe-half-bridge. init starts this again when it ends.
+export PATH=/usr/libexec/halfbridge:/sbin:/bin:/usr/sbin:/usr/bin HB_DIR=/var/run/halfbridge
+until [ -S /dev/log ]; do sleep 1; done
+grep -qx 'HALF_BRIDGE=on' /etc/config/nijika/settings 2>/dev/null || exec sleep 3600
+exec run-c run

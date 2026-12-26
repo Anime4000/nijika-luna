@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# pppd runs this when a session has its address: the session goes to a file, which the adapter
+# nijika-luna of pppoe-half-bridge reads. pppd starts it by a file number, so $0 is not its name.
+# Arguments: interface, tty, speed, local address, remote address.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+d=/var/run/nijika
+{ echo "PPP=$1"; echo "IP=$4"; echo "GW=$5"; echo "DNS=$DNS1 $DNS2"; } >$d/session.new
+mv $d/session.new $d/session
+: >$d/was_up
+logger -t pppoe "session up on $1, MTU $(cat "/sys/class/net/$1/mtu")"

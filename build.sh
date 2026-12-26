@@ -6,7 +6,8 @@
 #     ./build.sh                build the image, then test levels 1 to 4
 #     ./build.sh <step...>      only these steps
 #
-# Steps: toolchain kernel busybox dropbear ppp iptables omcid rootfs image test
+# Steps: toolchain kernel busybox dropbear ppp iptables halfbridge
+#        omcid rootfs image test
 #        test1 test2 test3 test4 (one level each)
 #
 # On the PC it gets the sources (sources.conf) and makes the build root
@@ -16,7 +17,8 @@
 # changed. Details: docs/build.md.
 #
 # Environment: JOBS, ROOT_PW, KCONFIG_ADD (options for a size measurement),
-# NIJIKA_TOOLCHAIN (path of the toolchain archive).
+# NIJIKA_TOOLCHAIN (path of the toolchain archive), NIJIKA_HALFBRIDGE (path of a clone
+# of pppoe-half-bridge).
 set -euo pipefail
 cd "$(dirname "$0")"
 TOP=$PWD
@@ -35,6 +37,17 @@ die() { echo "build.sh: $*" >&2; exit 1; }
 
 check_hash() { [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]; }
 
+fetch_commit() { # fetch_commit <URL> <commit> <file>
+	local d=${NIJIKA_HALFBRIDGE:-} t=""
+	if [ -z "$d" ]; then
+		t=$(mktemp -d); d=$t
+		git init -q "$d"
+		git -C "$d" fetch -q --depth 1 "$1" "$2" || die "$1 has no commit $2"
+	fi
+	git -C "$d" archive --format=tar --prefix=pppoe-half-bridge/ -o "$TOP/$3" "$2"
+	[ -z "$t" ] || rm -rf "$t"
+}
+
 fetch() { # fetch <name in sources.conf>
 	local url=$1_URL sha=$1_SHA256 file=$1_FILE f
 	url=${!url}; sha=${!sha:-}; f=dl/${!file}
@@ -45,6 +58,11 @@ fetch() { # fetch <name in sources.conf>
 	if [ ! -f "$f" ]; then
 		[ -n "$url" ] || die "$f is missing and has no URL, see docs/build.md"
 		say "fetch ${f#dl/}"
+		if [ "$1" = HALFBRIDGE ]; then
+			fetch_commit "$url" "$HALFBRIDGE_COMMIT" "$f"
+			check_hash "$f" "$sha" || die "$f: wrong SHA-256"
+			return
+		fi
 		curl -fsSL --retry 5 -o "$f.part" "$url"
 		check_hash "$f.part" "$sha" || die "$f.part: wrong SHA-256"
 		mv "$f.part" "$f"
@@ -71,7 +89,7 @@ in_docker() { # in_docker <step>: this script again, in the build root
 on_pc() {
 	local s pids=() p rc=0
 	mkdir -p dl build/logs build/nijika out
-	for s in TOOLCHAIN LINUX BUSYBOX DROPBEAR PPP IPTABLES; do fetch $s; done
+	for s in TOOLCHAIN LINUX BUSYBOX DROPBEAR PPP IPTABLES HALFBRIDGE; do fetch $s; done
 	ROOT_TAG=nijika-luna-root:$({ cat tools/root/Dockerfile
 		echo "$ROOT_IMAGE $ROOT_SNAPSHOT"; } | sha256sum | cut -c1-12)
 	if ! docker image inspect "$ROOT_TAG" >/dev/null 2>&1; then
@@ -92,10 +110,10 @@ on_pc() {
 		case $s in
 		toolchain) ;;
 		packages)
-			for p in kernel busybox dropbear ppp iptables omcid; do in_docker "$p" & pids+=($!); done
+			for p in kernel busybox dropbear ppp iptables halfbridge omcid; do in_docker "$p" & pids+=($!); done
 			for p in "${pids[@]}"; do wait "$p" || rc=1; done
 			[ "$rc" = 0 ] || die "a package failed" ;;
-		kernel|busybox|dropbear|ppp|iptables|omcid|rootfs|image) in_docker "$s" ;;
+		kernel|busybox|dropbear|ppp|iptables|halfbridge|omcid|rootfs|image) in_docker "$s" ;;
 		test1|test2|test4) in_docker "$s" ;;
 		test3) say "test level 3"; sh test/user.sh ;;
 		test) all_tests ;;
@@ -316,6 +334,16 @@ do_iptables() {
 	"${CROSS}strip" -o build/iptables.elf "$src/iptables/xtables-legacy-multi"
 }
 
+do_halfbridge() {
+	local src=$TOP/build/halfbridge f
+	unpack "$HALFBRIDGE_FILE" "$src"
+	read -ra f < <(target_flags)
+	src=$src/package/halfbridge-c/src
+	run halfbridge "${CROSS}gcc" -std=gnu11 "${f[@]}" -Os -static -s -Wall -Werror \
+		-ffunction-sections -fdata-sections -Wl,--gc-sections -I"$src" \
+		-o build/nbdhcpd.elf "$src/nbdhcpd.c" "$src/nbreconf.c"
+}
+
 do_omcid() {
 	local d=build/omcid f
 	mkdir -p $d
@@ -345,6 +373,16 @@ do_rootfs() {
 	install -m 755 build/pppd.elf "$r/sbin/pppd"
 	install -m 755 build/iptables.elf "$r/sbin/iptables"
 	ln -s /var/ppp "$r/etc/ppp"
+	ln -s /var/run "$r/run"
+	# pppoe-half-bridge, not changed. No DHCPv6 server before there is IPv6.
+	a=build/halfbridge/package
+	install -m 755 build/nbdhcpd.elf "$r/usr/libexec/halfbridge/nbdhcpd"
+	install -m 755 $a/halfbridge-c/files/usr/libexec/halfbridge/run-c "$r/usr/libexec/halfbridge/"
+	mkdir -p "$r/usr/share/halfbridge/platform"
+	install -m 644 $a/halfbridge/files/usr/share/halfbridge/lib.sh "$r/usr/share/halfbridge/"
+	install -m 644 $a/halfbridge/files/usr/share/halfbridge/platform/nijika-luna.sh \
+		"$r/usr/share/halfbridge/platform/"
+	install -m 644 build/halfbridge/NOTICE "$r/usr/share/halfbridge/"
 	ln -s /var/tmp "$r/tmp"
 	ln -s /var/config "$r/etc/config"
 	ln -s /var/etc/shadow "$r/etc/shadow"
@@ -358,8 +396,9 @@ do_rootfs() {
 		echo "dropbear=$DROPBEAR_VERSION"
 		echo "ppp=$PPP_VERSION"
 		echo "iptables=$IPTABLES_VERSION"
+		echo "halfbridge=$HALFBRIDGE_VERSION"
 		echo "toolchain=$TOOLCHAIN_VERSION"; } >"$r/etc/nijika-release"
-	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,pppd,iptables}; do
+	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,pppd,iptables} "$r"/usr/libexec/halfbridge/nbdhcpd; do
 		! "${CROSS}readelf" -l "$f" | grep -q INTERP || die "$f is not static"
 	done
 	rm -f build/rootfs.img
@@ -435,6 +474,9 @@ in_root() {
 		fi ;;
 	iptables) if fresh iptables sources.conf; then
 			do_iptables; finished iptables
+		fi ;;
+	halfbridge) if fresh halfbridge sources.conf; then
+			do_halfbridge; finished halfbridge
 		fi ;;
 	omcid) if fresh omcid src/omcid/*.[ch] kernel/overlay/include/uapi/linux/nijika_bridge.h presets/ont.tsv tools/presets.py; then
 			do_omcid; finished omcid

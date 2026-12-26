@@ -30,7 +30,7 @@ pinned() {
 		# shellcheck disable=SC2154
 		case $f in *"$v"*) ;; *) echo "$s: $f is not version $v"; return 1 ;; esac
 		# shellcheck disable=SC2154
-		case $u in ""|https://*/"$f") ;; *) echo "$s: URL and file"; return 1 ;; esac
+		case $u in ""|https://*/"$f"|https://*.git) ;; *) echo "$s: URL and file"; return 1 ;; esac
 	done
 }
 check "each source has a version and a hash" pinned
