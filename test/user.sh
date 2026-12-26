@@ -53,7 +53,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|say|clock|value'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|say|clock|value'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -131,4 +131,7 @@ if out=$(shell 'mount -t tmpfs none /var && mkdir /var/tmp &&
 	sh /root/test/fwu.sh /root/fwu.sh /bin/sh'); then
 	echo "$out"; pass "flasher"
 else echo "$out"; bad "flasher"; fi
+# The same test as on the PC: byte order and libc
+check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid
+
 finish "test level 3"

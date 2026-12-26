@@ -15,3 +15,6 @@ Commit 6aa8212479e2f3312003a5075f4791d95570694a
   Adapted: kernel/patches/0002-mips-r3k-probe-rlx5281.patch.
 
 Each of these files names its source and what was changed.
+
+  omci.c and src/omcid are written new. The facts come from ITU-T G.988 and from odi_omci.c,
+  odi_nic_hw.h and src/omci of ODI OSS, which were read and not copied.

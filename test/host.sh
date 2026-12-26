@@ -49,6 +49,19 @@ echo "-- drivers, with register models and sanitizers"
 if out=$(sh test/drivers.sh 2>&1); then echo "$out"; pass "drivers"
 else echo "$out"; bad "drivers"; fi
 
+echo "-- omcid, with the sanitizers"
+t=$(mktemp -d)
+omcid() {
+	python3 tools/presets.py presets/ont.tsv "$t/presets.h" &&
+		cc -std=gnu11 -g -O1 -Wall -Wextra -Werror -Wno-missing-field-initializers \
+			-fsanitize=address,undefined -fno-sanitize-recover=all -I"$t" -o "$t/omcid" \
+			src/omcid/*.c &&
+		ASAN_OPTIONS=detect_leaks=0 python3 test/omcid.py setarch -R "$t/omcid"
+}
+if out=$(omcid 2>&1); then echo "$out"; pass "omcid"
+else echo "$out"; bad "omcid"; fi
+rm -rf "$t"
+
 echo "-- tool for the boot test"
 if out=$(python3 test/boot_test_tool.py 2>&1); then echo "$out"; pass "boot test tool"
 else echo "$out"; bad "boot test tool"; fi

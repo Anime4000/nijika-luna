@@ -14,9 +14,9 @@ elf() { # elf <output> <function> <instruction>
 	"${CROSS}as" -EB -mabi=32 -march=mips2 -o "$t/o.o" "$t/s.s" &&
 		"${CROSS}ld" -EB -static -e _start -o "$1" "$t/o.o"
 }
-root() { # root <instruction>: a rootfs with two programs, the second one has it
+root() { # root <instruction>: a rootfs with three programs, the last one has it
 	rm -rf "$t/r"; mkdir "$t/r"
-	elf "$t/r/a" f 'lw $2, 0($3)' && elf "$t/r/b" f "$1"
+	elf "$t/r/a" f 'lw $2, 0($3)' && cp "$t/r/a" "$t/r/c" && elf "$t/r/b" f "$1"
 }
 gate() { sh test/isa.sh "$t/r" "$t/k" >"$t/out" 2>&1; }
 refused() { # refused <pattern>

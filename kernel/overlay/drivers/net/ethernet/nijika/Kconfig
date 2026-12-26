@@ -11,4 +11,5 @@ config NIJIKA_GPON
 	depends on NIJIKA_NET && PROC_FS
 	help
 	  Activation of the ONU up to state O5, the check of the laser driver and
-	  the light values of the module. The PON is off until the userspace starts it.
+	  the light values of the module, and /dev/nijika_omci for the messages of the
+	  OLT. The PON is off until the userspace starts it.

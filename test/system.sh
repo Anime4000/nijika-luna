@@ -94,6 +94,8 @@ check "SSH listens on the management address only" remote '
 	[ "$(netstat -tln | grep -c ":22 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:22 "'
 check "no watchdog here: its service waits" remote '
 	[ ! -e /dev/watchdog ] && ps | grep -q "[i]nit.d/watchdog"'
+check "no OMCI here: its service waits" remote '
+	[ ! -e /dev/nijika_omci ] && ps | grep -q "[i]nit.d/omcid"'
 check "the image names its versions" remote 'grep -q ^kernel= /etc/nijika-release'
 
 respawn() {

@@ -75,3 +75,9 @@
 - PON: nine fibre pulls on the same unit. Back in O5 in 0.25 to 4.2 s after the six with good light.
   Three had weak light, about -28 dBm, and stayed in O3. The receiver was never stuck, so its recovery
   is still not proven. The host port in `auto` had no write and no change of mode.
+- OMCI: `/dev/nijika_omci` for the messages of the OLT, and `omcid`, which answers them: MIB with 56
+  classes of G.988, upload, tables, retransmission, test of the ANI-G, an image is checked and not
+  written. Own code. It does not program the switch yet. Tested with a recorded Unifi session, on the
+  PC and with qemu, not on a unit.
+- `presets/ont.tsv`: the ONT identities of rtl9601-nijika-luna with the same numbers, for `ONT_PRESET`.
+- The kernel is 709 bytes larger, the rootfs 36,864 bytes.

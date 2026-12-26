@@ -14,8 +14,8 @@ find "$rootfs" -type f | while IFS= read -r f; do
 	[ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' ')" != 7f454c46 ] || echo "$f"
 done >"$tmp/list"
 n=$(wc -l <"$tmp/list")
-# busybox and dropbear are always there. Fewer: the search is wrong.
-[ "$n" -ge 2 ] || { echo "isa: only $n programs found"; exit 1; }
+# busybox, dropbear and omcid are always there. Fewer: the search is wrong.
+[ "$n" -ge 3 ] || { echo "isa: only $n programs found"; exit 1; }
 xargs isa-allowlist <"$tmp/list"
 
 isa-audit "$vmlinux"

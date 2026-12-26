@@ -6,12 +6,12 @@
 #     ./build.sh                build the image, then test levels 1 to 4
 #     ./build.sh <step...>      only these steps
 #
-# Steps: toolchain kernel busybox dropbear rootfs image test
+# Steps: toolchain kernel busybox dropbear omcid rootfs image test
 #        test1 test2 test3 test4 (one level each)
 #
 # On the PC it gets the sources (sources.conf) and makes the build root
 # (tools/root/Dockerfile). The build runs in that root, as the calling user and
-# without a network. kernel, busybox and dropbear run at the same time. All
+# without a network. The programs and the kernel are built at the same time. All
 # output is in build/ and out/. A finished step runs again when its inputs
 # changed. Details: docs/build.md.
 #
@@ -92,10 +92,10 @@ on_pc() {
 		case $s in
 		toolchain) ;;
 		packages)
-			for p in kernel busybox dropbear; do in_docker "$p" & pids+=($!); done
+			for p in kernel busybox dropbear omcid; do in_docker "$p" & pids+=($!); done
 			for p in "${pids[@]}"; do wait "$p" || rc=1; done
 			[ "$rc" = 0 ] || die "a package failed" ;;
-		kernel|busybox|dropbear|rootfs|image) in_docker "$s" ;;
+		kernel|busybox|dropbear|omcid|rootfs|image) in_docker "$s" ;;
 		test1|test2|test4) in_docker "$s" ;;
 		test3) say "test level 3"; sh test/user.sh ;;
 		test) all_tests ;;
@@ -267,6 +267,17 @@ do_dropbear() {
 	cd ../..
 	cp "$src/dropbearmulti" build/dropbear.elf
 }
+
+do_omcid() {
+	local d=build/omcid f
+	mkdir -p $d
+	python3 tools/presets.py presets/ont.tsv $d/presets.h
+	read -ra f < <(target_flags)
+	run omcid "${CROSS}gcc" -std=gnu11 "${f[@]}" -Os -static -s -Wall -Wextra -Werror \
+		-Wno-missing-field-initializers -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -I$d -o build/omcid.elf src/omcid/*.c
+}
+
 do_rootfs() {
 	local r=build/rootfs a f
 	say rootfs
@@ -282,6 +293,7 @@ do_rootfs() {
 	done <build/applets
 	install -m 755 build/dropbear.elf "$r/sbin/dropbear"
 	ln -s dropbear "$r/sbin/dropbearkey"
+	install -m 755 build/omcid.elf "$r/sbin/omcid"
 	ln -s /var/tmp "$r/tmp"
 	ln -s /var/config "$r/etc/config"
 	ln -s /var/etc/shadow "$r/etc/shadow"
@@ -294,7 +306,7 @@ do_rootfs() {
 		echo "busybox=$BUSYBOX_VERSION"
 		echo "dropbear=$DROPBEAR_VERSION"
 		echo "toolchain=$TOOLCHAIN_VERSION"; } >"$r/etc/nijika-release"
-	for f in "$r/bin/busybox" "$r/sbin/dropbear"; do
+	for f in "$r/bin/busybox" "$r/sbin/dropbear" "$r/sbin/omcid"; do
 		! "${CROSS}readelf" -l "$f" | grep -q INTERP || die "$f is not static"
 	done
 	rm -f build/rootfs.img
@@ -363,6 +375,9 @@ in_root() {
 		fi ;;
 	dropbear) if fresh dropbear packages/dropbear/localoptions.h sources.conf; then
 			do_dropbear; finished dropbear
+		fi ;;
+	omcid) if fresh omcid src/omcid/*.[ch] presets/ont.tsv tools/presets.py; then
+			do_omcid; finished omcid
 		fi ;;
 	rootfs|image) "do_$1" ;;
 	test1) say "test level 1"; sh test/host.sh ;;

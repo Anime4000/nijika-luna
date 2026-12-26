@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# The ONT identities, from rtl9601-nijika-luna with the same numbers. One row is one ONT that this
+# firmware can report to the OLT. tools/presets.py makes src/omcid/presets.h from it at build time.
+#
+# default 1: used when the settings have no ONT_PRESET. No row changes the GPON serial number.
+# vendor, model, hwver, swver1 and 2, product, tm_opt, omcc: ONU-G, ONU2-G and software image.
+# omcc: version of OMCI, decimal, empty is 128. unknown_me 1: success for an unknown class.
+# pots: phone ports. type and lan: sfu has one PPTP, hgu has VEIP and 1 to 4 PPTP.
+# oui, maker: for TR-069.
+id	name	default	label	vendor	model	hwver	swver1	swver2	product	tm_opt	oui	maker	omcc	unknown_me	pots	type	lan
+7	dpn-fx3060v	0	D-Link DPN-FX3060V	DLNK	DPN-FX3060V	B1	V2.0.6	V2.0.6	0	2	00,00,5e	DLINK		0	1	hgu	4
+1	eg8010gv6	0	Huawei EG8010Gv6	HWTC	EG8010Gv6	260F.A	V5R020C10S035	V5R020C10S035	360	2	78,57,73	Huawei Technologies Co., Ltd;		0	0	sfu	1
+3	hg8140h5	0	Huawei HG8140H5	HWTC	HG8140H5	31AD.A	V5R022C10S458	V5R022C10S458	0	0	00,00,5e	Huawei Technologies Co., Ltd;		0	1	hgu	4
+2	hg8145x6	0	Huawei HG8145X6	HWTC	HG8145X6	1CDD.A	V5R020C10S135	V5R020C10S135	360	2	78,57,73	Huawei Technologies Co., Ltd;		0	1	hgu	4
+9	hg8240h	1	Huawei HG8240H	HWTC	HG8240H	BF9.A	V3R017C10S100	V3R017C10S100	15	2	00,00,5e	Huawei Technologies Co., Ltd;	128	0	2	hgu	4
+4	hg8240h5	0	Huawei HG8240H5	HWTC	HG8240H5	168D.A	V5R019C00S105	V5R019C00S105	360	2	78,57,73	Huawei Technologies Co., Ltd;		0	2	hgu	4
+0	nijika	0	NIJIKA (generic)	NIJK	GPON-ONU-SFP2GFX	V2.0	V1.1.0	V1.1.0	360	0	00,00,5e	Anime4000-NIJIKA		0	0	sfu	1
+8	g-240g-e	0	Nokia G-240G-E	ALCL	G-240G-E	3FE48153CBAA	3FE46606BGCB45	3FE46606BGCB45	0	0	78,17,35	NOKIA		0	2	hgu	4
+5	gn630e	0	Skyworth GN630E	CWTC	GN630E	CW1.0	V1.0.0.3A	V1.0.0.3A	0	0	00,1a,9a	Skyworth Digital Technology		0	0	hgu	4
+6	sk-g7220	0	Skyworth SK-G7220	CWTC	SK-G7220	CW3.0	V1.0.0.6	V1.0.0.6	0	0	00,1a,9a	Skyworth Digital Technology		0	1	hgu	4

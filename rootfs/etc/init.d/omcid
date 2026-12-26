@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Answers the OMCI messages of the OLT. init starts it again when it ends. OMCI_TRACE=on
+# in the settings keeps the messages with their content in /var/log, for a test only.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+until [ -c /dev/nijika_omci ] && [ -S /dev/log ]; do sleep 5; done
+if grep -qx 'OMCI_TRACE=on' /etc/config/nijika/settings 2>/dev/null; then
+	exec omcid -t /var/log/omci.trace
+fi
+exec omcid

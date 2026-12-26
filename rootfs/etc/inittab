@@ -10,5 +10,6 @@ ttyS0::askfirst:/bin/login
 ::respawn:/etc/init.d/klogd
 ::respawn:/etc/init.d/hostport
 ::respawn:/etc/init.d/sshd
+::respawn:/etc/init.d/omcid
 ::ctrlaltdel:/sbin/reboot
 ::shutdown:/bin/umount -a -r
