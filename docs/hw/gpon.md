@@ -1,8 +1,8 @@
 # PON: GPON MAC, PLOAM, optics
 
-**Checked on a unit without a fibre only**, see "First start on a unit". O5 and light were never
-seen with this firmware. The driver (`gpon*.c`, `i2c.c`) makes the same writes as a recorded
-activation of the stock firmware against a model.
+**Checked on a unit up to O5**, see "First start on a unit" and "First O5". Not solved yet: the
+receiver can stay without frames after a fibre was plugged in. The driver (`gpon*.c`, `i2c.c`) makes
+the same writes as a recorded activation of the stock firmware against a model.
 Status `odi` for all facts, if no other status is given: ODI OSS, commit `6aa82124`, files
 `odi_gpon*.c` and `.h`, `odi_i2c.*`, `odi_ddm.*`, `odi_board.*`, `odi_switch_hw.h` in
 `kernel/extra/drivers/net/ethernet/odi/`, `tools/regtrace/tables`, `docs/BOOT.md` and
@@ -147,6 +147,22 @@ Source 8 of the interrupt controller is the switch. All of its sources come on t
   about 16000 times a second.
 - One PLOAM event can stand for more than one message: read until the queue is empty.
 - No interrupt is proven for each loss of signal. Read the alarm word each 100 ms too.
+
+### Receiver
+
+| Offset | Register |
+|---|---|
+| 0x22500 | bit 5 receiver on, bit 4 bit 5 is used. The start writes 0x30, 0x10, 0x30 |
+| 0x225b0 | bit 15 loss of signal works. The start writes 0x4848, then 0xc848 |
+| 0x22508 | the start writes 0x3000 |
+
+**A receiver can stay without frames for ever** after a fibre was plugged in: LOS 0, LOF 1, good
+light. Seen on an M110, below. A stop and start of the PON without the start of the MAC does not
+help. openwrt-rtl960xc knows such a state too and turns the receiver off and on (status `owrt`).
+This firmware does, when there is light but no frame for 1 s in O1: 0x22500 off for 100 ms, next
+time bit 15 of 0x225b0, in turn. The seventh try starts the whole MAC again, with the laser off
+until it is ready. After six tries it waits 10 s between two. The log has the number of tries. **Not
+proven on a unit yet.**
 
 ### State and alarms
 
@@ -298,6 +314,28 @@ Started and stopped by `/sys/module/nijika_gpon/parameters/on`.
 - The supply and the temperature follow the laser line, so GPIO 13 is the right line.
 - 76 degrees C is hot for a module. Whether it is normal for this stick in the converter is open.
 
+## First O5
+
+The same M110, image `ec9b716` in slot 0, started after a power cut, on a lab OLT with fibre and
+attenuator, 2026-12-26. The OLT software shows the ONU in the state "Omci".
+
+| Item | Result |
+|---|---|
+| Start after a power cut | 128 GEM ports, 32 Alloc-IDs and 256 groups in the tables, all random, all cleared at the first pass |
+| Light received | -7.7 dBm at first: the PON was stopped by the limit of the test. -12.4 dBm with more attenuation |
+| Light sent | +2.6 dBm in O5, 0 before O3. Laser current 11.9 mA |
+| Time from the start to O5 | 0.7 s |
+| Delay | 97335 to 97464 bits, 0 whole frames |
+| Errors in 40 s | none: BIP, PLOAM, bandwidth map, GEM |
+| End of O5 | Deactivate_ONU-ID after 12.0 s, each time. 16 OMCI messages in 40 s had no answer. Back in O5 after 0.3 to 1.3 s |
+| First pull of the fibre | O6, O1 after 100 ms. Back in O5 4.0 s after the first frame |
+| Second pull | O6, O1. **Light back at -12.2 dBm, but no frame for more than 2 minutes** |
+| Module | 62 to 69 degrees C |
+
+- So `verified` on this unit: laser on after the start of the MAC, O5 without the sequence of the
+  OMCI modules, the delay with 0 whole frames, the PLOAM queues, the interrupt.
+- A shorter or longer fibre was not tried. The part of the delay with whole frames is still open.
+
 ## Use
 
 | File | Content |
@@ -319,8 +357,7 @@ are for root only: the state has the serial number, and so has one message of th
 |---|---|
 | Laser is off before the start and after a reset by the watchdog | GPIO direction and level, or a light meter |
 | Temperature of the module | the same stick and converter with the stock firmware, and the limits in the module |
-| Laser on after the start of the MAC | O5. If not, the order of ODI OSS |
-| Without the sequence of the OMCI modules | O5 |
+| Receiver without frames after a fibre was plugged in | at least 10 pulls, and which of the tries helps |
 | Start after a power cut | reset complete, tables clean, O5, 20 times. openwrt-rtl960xc reports a lost start of its PON SerDes on about 40 percent of cold boots |
 | Delay with another fibre length | O5 with a short and a long fibre |
 | 0x01106c, routing engine | stays off (`switch.md`) |

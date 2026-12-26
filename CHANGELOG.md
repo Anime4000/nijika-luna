@@ -66,3 +66,7 @@
 - `docs/hw/gpon.md`: the order of the start corrected.
 - PON, first start on an M110 without a fibre, image ec9b716: laser driver known, MAC ready, state
   O1 with loss of signal, values of the module, stop and start. The host port was not disturbed.
+- PON: O5 on a lab OLT with an M110, image ec9b716, 0.7 s after the start, also after a power cut. No
+  line errors. Without OMCI the OLT ends it after 12 s.
+- PON: recovery of a receiver that finds no frames after a fibre was plugged in. Seen after the second
+  of two pulls. Tested with a model, not on a unit yet.

@@ -52,6 +52,9 @@ static struct timer_list *timers;
 
 struct work_struct { void (*fn)(struct work_struct *); };
 #define DECLARE_WORK(w, f) struct work_struct w = { f }
+struct delayed_work { u64 at; void (*fn)(struct work_struct *); };
+#define DECLARE_DELAYED_WORK(w, f) struct delayed_work w = { 0, f }
+#define schedule_delayed_work(w, t) ((w)->at = jiffies + (t) + 1)
 static struct work_struct *queued;
 #define schedule_work(w) (queued = (w))
 typedef int irqreturn_t;
@@ -114,6 +117,7 @@ static void __raw_writel(u32 v, void *a)
 static struct cam { u32 rows, used[256], value[256]; } gem, alloc, mcast;
 static struct cam *cam_of(u32 off)
 { return off == 0x701100 ? &gem : off == 0x7010c0 ? &alloc : off == 0x704084 ? &mcast : NULL; }
+static u32 rx_cure;
 static bool cam_stuck, cam_silent, reset_stuck;
 static u32 rows_in_use(void)
 {
@@ -199,6 +203,12 @@ static void nj_switch_write(u32 off, u32 val)
 		if (starting) mac_ok = !rows_in_use();
 	}
 	switch (off) {
+	/* A receiver that found no frames, and what frees it */
+	case 0x22500: case 0x225b0: case 0x1d0:
+		if (off == rx_cure && old != val && val == (off == 0x22500 ? 0x30u : off == 0x225b0 ? 0xc848u : 8u)) {
+			r[0x701008 / 4] = 0; rx_cure = 0;
+		}
+		break;
 	case 0x70000c:
 		if (val & 1) { reset_reads = 0; mac_ok = false; }
 		break;
@@ -282,6 +292,7 @@ static void run_timers(void)
 	for (t = timers; t; t = t->next)
 		if (t->at && t->at <= jiffies) { t->at = 0; t->fn(t); }
 	if (queued) { struct work_struct *w = queued; queued = NULL; w->fn(w); }
+	if (restart_work.at && restart_work.at <= jiffies) { restart_work.at = 0; starting = true; restart_work.fn(NULL); starting = false; }
 }
 static void pass(u32 ms) { while (ms--) { jiffies++; run_timers(); } }
 static void msleep(unsigned int ms) { CHECK(!spin); jiffies += ms; }
@@ -561,6 +572,29 @@ int main(void)
 	CHECK(turn("1") == 0 && lit());
 	laser_off_notify(NULL, 0, NULL);
 	CHECK(!lit());
+
+	/* Light but no frames after the fibre was plugged in: each way to free the receiver */
+	CHECK(turn("0") == 0 && turn("1") == 0 && fsm.state == 2 && relock_count == 0);
+	for (i = 0; i < 3; i++) {
+		static const u32 cure[] = { 0x22500, 0x225b0, 0x1d0 };
+
+		light(false); pass(5000);
+		CHECK(relock_count == 0 && fsm.state == 1);	/* no light: nothing is done */
+		klog[0] = 0; r[0x701008 / 4] = 2; rx_cure = cure[i];
+		pass(900); CHECK(relock_count == 0);
+		pass(30000);
+		CHECK(!rx_cure && fsm.state == 2 && lit() && !rx_is_off);
+		CHECK(relock_count == (i == 0 ? 1u : i == 1 ? 2u : 7u) && strstr(klog, "frames again"));
+		CHECK(r[0x22500 / 4] == 0x30 && r[0x225b0 / 4] == 0xc848);
+		relock_count = 0;
+	}
+	/* It never gives up, and a stop in the middle leaves the receiver on. */
+	light(false); pass(200); r[0x701008 / 4] = 2; pass(3600000);
+	CHECK(relock_count > 300 && relock_count < 400);
+	while (!rx_is_off) pass(1);
+	CHECK(turn("0") == 0 && r[0x22500 / 4] == 0x30 && r[0x225b0 / 4] == 0xc848);
+	i = relock_count; pass(120000); CHECK(relock_count == i && !on && !lit());
+	light(true);
 
 	/* The light values */
 	sfp.low[96] = 46; sfp.low[97] = 0x80; sfp.low[104] = 1; sfp.low[105] = 0x2c;

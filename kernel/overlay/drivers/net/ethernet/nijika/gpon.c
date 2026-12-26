@@ -56,6 +56,14 @@
 #define  CHIP_IRQ_ALL		0x7ffff
 #define MAC_IRQ_ON		0x22	/* both framers */
 
+/* The receiver, with the values of the recorded start */
+#define RX_ENABLE	0x22500
+#define  RX_OFF		0x10
+#define  RX_ON		0x30
+#define RX_LOSS		0x225b0
+#define  LOSS_OFF	0x4848
+#define  LOSS_ON	0xc848
+
 #define SERIAL_SLOT	0x600		/* the MAC sends this one by itself */
 #define SEND		BIT(0)
 
@@ -69,6 +77,9 @@
 #define TO2		100
 #define LINE_POLL	100
 #define COUNT_PERIOD	1000
+#define RELOCK		1000	/* light but no frames: free the receiver, */
+#define RELOCK_SLOW	10000	/* and after some tries less often */
+#define RELOCK_FAST	6
 
 /* tools/switch-table.py makes the tables */
 enum { DO_REG, DO_SOC, DO_SERIAL, DO_RESET_END };
@@ -91,6 +102,10 @@ static u32 rei_period;
 static u8 rei_number;
 static u32 alarms;
 static u64 state_since;
+static bool wanted;			/* the setting. on is the state. */
+static u32 no_frames_since;
+static bool rx_is_off;
+static unsigned int relock_tries, relock_done, relock_count;
 static unsigned int irqs, to1_count, to2_count, rei_count;
 
 /* ---- the log. A line on the serial console takes 10 ms, and an answer to the OLT must
@@ -121,7 +136,14 @@ static void log_work_fn(struct work_struct *w)
 {
 	struct event e;
 	unsigned long flags;
+	unsigned int done;
 
+	spin_lock_irqsave(&lock, flags);
+	done = relock_done;
+	relock_done = 0;
+	spin_unlock_irqrestore(&lock, flags);
+	if (done)
+		pr_info("nijika-gpon: frames again after %u tries to free the receiver\n", done);
 	for (;;) {
 		spin_lock_irqsave(&lock, flags);
 		if (events_out == events_in) {
@@ -346,6 +368,58 @@ static void check_line(void)
 		note_change(before, s.cause);
 }
 
+static void rx_on(void)
+{
+	nj_switch_write(RX_LOSS, LOSS_ON);
+	nj_switch_write(RX_ENABLE, RX_ON);
+	rx_is_off = false;
+}
+
+static void restart_fn(struct work_struct *w);
+static DECLARE_DELAYED_WORK(restart_work, restart_fn);
+
+/* After a fibre was plugged in, the receiver can stay without frames for ever, with good
+ * light. Then it is turned off for one poll: first the receiver, then its loss detection, in
+ * turn. When that does not help, the whole MAC is started again. It never gives up.
+ */
+static void free_receiver(void)
+{
+	u32 now = now_ms() | 1;
+	bool lof = alarms & NJ_GPON_DSF_ALARM_STATE_LOF_NOW;
+	bool los = alarms & NJ_GPON_DSF_ALARM_STATE_LOS_NOW;
+
+	if (rx_is_off) {
+		rx_on();
+		no_frames_since = now;
+		return;
+	}
+	if (!on || los || !lof || fsm.state != NJ_GPON_STATE_O1) {
+		no_frames_since = 0;
+		if (relock_tries && !lof && !los) {
+			relock_done = relock_tries;
+			relock_tries = 0;
+			schedule_work(&log_work);
+		}
+		return;
+	}
+	if (!no_frames_since)
+		no_frames_since = now;
+	if (now - no_frames_since < (relock_tries < RELOCK_FAST ? RELOCK : RELOCK_SLOW))
+		return;
+	no_frames_since = now;
+	relock_tries++;
+	relock_count++;
+	if (relock_tries % (RELOCK_FAST + 1) == 0) {
+		schedule_delayed_work(&restart_work, 0);
+		return;
+	}
+	rx_is_off = true;
+	if (relock_tries & 1)
+		nj_switch_write(RX_ENABLE, RX_OFF);
+	else
+		nj_switch_write(RX_LOSS, LOSS_OFF);
+}
+
 static void give_event(enum nj_gpon_event event)
 {
 	enum nj_gpon_state before = fsm.state;
@@ -393,6 +467,7 @@ static void line_fn(struct timer_list *t)
 
 	spin_lock_irqsave(&lock, flags);
 	check_line();
+	free_receiver();
 	set_timers();
 	spin_unlock_irqrestore(&lock, flags);
 }
@@ -535,6 +610,7 @@ static int start(void)
 {
 	unsigned long flags;
 	enum nj_gpon_state before;
+	bool first = !mac_started;
 	int ret = 0;
 
 	if (!serial_set) {
@@ -575,6 +651,8 @@ out:
 	spin_unlock_irqrestore(&lock, flags);
 	if (ret)
 		pr_err("nijika-gpon: the MAC is not ready (%d), PON stays off\n", ret);
+	else if (!first)
+		pr_info("nijika-gpon: started again\n");
 	else
 		pr_info("nijika-gpon: started, tables had %u GEM ports, %u Alloc-IDs, %u groups\n",
 			tables.before.gem, tables.before.alloc, tables.before.mcast);
@@ -592,12 +670,28 @@ static void stop(const char *cause)
 		laser_off();
 		on = false;
 		nj_switch_update(CHIP_IRQ_ENABLE, CHIP_IRQ_GPON, 0);
+		if (rx_is_off)
+			rx_on();
+		no_frames_since = 0;
 		nj_gpon_verb_deactivate(&fsm);
 		nj_switch_write(NJ_MAX_FRAME_1, 0);
 		note_change(before, cause);
 		set_timers();
 	}
 	spin_unlock_irqrestore(&lock, flags);
+}
+
+/* All of the MAC again, with the laser off until it is ready. */
+static void restart_fn(struct work_struct *w)
+{
+	mutex_lock(&control);
+	if (wanted) {
+		stop("receiver");
+		mac_started = false;
+		if (start())
+			schedule_delayed_work(&restart_work, msecs_to_jiffies(60000));
+	}
+	mutex_unlock(&control);
 }
 
 /* ---- settings: /sys/module/nijika_gpon/parameters */
@@ -616,6 +710,7 @@ static int on_set(const char *val, const struct kernel_param *kp)
 		ret = start();
 	else if (!want)
 		stop("stop");
+	wanted = want && !ret;
 	mutex_unlock(&control);
 	return ret;
 }
@@ -725,6 +820,7 @@ static int show_state(struct seq_file *s, void *unused)
 		seq_printf(s, " %u", ids[i]);
 	seq_printf(s, "\nploam_received %u\nploam_sent %u\nploam_not_sent %u\n", rx, tx,
 		   nj_gpon_get_ploam_us_dropped());
+	seq_printf(s, "receiver_tries %u\n", relock_count);
 	seq_printf(s, "interrupts %u\nto1 %u\nto2 %u\nrei %u\ndeactivated %u\n", irqs, to1_count,
 		   to2_count, rei_count, f.deact_directed);
 	return 0;

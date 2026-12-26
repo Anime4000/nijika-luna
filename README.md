@@ -14,7 +14,7 @@ stage are in `CLAUDE.md`, section 4.
 | 1. Build | done. The image fits and passes test levels 1 to 4 |
 | 2. Boot | done on an M110: 20 boots of 20, and the clock is off by 1 ppm over 5 minutes. |
 | 3. Host port | works on an M110: ping, SSH, detection of 1G and 2.5G hosts. 4 of the 8 tests of the host port table in `CLAUDE.md` passed. Mode 8 ran for 24 h without a write or a lost ping, the part with a loss of the PON is open |
-| 4. PON | driver up to state O5 written. On an M110 without a fibre it starts, finds the laser driver and waits in O1. O5 not tried yet. Off by default. Started while three tests of stage 3 wait for another host |
+| 4. PON | driver up to state O5 written. An M110 reaches O5 on a lab OLT in 0.7 s. Open: after one of two fibre pulls the receiver found no frames any more, the recovery for it is not proven. Off by default. Started while three tests of stage 3 wait for another host |
 
 ## Build
 
