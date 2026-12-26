@@ -13,6 +13,7 @@ typedef uint16_t u16;
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 struct seq_file { int i; };
 #define seq_printf(s, ...) (len += (size_t)snprintf(out + len, sizeof(out) - len, __VA_ARGS__))
+#define pr_err_ratelimited pr_err
 #define proc_create_single(n, m, d, f) ((void)(f))
 #define device_initcall(f) static int (*init)(void) = f
 u32 readl(const void *a) { (void)a; return 0; }
@@ -247,6 +248,23 @@ int main(void)
 	r.local[1].address = r.address; bad(r); r = good;
 	r.locals = 5; bad(r); r = good;
 	r.local[0].prefix = 0; bad(r); r = good;
+
+	/* The client without the engine: all without a tag to the CPU, tagged frames stay */
+	{
+		static const u8 v6[6] = { 0x33, 0x33, 0, 1, 0, 2 };
+
+		nj_l34_client(true);
+		CHECK(acl_on == 1 && !nj_l34_is_on() && !(master & 1));
+		CHECK(list((struct frame){ 0, 0x86dd, 0, 0, v6, 0, 0 }) == 8);
+		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400002, good.own, 0, 0 }) == 8);
+		CHECK(list((struct frame){ 0, 0x86dd, 400, 0, v6, 0, 0 }) == -1);
+		CHECK(nj_l34_set(&good) == 0 && list((struct frame){ 0, 0x86dd, 0, 0, v6, 0, 0 }) == 8);
+		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400002, good.own, 0, 0 }) == -1);
+		nj_l34_off();
+		CHECK(acl_on == 1 && list((struct frame){ 0, 0x800, 0, 0x64400002, good.own, 0, 0 }) == 8);
+		nj_l34_client(false);
+		CHECK(empty());
+	}
 
 	CHECK(nj_l34_set(&good) == 0 && nj_l34_is_on());
 	CHECK(master == 5 && control == 0x04801e20 && classify_setup == 0x1e1009);

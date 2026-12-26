@@ -88,6 +88,7 @@ enum { ROUTE_LOW, ROUTE_ROUTER, ROUTE_HIGH, ROUTE_LOCAL };
 enum { TO_CPU = 0, BY_ARP = 2, BY_NEXTHOP = 3 };
 
 static bool on, cleaned;
+static bool client;	/* this unit has the PPPoE session of the VLAN */
 static u8 mac_server[6], mac_router[6];	/* static in the L2 table */
 static bool have_macs;
 
@@ -280,35 +281,47 @@ static int filter_syn(const struct nj_l34_route *r)
 	return rc ? rc : acl_write(ROW_SYN_DOWN, PORT_PON, TEMPLATE_TCP, &down, ACL_TO_CPU, 0);
 }
 
-/* The engine routes any source address and sends IPv4 broadcasts of the router to the PON, and
- * the classifier cannot tell them. So only IPv4 of the router's own address goes to the engine.
- * Each other frame without a tag goes to the CPU alone, which has the firewall.
+/* While this unit is the PPPoE client, each frame of the host port without a tag goes to the CPU
+ * alone. Else the switch would keep multicast from it, and with that the first question of a
+ * router for IPv6.
+ * With the engine on, IPv4 of the router's own address goes on to it, and nothing else: the
+ * engine routes any source address, it sends IPv4 broadcasts of the router to the PON, and the
+ * classifier cannot tell them.
+ * r: what the engine has, or NULL.
  */
 static int filter(const struct nj_l34_route *r)
 {
 	struct acl_row router = { .ones = { 0 } }, untagged = { .ones = { 0 } };
+	static const u32 none[5];
 	u32 on_ports = 1U << PORT_HOST;
 	unsigned int i;
-	int rc;
+	int rc = 0;
 
-	nj_switch_write(ACL_TEMPLATE(TEMPLATE_IP), FIELDS(F_ETHERTYPE, F_MAC(0), F_MAC(1), F_MAC(2)));
-	nj_switch_write(ACL_TEMPLATE(TEMPLATE_IP) + 4, FIELDS(F_SOURCE(0), F_SOURCE(1), 0, 0));
+	nj_switch_update(ACL_ON, 1U << PORT_HOST | 1U << PORT_PON, 0);
+	for (i = 0; i < ACL_ROWS && !rc; i++)
+		rc = nj_table_write(NJ_SW_TBL_ACL_ONES, i, none, 5);
+	if (rc || (!r && !client))
+		return rc;
+
 	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TAG), F_CTAG);
 	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TAG) + 4, 0);
-	acl_field(&router, 0, 0x0800, 0xffff);
-	for (i = 0; i < 3; i++)
-		acl_field(&router, 1 + i, (u32)r->own[4 - 2 * i] << 8 | r->own[5 - 2 * i], 0xffff);
-	acl_field(&router, 4, r->address & 0xffff, 0xffff);
-	acl_field(&router, 5, r->address >> 16, 0xffff);
 	acl_field(&untagged, 0, 0, 0xfff);
-	/* It needs a decision, or the next row decides */
-	rc = acl_write(ROW_ROUTER, PORT_HOST, TEMPLATE_IP, &router, ACL_COPY, 0);
-	if (!rc)
-		rc = acl_write(ROW_UNTAGGED, PORT_HOST, TEMPLATE_TAG, &untagged,
-			       ACL_SEND, 1U << PORT_CPU);
-	if (!rc && r->mtu < 1500) {
-		rc = filter_syn(r);
-		on_ports |= 1U << PORT_PON;
+	rc = acl_write(ROW_UNTAGGED, PORT_HOST, TEMPLATE_TAG, &untagged,
+		       ACL_SEND, 1U << PORT_CPU);
+	if (r && !rc) {
+		nj_switch_write(ACL_TEMPLATE(TEMPLATE_IP), FIELDS(F_ETHERTYPE, F_MAC(0), F_MAC(1), F_MAC(2)));
+		nj_switch_write(ACL_TEMPLATE(TEMPLATE_IP) + 4, FIELDS(F_SOURCE(0), F_SOURCE(1), 0, 0));
+		acl_field(&router, 0, 0x0800, 0xffff);
+		for (i = 0; i < 3; i++)
+			acl_field(&router, 1 + i, (u32)r->own[4 - 2 * i] << 8 | r->own[5 - 2 * i], 0xffff);
+		acl_field(&router, 4, r->address & 0xffff, 0xffff);
+		acl_field(&router, 5, r->address >> 16, 0xffff);
+		/* It needs a decision, or the next row decides */
+		rc = acl_write(ROW_ROUTER, PORT_HOST, TEMPLATE_IP, &router, ACL_COPY, 0);
+		if (!rc && r->mtu < 1500) {
+			rc = filter_syn(r);
+			on_ports |= 1U << PORT_PON;
+		}
 	}
 	if (rc)
 		return rc;
@@ -317,15 +330,13 @@ static int filter(const struct nj_l34_route *r)
 	return 0;
 }
 
-static void filter_off(void)
+void nj_l34_client(bool now)
 {
-	static const u32 none[5];
-
-	unsigned int i;
-
-	nj_switch_update(ACL_ON, 1U << PORT_HOST | 1U << PORT_PON, 0);
-	for (i = 0; i < ACL_ROWS; i++)
-		nj_table_write(NJ_SW_TBL_ACL_ONES, i, none, 5);
+	if (now == client)
+		return;
+	client = now;
+	if (!on && filter(NULL))
+		pr_err_ratelimited("nijika-l34: the rule for the host port was not written\n");
 }
 
 static int clear(unsigned int t, unsigned int entries)
@@ -345,7 +356,7 @@ void nj_l34_off(void)
 		return;
 	nj_switch_update(L34_MASTER, MASTER_ON, 0);
 	on = false;
-	filter_off();
+	filter(NULL);
 	clear(INTERFACE, 2);
 	nj_sw_cf_del(ROW_UP, true);
 	nj_sw_cf_del(ROW_DOWN, false);

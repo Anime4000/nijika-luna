@@ -109,6 +109,7 @@ void nj_ponnet_role(u16 vlan, u8 flow, u8 control)
 
 	if (now != role)
 		nj_l34_off();
+	nj_l34_client(vlan);
 	if (!pon)
 		return;
 	WRITE_ONCE(role, now);

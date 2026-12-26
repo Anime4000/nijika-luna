@@ -155,5 +155,21 @@ fd4e:1a5c:500::1 as an address to ping.
 - Not tested: name servers. This server gives none by DHCPv6, so the router needs another source for them.
 - `tools/router-test.sh` was not run with this version.
 
+## Results of step 5
+
+The same unit, 2026-12-27. The server got a profile of its own for the lab account, removed after the test.
+
+| Case | Result |
+|---|---|
+| New session with another prefix | the unit has it 1 s after the session. Routes, rules and firewall are those of the new one, and nothing of the old one stays |
+| The router then | takes the new prefix at its renewal, about 130 s after the new session. Until then it has no IPv6 |
+| Server without IPv6 | session and IPv4 as before, 5 of 5 pings of the router. No prefix, no DHCPv6 server and no default route for the router |
+| Start from the flash | session and prefix 10 s after the start of the kernel |
+
+- **Found with the start from the flash:** the router asked and the unit heard nothing. The switch keeps unknown
+  multicast from the CPU, and only the rules of the routing engine let it through, which wait for an IPv4
+  lease. The rule belongs to the PPPoE role now. Checked with the engine off: the router had its prefix 29 s
+  after the start.
+
 After that: Internet over IPv6 in the lab, then the Unifi line. IPv6 in the hardware is a question for a
 research session.

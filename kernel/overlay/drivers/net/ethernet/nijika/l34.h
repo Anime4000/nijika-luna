@@ -21,5 +21,7 @@ struct nj_l34_route {
 int nj_l34_set(const struct nj_l34_route *r);
 void nj_l34_off(void);
 bool nj_l34_is_on(void);
+/* True while this unit is the PPPoE client: untagged frames of the host port go to the CPU only */
+void nj_l34_client(bool now);
 
 #endif
