@@ -72,3 +72,6 @@
   of two pulls. Tested with a model, not on a unit yet.
 - PON: 100 minutes on the lab OLT with an M110, image 36e3b2c, without a pull: no LOS, no LOF, back in
   O5 after each of 478 deactivations. The recovery of the receiver was not needed and stays open.
+- PON: nine fibre pulls on the same unit. Back in O5 in 0.25 to 4.2 s after the six with good light.
+  Three had weak light, about -28 dBm, and stayed in O3. The receiver was never stuck, so its recovery
+  is still not proven. The host port in `auto` had no write and no change of mode.

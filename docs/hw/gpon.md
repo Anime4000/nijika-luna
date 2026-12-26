@@ -342,6 +342,20 @@ attenuator, 2026-12-26. The OLT software shows the ONU in the state "Omci".
   OMCI modules, the delay with 0 whole frames, the PLOAM queues, the interrupt.
 - A shorter or longer fibre was not tried. The part of the delay with whole frames is still open.
 
+## Nine pulls of the fibre
+
+The same M110 and lab OLT, image `36e3b2c`, 2026-12-26. Dark for 5 to 17 s each time. Logs:
+`log/pulls2-20261226/`, `log/pulls2-all.txt`.
+
+| Item | Result |
+|---|---|
+| Plugged in with good light, 6 times | O5 each time, 0.25, 0.39, 1.04, 1.07, 1.64 and 4.2 s after the light |
+| Plugged in with weak light, 3 times | O3, no Assign_ONU-ID, no O5 until the next pull 7 to 20 s later. Received light -26.8 to -28.5 dBm, not -12 dBm: the plug was probably not fully in. TO1 ended O3 once after 10 s and the ONU tried again |
+| Receiver without frames | not once in nine. The recovery was not needed, so it is still not proven |
+| Host port in `auto`, mode 4 | no write to the host SerDes and no change of mode: 2 writes in total, both from the boot |
+
+- While the plug moves, O1 and O2 change up to 40 times in 0.5 s. This ends by itself.
+
 ## Use
 
 | File | Content |
@@ -363,7 +377,7 @@ are for root only: the state has the serial number, and so has one message of th
 |---|---|
 | Laser is off before the start and after a reset by the watchdog | GPIO direction and level, or a light meter |
 | Temperature of the module | the same stick and converter with the stock firmware, and the limits in the module |
-| Receiver without frames after a fibre was plugged in | at least 10 pulls, and which of the tries helps |
+| Receiver without frames after a fibre was plugged in | seen after 1 of 2 pulls, then not in 9 more. The next time: does the recovery help, and which of the tries. The log line has the number |
 | Start after a power cut | reset complete, tables clean, O5, 20 times. openwrt-rtl960xc reports a lost start of its PON SerDes on about 40 percent of cold boots |
 | Delay with another fibre length | O5 with a short and a long fibre |
 | 0x01106c, routing engine | stays off (`switch.md`) |
