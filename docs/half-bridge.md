@@ -219,7 +219,8 @@ TCP connection (SYN) go over the CPU, both ways, and all others stay in the swit
   `tools/router-test.sh` passes, 938 Mbit/s up and 819 down. The answer "too big" comes from 198.51.100.1 with
   MTU 1492. The engine took the session by itself. Logs: `log/flash2-20261227.txt`,
   `log/router-test-flash-1492-20261227.txt`.
-- The rate down was between 819 and 910 Mbit/s in all runs with the engine. The reason is not known.
+- The rate down was between 819 and 910 Mbit/s in the router tests with the engine, 785 in one short lab run.
+  The reason is not known.
 - Stop of the service `halfbridge` (SIGTERM): it hung in its cleanup, because `read` in a trap does not
   end in busybox 1.38.0. With the patch the DHCP server ends, and init starts the service again within 14 s.
 - The unit can answer for what goes up. A packet from the Internet that is too large for the session ends at
