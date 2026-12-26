@@ -150,8 +150,9 @@ Checked on the M110, 2026-12-27, kernel and programs in the RAM, logs `log/hb2-2
   command after the start. The power of the media converter was off for some seconds while the session was
   up. The next session came 10 s after the start of the kernel, about 24 s after the last answer of the
   unit, with the same address, at the first try. Logs: `log/powercut-20261227.txt`,
-  `log/powercut-times-20261227.txt`. The list of sessions at the server was not read, so it is not known if
-  the server still had the old one.
+  `log/powercut-times-20261227.txt`. The log of the server says that it ended the old session itself, 3 s
+  before the new login ("peer is not responding", keepalive 20 s). So this case does not show that the PADT
+  was needed: the three tests with `pppd` killed do.
 - The same image starts from the flash without a command: session after 12 s, DHCP server for the router
   after 14 s (`log/flash1-first-20261227.txt`).
 

@@ -338,7 +338,9 @@ Started and stopped by `/sys/module/nijika_gpon/parameters/on`.
   driver, bytes 96 to 105 as plausible values, the reset bits of 0x70000c, the control words of the
   tables, and 0x701008 with LOS and LOF.
 - The supply and the temperature follow the laser line, so GPIO 13 is the right line.
-- With a fan on the stick, from 2026-12-27 on: 27 to 28 degrees C. All values before are without one.
+- With a fan on the stick, from 2026-12-27 on: 27 to 29 degrees C. Later that day the tape under the
+  heatsink of the SoC was replaced with PTM7950: 28.8 a minute after a start, the same. This sensor is in
+  the optics, not in the SoC. All values before are without one.
 - 76 degrees C is hot for a module. Whether it is normal for this stick in the converter is open.
 
 ## First O5
