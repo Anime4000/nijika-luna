@@ -64,7 +64,8 @@ case $mtu in ''|*[!0-9]*) mtu=1500 ;; esac
 
 check "ping the unit, $gw" n ping -c 3 -i 0.2 -W 1 "$gw"
 check "ping the Internet, 1.1.1.1" n ping -c 5 -i 0.2 -W 2 1.1.1.1
-check "$mtu bytes without fragments" n ping -c 5 -i 0.2 -W 2 -M "do" -s $((mtu - 28)) 1.1.1.1
+# To the PC when it is there: the Internet of a lab can have a smaller MTU
+check "$mtu bytes without fragments" n ping -c 5 -i 0.2 -W 2 -M "do" -s $((mtu - 28)) "${peer:-1.1.1.1}"
 check "SSH of the unit at $gw answers" n timeout 5 bash -c "exec 3<>/dev/tcp/$gw/22 || exit 1; read -rt 4 -u 3 l; [ -n \"\$l\" ]"
 check "telnet of the unit at $gw is closed" no n timeout 2 bash -c "exec 3<>/dev/tcp/$gw/23"
 check "the management address of the unit is closed for this router" \

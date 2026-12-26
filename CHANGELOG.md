@@ -110,6 +110,8 @@
 - PPPoE session rules: a PADT ends the old session before a login, an LCP echo checks 1500 bytes and the
   session goes back to 1492 without an answer, and control frames keep places in the send ring. New
   program `pppoe-ctl`.
+- `NIJIKA_L34_LAB`, off in the image: writes single entries of the routing engine for tests.
+  `tools/router-lab.sh`: a PC as a router that stays.
 - `docs/hw/l34.md`, and a view of the routing engine in `/proc/nijika_l34` and `nijika_l34_tables`. It
   only reads, the engine stays off.
 - PPPoE Half-Bridge: the services `pppoe` and `halfbridge`, off without `HALF_BRIDGE=on`. Account in

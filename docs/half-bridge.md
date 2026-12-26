@@ -107,8 +107,9 @@ A PC as the router, `tools/router-test.sh`, on the same unit and day. MTU 1492. 
 | Router off for 3 s, DHCP again | the same address, the session stayed |
 | SSH at 198.51.100.1 | failed: the server listened on 192.168.1.1 only. Changed after the test: it listens on both. Not tested from a router yet |
 
-- The server has a limit of 1 Gbit/s for the session, so it is not the cause of the 90 Mbit/s. Probably it
-  is the CPU, its load was not measured. A bridge on the same unit does 1177 up and 2036 down.
+- The server has a limit of 1 Gbit/s for the session, so it is not the cause of the 90 Mbit/s. It
+  is the CPU, see "Session rules". A bridge on the same unit does 1177 up and 2036 down.
+- The way between the PPPoE server and the OLT is 1 Gbit/s, so about 940 is the most that this lab shows.
 - `not_sent` of `pon0` was 2268 after the test: the ring to the PON was full during the upload.
 - Not tested: the way in from the PON to 198.51.100.1 and 192.168.1.1, and a session with 1500 bytes.
 
@@ -136,8 +137,17 @@ Checked on the M110, 2026-12-27, kernel and programs in the RAM, logs `log/hb2-2
 - The start of a kernel from the RAM takes over a minute, and this server ends a dead session after 20 s.
   So in the last case the old session was gone before the PADT. A real power cut with a start from the
   flash is not tested.
-- The queue rule ran only with little traffic. A long full upload is not tested yet:
-  `tools/router-test.sh` takes the seconds as its third argument.
+
+**Full upload for 60 s**, a PC as the router, session at 1500 bytes, logs `log/router-test.txt` and
+`log/hb-load-20261227.txt`:
+
+| Item | Result |
+|---|---|
+| Rate | 100 Mbit/s up, then 91 down |
+| CPU | 0 percent idle, 82 to 94 percent in the packet work of the kernel. **So the CPU is the limit** |
+| Session | the same number before and after, `not_sent` 0 |
+| 1500 bytes to the Internet | no answer. The uplink of the lab has 1492: a PC without the unit gets the same |
+| SSH at 198.51.100.1 | failed. The server was started before the setting was there, so this was no test of it |
 
 ## Size
 

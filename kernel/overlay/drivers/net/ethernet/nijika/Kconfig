@@ -13,3 +13,11 @@ config NIJIKA_GPON
 	  Activation of the ONU up to state O5, the check of the laser driver and
 	  the light values of the module, and /dev/nijika_omci for the messages of the
 	  OLT. The PON is off until the userspace starts it (rcS).
+
+config NIJIKA_L34_LAB
+	bool "Lab tool for the routing engine (never in an image)"
+	depends on NIJIKA_GPON
+	help
+	  /proc/nijika_l34_lab writes single entries of the tables of the routing
+	  engine, for tests of docs/hw/l34.md on a unit. A wrong entry stops the
+	  network of the unit until a restart. Say N.

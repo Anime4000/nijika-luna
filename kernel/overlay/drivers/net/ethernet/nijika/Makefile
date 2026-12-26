@@ -3,3 +3,4 @@
 obj-$(CONFIG_NIJIKA_NET) += switch.o host.o nic.o
 obj-$(CONFIG_NIJIKA_GPON) += gpon.o gpon_fsm.o gpon_hw.o gpon_isr.o gpon_init.o gpon_ploam.o \
 	gpon_cam.o i2c.o omci.o bridge.o switch_tbl.o switch_cf.o switch_qos.o ponnet.o l34.o
+obj-$(CONFIG_NIJIKA_L34_LAB) += l34_lab.o
