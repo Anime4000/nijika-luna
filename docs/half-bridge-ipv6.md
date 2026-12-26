@@ -1,7 +1,7 @@
 # PPPoE Half-Bridge: plan for IPv6
 
 The ISP gives a prefix to the PPPoE session. This unit gives the whole prefix to the router, as
-`half-bridge.md` describes it for the IPv4 address. **The steps 1 to 4 are built: the router gets the
+`half-bridge.md` describes it for the IPv4 address. **The steps 1 to 5 are done: the router gets the
 whole prefix.** All of it goes over the CPU: no IPv6 table of the routing engine is known (`hw/l34.md`).
 
 Started on 2026-12-27.
@@ -165,7 +165,13 @@ The same unit, 2026-12-27. The server got a profile of its own for the lab accou
 | The router then | takes the new prefix at its renewal, about 130 s after the new session. Until then it has no IPv6 |
 | Server without IPv6 | session and IPv4 as before, 5 of 5 pings of the router. No prefix, no DHCPv6 server and no default route for the router |
 | Start from the flash | session and prefix 10 s after the start of the kernel |
+| Power cut from the flash, image `8852406` in slot 0, router and offload on | session, address and prefix as before, 10 s after the start of the kernel, no command. A ping to the router from behind the server: IPv4 back after 36 s, IPv6 after 123 s, both from the last answer before the cut, about 3 s without power included |
 
+- The DHCPv6 lease of the router is in the RAM, so it is gone after a power cut, and the router is without IPv6
+  until it renews. The lab router renews only by its clock, and its client crashes at that and starts again. A
+  router that asks when its link comes back should be faster, not tested.
+- Logs: `log/flash3-20261227.txt`, `log/flash4-20261227.txt`, `log/powercut7-20261227.txt` and
+  `log/powercut6-ping4.txt`, `log/powercut6-ping6.txt`.
 - **Found with the start from the flash:** the router asked and the unit heard nothing. The switch keeps unknown
   multicast from the CPU, and only the rules of the routing engine let it through, which wait for an IPv4
   lease. The rule belongs to the PPPoE role now. Checked with the engine off: the router had its prefix 29 s
