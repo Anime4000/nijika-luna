@@ -6,8 +6,8 @@
 #     ./build.sh                build the image, then test levels 1 to 4
 #     ./build.sh <step...>      only these steps
 #
-# Steps: toolchain kernel busybox dropbear ppp iptables halfbridge
-#        omcid rootfs image test
+# Steps: toolchain kernel busybox dropbear ppp iptables pppoectl
+#        halfbridge omcid rootfs image test
 #        test1 test2 test3 test4 (one level each)
 #
 # On the PC it gets the sources (sources.conf) and makes the build root
@@ -110,10 +110,10 @@ on_pc() {
 		case $s in
 		toolchain) ;;
 		packages)
-			for p in kernel busybox dropbear ppp iptables halfbridge omcid; do in_docker "$p" & pids+=($!); done
+			for p in kernel busybox dropbear ppp iptables pppoectl halfbridge omcid; do in_docker "$p" & pids+=($!); done
 			for p in "${pids[@]}"; do wait "$p" || rc=1; done
 			[ "$rc" = 0 ] || die "a package failed" ;;
-		kernel|busybox|dropbear|ppp|iptables|halfbridge|omcid|rootfs|image) in_docker "$s" ;;
+		kernel|busybox|dropbear|ppp|iptables|pppoectl|halfbridge|omcid|rootfs|image) in_docker "$s" ;;
 		test1|test2|test4) in_docker "$s" ;;
 		test3) say "test level 3"; sh test/user.sh ;;
 		test) all_tests ;;
@@ -334,6 +334,14 @@ do_iptables() {
 	"${CROSS}strip" -o build/iptables.elf "$src/iptables/xtables-legacy-multi"
 }
 
+do_pppoectl() {
+	local f
+	read -ra f < <(target_flags)
+	run pppoectl "${CROSS}gcc" -std=gnu11 "${f[@]}" -Os -static -s -Wall -Wextra -Werror \
+		-ffunction-sections -fdata-sections -Wl,--gc-sections \
+		-o build/pppoe-ctl.elf src/pppoe-ctl/pppoe-ctl.c
+}
+
 do_halfbridge() {
 	local src=$TOP/build/halfbridge f
 	unpack "$HALFBRIDGE_FILE" "$src"
@@ -370,6 +378,7 @@ do_rootfs() {
 	install -m 755 build/dropbear.elf "$r/sbin/dropbear"
 	ln -s dropbear "$r/sbin/dropbearkey"
 	install -m 755 build/omcid.elf "$r/sbin/omcid"
+	install -m 755 build/pppoe-ctl.elf "$r/sbin/pppoe-ctl"
 	install -m 755 build/pppd.elf "$r/sbin/pppd"
 	install -m 755 build/iptables.elf "$r/sbin/iptables"
 	ln -s /var/ppp "$r/etc/ppp"
@@ -398,7 +407,7 @@ do_rootfs() {
 		echo "iptables=$IPTABLES_VERSION"
 		echo "halfbridge=$HALFBRIDGE_VERSION"
 		echo "toolchain=$TOOLCHAIN_VERSION"; } >"$r/etc/nijika-release"
-	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,pppd,iptables} "$r"/usr/libexec/halfbridge/nbdhcpd; do
+	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,pppd,pppoe-ctl,iptables} "$r"/usr/libexec/halfbridge/nbdhcpd; do
 		! "${CROSS}readelf" -l "$f" | grep -q INTERP || die "$f is not static"
 	done
 	rm -f build/rootfs.img
@@ -474,6 +483,9 @@ in_root() {
 		fi ;;
 	iptables) if fresh iptables sources.conf; then
 			do_iptables; finished iptables
+		fi ;;
+	pppoectl) if fresh pppoectl src/pppoe-ctl/*.c; then
+			do_pppoectl; finished pppoectl
 		fi ;;
 	halfbridge) if fresh halfbridge sources.conf; then
 			do_halfbridge; finished halfbridge

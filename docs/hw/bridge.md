@@ -17,7 +17,7 @@ open implementation, and says so there.
 - A frame to the PON that no rule matches has no flow. The MAC drops it without a count.
 - GEM ports and queues alone forward nothing.
 - The isolation of the PON port from the CPU (`switch.md`) stays on. A rule can name only ports 0
-  and 1.
+  and 1. With the PPPoE Half-Bridge it is open for one VLAN (`half-bridge.md`).
 
 ## Rule
 

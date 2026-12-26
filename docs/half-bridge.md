@@ -39,6 +39,7 @@ that a password is set, never the password.
 | `PPPOE_VLAN` | VLAN of the Internet, 1 to 4094 | in `omcid` |
 | `PPPOE_PRIO` | priority of its tag, 0 to 7, default 0 | not built |
 | `PPPOE_USER`, `PPPOE_PASSWORD` | account | in `pppoe` |
+| `PPPOE_PADT` | `off`: do not end the old session | in `pppoe` |
 | `PPPOE_MTU` | `1492`: do not ask for 1500 | in `pppoe` |
 | `HALF_BRIDGE_DNS` | name servers for the router. Empty: those of the ISP | in `halfbridge` |
 
@@ -83,7 +84,7 @@ Checked on the M110 on 2026-12-27, all programs in the RAM, kernel started by `-
 | Case | Result |
 |---|---|
 | Start of both services | session, address off `ppp0`, routes, rules and DHCP server as designed |
-| `pppd` killed, so no PADT | new session after 5 s. **The server still had the old one and gave another address.** So the PADT for the old session is needed |
+| `pppd` killed, so no PADT | new session after 5 s. **The server still had the old one and gave another address.** Now a PADT ends it, see "Session rules" |
 | Wrong password | next try after 5, 10 and 20 s |
 | Right password again | session, the first address again |
 | A PC with a management address, role on | the unit and another PC of that subnet answer |
@@ -94,7 +95,7 @@ management address too. The router then has the old address until it renews its 
 ## Router
 
 A PC as the router, `tools/router-test.sh`, on the same unit and day. MTU 1492. Log:
-`log/router-test.txt`.
+`log/router-test-1492.txt`.
 
 | Item | Result |
 |---|---|
@@ -111,13 +112,32 @@ A PC as the router, `tools/router-test.sh`, on the same unit and day. MTU 1492. 
 - `not_sent` of `pon0` was 2268 after the test: the ring to the PON was full during the upload.
 - Not tested: the way in from the PON to 198.51.100.1 and 192.168.1.1, and a session with 1500 bytes.
 
-## Not decided by pppd
+## Session rules
 
-`pppd` has no function for these rules of section 5, so a small own program or script does them:
+`pppd` has no function for these. The program `pppoe-ctl` sends the two frames, the scripts decide.
 
-- PADT for the session before a power cut, from the same MAC address, before the first PADI.
-- A longer wait after a refused login, up to 60 s. Done, see "Services".
-- The check of the path with a full-size LCP echo after 1500 was agreed.
+| Rule | How |
+|---|---|
+| Old session at the server | `ip-up` keeps session number and server on the flash, `/etc/config/nijika/pppoe_session`, one write for each session. Before each login a PADT for it goes out from the same MAC address. `PPPOE_PADT=off` turns it off |
+| 1500 bytes | after the login an LCP echo of 1500 bytes. When it does not come back three times, the session starts again with 1492, until the next start of the service |
+| Refused login | 5, 10, 20, 40, 60 s |
+| Full send ring | the last 4 of 32 places are for discovery, LCP and OMCI. Data waits or is dropped before |
+
+Checked on the M110, 2026-12-27, kernel and programs in the RAM, logs `log/hb2-20261227.*` and
+`log/hb3-20261227.*`. The server is a MikroTik, the MTU of its VLAN interface is 1508.
+
+| Case | Result |
+|---|---|
+| Session at 1500 bytes | negotiated, and the LCP echo of 1500 bytes came back |
+| `pppd` killed without a PADT, 3 times | the same address each time, one session at the server |
+| The echo does not come back (a stand-in that always fails) | after 6 s a session with 1492, MSS and DHCP follow |
+| Hard restart with no logout (`reboot -f`) | the server still had the session. After the start the saved number was on the flash, login with the same address |
+
+- The start of a kernel from the RAM takes over a minute, and this server ends a dead session after 20 s.
+  So in the last case the old session was gone before the PADT. A real power cut with a start from the
+  flash is not tested.
+- The queue rule ran only with little traffic. A long full upload is not tested yet:
+  `tools/router-test.sh` takes the seconds as its third argument.
 
 ## Size
 

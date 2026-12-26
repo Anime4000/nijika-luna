@@ -751,6 +751,18 @@ static bool nj_tx_full_locked(void)
 				NJ_TX_RING_DEPTH);
 }
 
+/* Fewer than NJ_TX_KEEP descriptors are left. Bulk traffic stops here, so an answer to the
+ * OLT and the control frames of PPPoE still find a place. Caller holds nj.lock.
+ */
+#define NJ_TX_KEEP	4
+static bool nj_tx_low_locked(void)
+{
+	unsigned int used = (nj.tx_tail + NJ_TX_RING_DEPTH - nj.tx_reclaim) % NJ_TX_RING_DEPTH;
+
+	lockdep_assert_held(&nj.lock);
+	return used + 1 + NJ_TX_KEEP > NJ_TX_RING_DEPTH;
+}
+
 /* One TX descriptor from caller-supplied words: opts1 flags (never own,
  * eor, fs, ls or the length), opts2 (CPU tag), opts3 (port mask, stream).
  */
@@ -973,11 +985,24 @@ static netdev_tx_t nj_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	nj_tx_reclaim();
 
 	spin_lock_irqsave(&nj.lock, flags);
-	full = nj_tx_full_locked();
+	full = nj_tx_low_locked();
 	spin_unlock_irqrestore(&nj.lock, flags);
 	if (full)
 		nj_tx_stop_queues();
 	return NETDEV_TX_OK;
+}
+
+/* For pon0, before a frame of data */
+bool nj_nic_tx_room(void)
+{
+	unsigned long flags;
+	bool low;
+
+	nj_tx_reclaim();
+	spin_lock_irqsave(&nj.lock, flags);
+	low = nj_tx_low_locked();
+	spin_unlock_irqrestore(&nj.lock, flags);
+	return !low;
 }
 
 /* ---- RX and NAPI -------------------------------------------------------- */

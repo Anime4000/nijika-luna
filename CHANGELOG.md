@@ -107,6 +107,11 @@
   the bridge. pppd 2.5.5 and iptables 1.8.13, both with checked signatures. First session on an M110 with
   a lab server. The kernel is 26,029 bytes larger, the
   rootfs 221,184.
+- PPPoE session rules: a PADT ends the old session before a login, an LCP echo checks 1500 bytes and the
+  session goes back to 1492 without an answer, and control frames keep places in the send ring. New
+  program `pppoe-ctl`.
+- `docs/hw/l34.md`, and a view of the routing engine in `/proc/nijika_l34` and `nijika_l34_tables`. It
+  only reads, the engine stays off.
 - PPPoE Half-Bridge: the services `pppoe` and `halfbridge`, off without `HALF_BRIDGE=on`. Account in
   `PPPOE_USER` and `PPPOE_PASSWORD`. The router gets the PPPoE address by DHCP from the programs of
   pppoe-half-bridge, commit bb60a3d with the new adapter `nijika-luna`. On an M110 with a

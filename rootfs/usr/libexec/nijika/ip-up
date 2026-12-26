@@ -6,7 +6,28 @@
 # Arguments: interface, tty, speed, local address, remote address.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 d=/var/run/nijika
-{ echo "PPP=$1"; echo "IP=$4"; echo "GW=$5"; echo "DNS=$DNS1 $DNS2"; } >$d/session.new
+last=/etc/config/nijika/pppoe_session
+ppp=$1 ip=$4 gw=$5
+mtu=$(cat "/sys/class/net/$ppp/mtu")
+
+# Session, server and device. On the flash, for the end of this session after a power cut
+line=$(sed -n 's/  */ /g; 2p' /proc/net/pppoe 2>/dev/null)
+if [ -n "$line" ] && [ "$line" != "$(cat $last 2>/dev/null)" ]; then
+	echo "$line" >$last.new && mv $last.new $last && sync
+fi
+
+# An OLT can drop the larger frames that 1500 bytes need
+if [ "$mtu" -gt 1492 ] && [ -n "$line" ]; then
+	# shellcheck disable=SC2086 # three words
+	set -- $line
+	if ! pppoe-ctl echo "$3" "$2" "$1" "$mtu"; then
+		logger -t pppoe "a frame with $mtu bytes does not come back, again with 1492"
+		: >$d/mtu_1492
+		kill "$PPPD_PID"
+		exit 0
+	fi
+fi
+{ echo "PPP=$ppp"; echo "IP=$ip"; echo "GW=$gw"; echo "DNS=$DNS1 $DNS2"; } >$d/session.new
 mv $d/session.new $d/session
 : >$d/was_up
-logger -t pppoe "session up on $1, MTU $(cat "/sys/class/net/$1/mtu")"
+logger -t pppoe "session up on $ppp, MTU $mtu"

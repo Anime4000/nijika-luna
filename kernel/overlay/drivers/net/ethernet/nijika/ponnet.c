@@ -32,6 +32,18 @@ static bool is_pppoe(__be16 type)
 	return type == htons(ETH_P_PPP_DISC) || type == htons(ETH_P_PPP_SES);
 }
 
+/* IPv4 or IPv6 in a session. The rest is discovery, LCP, login and the like: the session ends
+ * when these are lost, so they may use the last descriptors.
+ */
+static bool is_data(const struct sk_buff *skb)
+{
+	const struct vlan_ethhdr *h = (const struct vlan_ethhdr *)skb->data;
+	const u8 *ppp = skb->data + VLAN_ETH_HLEN + 6;
+
+	return h->h_vlan_encapsulated_proto == htons(ETH_P_PPP_SES) &&
+	       skb->len >= VLAN_ETH_HLEN + 8 && ppp[0] == 0;
+}
+
 /* In the poll of the network device, for frames of the PON port that are not OMCI */
 static int pon_hook(struct sk_buff *skb, const struct nj_rx_words *rx)
 {
@@ -71,7 +83,8 @@ static netdev_tx_t pon_xmit(struct sk_buff *skb, struct net_device *dev)
 	tx.opts3 = (1U << NJ_NIC_PON_PORT) << NJ_TXD_PORTS_SHIFT |
 		   (now >> 16 & NJ_TXD_GEM_MASK) << NJ_TXD_GEM_SHIFT;
 	if (ok && !skb_put_padto(skb, ETH_ZLEN)) {
-		if (!nj_nic_tx_words(skb->data, (unsigned short)skb->len, &tx)) {
+		if ((!is_data(skb) || nj_nic_tx_room()) &&
+		    !nj_nic_tx_words(skb->data, (unsigned short)skb->len, &tx)) {
 			dev->stats.tx_packets++;
 			dev->stats.tx_bytes += skb->len;
 		} else {

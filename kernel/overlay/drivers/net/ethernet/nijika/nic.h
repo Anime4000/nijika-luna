@@ -63,6 +63,8 @@ int nj_nic_rxhook_register(int portmask, int priority, nj_rxhook_fn rx);
 
 /* A raw frame, its length, and the descriptor words the caller filled. */
 int nj_nic_tx_words(const void *frame, unsigned short len, const struct nj_tx_words *tx);
+/* Room for bulk data. The last few descriptors are for OMCI and for control frames. */
+bool nj_nic_tx_room(void);
 
 /* For nj_wdt, through the CPU-port RX rule (nj_wdt.h): the RX
  * descriptors taken back so far, false while no device is open; and one

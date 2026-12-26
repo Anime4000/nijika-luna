@@ -4,6 +4,7 @@
 # This PC plays the router behind a unit with PPPoE Half-Bridge.
 #
 #   sudo tools/router-test.sh <interface to the unit> [address of this PC on its other network]
+#                             [seconds of the upload, default 8]
 #
 # The router is a network namespace with a macvlan interface on the given one. The settings of
 # the PC do not change, and all of it is gone at the end. With the second argument an iperf3
@@ -11,9 +12,9 @@
 # this PC. The output goes to the terminal and to log/router-test.txt. About one minute.
 set -u
 cd "$(dirname "$0")/.." || exit 1
-dev=${1:-} peer=${2:-}
+dev=${1:-} peer=${2:-} up=${3:-8}
 if [ -z "$dev" ] || [ ! -d "/sys/class/net/$dev" ]; then
-	sed -n '3,12s/^# \{0,1\}//p' "$0"; exit 2
+	sed -n '3,13s/^# \{0,1\}//p' "$0"; exit 2
 fi
 [ "$(id -u)" = 0 ] || { echo "root is needed: sudo $0 $*"; exit 2; }
 for c in ip busybox ping curl iperf3; do command -v $c >/dev/null || { echo "$c is missing"; exit 2; }; done
@@ -84,9 +85,9 @@ if [ -n "$peer" ]; then
 	iperf3 -s -B "$peer" -p 5299 >/dev/null 2>&1 &
 	server=$!
 	sleep 0.5
-	for way in "up:" "down:-R"; do
-		# shellcheck disable=SC2086 # -R or nothing
-		check "TCP ${way%%:*}, 8 s" n timeout 15 iperf3 -c "$peer" -p 5299 -t 8 -P 4 ${way#*:}
+	for way in "up:$up" "down:8 -R"; do
+		# shellcheck disable=SC2086 # the time, and -R or nothing
+		check "TCP $way s" n timeout $((up + 20)) iperf3 -c "$peer" -p 5299 -P 4 -t ${way#*:}
 		grep -E '^\[SUM\].*(sender|receiver)' "$t/out"
 	done
 fi

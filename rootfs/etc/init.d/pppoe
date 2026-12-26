@@ -15,11 +15,9 @@ vlan=$(value PPPOE_VLAN)
 case $vlan in ''|*[!0-9]*) stop "PPPOE_VLAN is not set" ;; esac
 user=$(value PPPOE_USER)
 [ -n "$user" ] || stop "PPPOE_USER is not set"
-mtu=1500
-[ "$(value PPPOE_MTU)" != 1492 ] || mtu=1492
 
 mkdir -p $run
-rm -f $run/session $run/was_up
+rm -f $run/session $run/was_up $run/mtu_1492
 
 # Nothing of the PPPoE side reaches this system, and nothing is forwarded, before the first
 # session. The rules of pppoe-half-bridge come ahead of these.
@@ -43,8 +41,13 @@ fi
 ip link set "pon0.$vlan" mtu 1508 up
 
 quote() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
-umask 077
-cat >/var/ppp/options.new <<X
+options() {
+	# 1500 when the server allows it. ip-up tests the way with a full frame: when that is
+	# lost, it makes the file mtu_1492.
+	mtu=1500
+	[ "$(value PPPOE_MTU)" != 1492 ] && [ ! -e $run/mtu_1492 ] || mtu=1492
+	umask 077
+	cat >/var/ppp/options.new <<X
 nic-pon0.$vlan
 user "$(quote "$user")"
 password "$(quote "$(value PPPOE_PASSWORD)")"
@@ -64,14 +67,26 @@ lcp-echo-failure 4
 ip-up-script /usr/libexec/nijika/ip-up
 ip-down-script /usr/libexec/nijika/ip-down
 X
-mv /var/ppp/options.new /var/ppp/options
-umask 022
+	mv /var/ppp/options.new /var/ppp/options
+	umask 022
+}
+
+# After a power cut the server still has the old session, and can refuse a new login or give
+# another address. ip-up keeps the last session on the flash.
+end_old() {
+	[ "$(value PPPOE_PADT)" != off ] || return
+	read -r sid server dev 2>/dev/null </etc/config/nijika/pppoe_session || return
+	[ "$dev" = "pon0.$vlan" ] || return
+	pppoe-ctl padt "$dev" "$server" "$sid" && sleep 1
+}
 
 # SIGTERM to pppd sends the end of the session to the server
 pid=""
 trap '[ -z "$pid" ] || { kill $pid; wait $pid; }; exit 0' TERM INT
 wait=5
 while :; do
+	options
+	end_old
 	pppd nodetach file /var/ppp/options >/dev/null 2>&1 &
 	pid=$!
 	wait $pid

@@ -55,7 +55,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|quote|logger|run-c|say|clock|value'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|quote|options|end_old|pppoe-ctl|logger|run-c|say|clock|value'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -173,6 +173,19 @@ ppp_scripts() { # the state files of ip-up and ip-down, and an account with quot
 		[ "$(quote "a\"b\\c d")" = "a\\\"b\\\\c d" ] || { quote "a\"b\\c d"; exit 1; }'
 }
 check "PPPoE: session file of ip-up and ip-down, quotes in the account" ppp_scripts
+
+frames() { # RFC 2516 and RFC 1661. No answer: the exit code is 1
+	shell 'a=$(pppoe-ctl padt - 02:00:00:00:00:09 0000000D)
+		[ "$a" = 020000000009000000000000886311a7000d0000 ] || { echo "$a"; exit 1; }
+		a=$(pppoe-ctl echo - 02:00:00:00:00:09 0000010D 1500)
+		[ ${#a} = 3044 ] || { echo "length ${#a}"; exit 1; }
+		case $a in 02000000000900000000000088641100010d05dec02109e705dc00000000*) ;; *) echo "$a"; exit 1 ;; esac
+		pppoe-ctl padt - 01:00:00:00:00:09 1 2>/dev/null && exit 1
+		pppoe-ctl padt - 02:00:00:00:00:09 10000 2>/dev/null && exit 1
+		pppoe-ctl echo - 02:00:00:00:00:09 1 1501 2>/dev/null && exit 1
+		pppoe-ctl nothing 2>/dev/null; [ $? = 2 ]'
+}
+check "pppoe-ctl: frames, and wrong arguments" frames
 
 # The same test as on the PC: byte order and libc
 check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid
