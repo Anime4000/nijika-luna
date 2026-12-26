@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `docs/half-bridge-ipv6.md`: plan for IPv6 with the size of the kernel and the programs.
 - Repository: license, README, project rules, host SerDes specification.
 - Hardware pages: SoC, flash with boot slots and image format, open questions.
 - Build: `build.sh` with pinned sources (Linux 6.18.71, busybox 1.38.0, dropbear 2026.95,

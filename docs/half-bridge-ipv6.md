@@ -1,0 +1,96 @@
+# PPPoE Half-Bridge: plan for IPv6
+
+The ISP gives a prefix to the PPPoE session. This unit gives the whole prefix to the router, as
+`half-bridge.md` describes it for the IPv4 address. **Nothing of it is built yet.** All of it goes over the
+CPU: no IPv6 table of the routing engine is known (`hw/l34.md`).
+
+Started on 2026-12-27.
+
+## Way
+
+```
+OLT -> PPPoE -> pppd: IPv4, and IPV6CP for the link-local addresses of ppp0
+                 | DHCPv6 on ppp0: asks for a prefix (IA_PD), for example a /56
+                 v
+        /var/run/nijika/prefix -> adapter nijika-luna -> run-c -> nbdhcp6d on eth0
+                                                          | router advertisement from fe80::1
+router <- DHCPv6: the whole prefix, name servers, MTU <---+ route of the prefix to the router
+```
+
+| Part | Design | State |
+|---|---|---|
+| Kernel | `IPV6`, `IPV6_MULTIPLE_TABLES`, ip6tables with filter, mangle and the MSS target | measured |
+| `pppd` | built with IPV6CP. IPv4 goes on when the ISP has no IPv6 | builds |
+| Prefix from the ISP | own small client, `src/dhcp6c`. The one of busybox does not build with this libc: `ifaddrs.h` is missing | to write |
+| Prefix to the router | `nbdhcp6d` of pppoe-half-bridge, not changed | builds |
+| Adapter | `pf_delegated` reads the file of the client. `PF_IP6T` becomes ip6tables | to write |
+| Routes, firewall, MSS | the functions of `lib.sh`, table 270 | there |
+| Setting | `HALF_BRIDGE_IPV6=off` turns it off, else on | to write |
+
+## The DHCPv6 client
+
+RFC 8415, on `ppp0`, IA_PD only, and an address (IA_NA) only when a setting asks for it. A UDP socket on port
+546, no raw socket: the kernel has the link-local address from IPV6CP.
+
+- Solicit, Request, Renew, Rebind and Release, with the waiting times of the RFC. A hint of /56.
+- The DUID is made from the MAC address (DUID-LL), so it is the same after a restart, and the ISP can give the
+  same prefix again.
+- It writes prefix, both lifetimes and name servers to `/var/run/nijika/prefix`, with a new file and a rename.
+- A new prefix, a lifetime that ends, or the end of the session change or remove the file.
+- All of a message is untrusted: lengths are checked, and the tests run with the sanitizers.
+
+## Rules
+
+- The prefix belongs to the router. This unit has no address of it, except for one if the next point needs it.
+- ICMPv6 "Packet Too Big" comes from `fe80::1` with the C programs, and a router does not pass on such a
+  source (FINDINGS of pppoe-half-bridge, section 5). The MSS rule covers TCP: 1440 with 1500 bytes, 1432 with
+  1492. For the rest, test first if one address at the end of the prefix is a clean way.
+- Closed at the start: IPv6 is off on all devices but `ppp0` and `eth0`, forwarding has the policy DROP, and
+  from `ppp0` this unit takes only the answers of DHCPv6 and the ICMPv6 that a link needs.
+- SSH and later the web UI stay on IPv4 addresses only.
+- **The router gets all of the prefix without a filter of this unit**, as with the IPv4 address. Its own
+  firewall must be on. The page of the web UI says so.
+- IPv6 never ends the IPv4 session: when IPV6CP or DHCPv6 fail, IPv4 stays as it is.
+- The access list of the routing engine sends untagged IPv6 of the host port to the CPU already. For frames
+  down it is to check that the engine leaves IPv6 in PPPoE alone.
+
+## Size
+
+Kernel of commit `4659a77`, `tools/kernel-size.sh`, uImage in bytes, 1,359,872 can be used:
+
+| Kernel | uImage | More | Free |
+|---|---|---|---|
+| now | 1,078,569 | - | 281,303 |
+| `IPV6`, `IPV6_MULTIPLE_TABLES` | 1,177,781 | 99,212 | 182,091 |
+| the same and ip6tables with filter and mangle | 1,179,294 | 100,725 | 180,578 |
+
+| Program | Now | With IPv6 | More, compressed with xz |
+|---|---|---|---|
+| pppd | 428,692 | 444,640 | 4,636 |
+| iptables | 216,036 | 247,600 | 4,656 |
+| busybox (`ip -6`) | 682,240 | 683,216 | not measured |
+| nbdhcp6d | - | 92,992 | 40,280 |
+| own DHCPv6 client | - | not written | - |
+
+The rootfs has 1,867,776 bytes free, so the kernel is the tight part. What IPv6 needs of the 27 MB of RAM is
+not measured.
+
+## Lab
+
+The server is the MikroTik of `half-bridge.md`. Its PPPoE profile names two IPv6 pools that do not exist, so it
+gives no prefix. Two pools with private addresses (RFC 4193) are enough for the steps 1 to 5. The Internet
+over IPv6 needs a part of a real prefix, later.
+
+## Steps
+
+| Step | Result | Pass |
+|---|---|---|
+| 1 | kernel, `pppd` and `ip` with IPv6, closed by the firewall | all tests of IPv4 as before, RAM measured, link-local addresses on `ppp0` |
+| 2 | DHCPv6 client | tests on the PC with recorded and broken messages. On the unit: a prefix from the lab server, renewed, and released at a logout |
+| 3 | prefix to the router | a PC as the router gets the whole prefix, and a ping to the server |
+| 4 | firewall and MSS | the unit is closed from the PON over IPv6, a wrong source address does not get out, TCP both ways |
+| 5 | changes | new session with another prefix, server without IPv6, power cut |
+| 6 | routing engine | IPv4 in the hardware as fast as before while IPv6 runs over the CPU, rate of IPv6 measured |
+
+After that: Internet over IPv6 in the lab, then the Unifi line. IPv6 in the hardware is a question for a
+research session.
