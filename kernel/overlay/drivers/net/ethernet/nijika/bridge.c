@@ -194,7 +194,9 @@ static void add_vlan(struct image *w, const struct nj_rule *r)
 }
 
 /* The VLAN of the PPPoE client: from the PON to the CPU, with its tag, and to no other port.
- * The host port does not get into it: its frames have no flow.
+ * The host port does not get into it: its frames have no flow. Frames without a tag are those
+ * of the router behind this unit, so the PON has no part in them: a DHCP server there would
+ * answer the router too. Tagged frames of the other VLANs stay in the bridge.
  */
 static unsigned int add_cpu(const struct nj_bridge *b, struct image *w, unsigned int row)
 {
@@ -209,12 +211,19 @@ static unsigned int add_cpu(const struct nj_bridge *b, struct image *w, unsigned
 	r.down = 0;
 	r.up = NJ_NO_FLOW;
 	encode(&r, &w->row[row + 1]);
+	r.ctag = NJ_TAG_NO;
+	r.vid = -1;
+	encode(&r, &w->row[row + 2]);
+	r.down = 1;
+	e = &w->row[row + 3];
+	encode(&r, e);
+	e->action[2] &= ~(0xfU << NJ_SW_CF_A2_DS_PMSK_SHIFT);	/* to no port */
 	w->vlan[w->vlans].vid = b->cpu_vlan;
 	w->vlan[w->vlans++].val = NJ_SW_VLAN_ROW(MEMBERS | 1U << PORT_CPU, 0) |
 				  VLAN_SUB_PORTS;
 	w->cpu_vlan = b->cpu_vlan;
 	w->cpu_up = w->up[b->cpu_up].queue == NO_QUEUE ? NO_QUEUE : (u8)b->cpu_up;
-	return row + 2;
+	return row + 4;
 }
 
 /* The session ends when the server gets no LCP. So LCP has a queue of its own in the T-CONT of

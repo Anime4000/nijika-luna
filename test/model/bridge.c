@@ -341,7 +341,8 @@ int main(void)
 	CHECK(!(r[0xf023e8 / 4] >> 1 & 1));
 	x = DOWN(.ctag = 1, .vid = 500, .pri = 6);
 	CHECK(x.to == 8 && x.ctag && x.vid == 500);
-	CHECK(DOWN(.ctag = 1, .vid = 501).to == 1 && DOWN(0).to == 1);
+	CHECK(DOWN(.ctag = 1, .vid = 501).to == 1);
+	CHECK(DOWN(0).to == 0 && UP(0).flow == -1);	/* no tag: the router and this unit only */
 	CHECK(UP(.ctag = 1, .vid = 500).flow == -1 && UP(.ctag = 1, .vid = 400).flow == 0);
 	CHECK(rows[1][500][0] == 0x3f80d && rows[1][400][0] == 0x05);
 	tconts[0] = -1;		/* its flow is off: closed again */
@@ -350,6 +351,7 @@ int main(void)
 	CHECK(nj_bridge_set(&b) == 0 && cpu_role == 500);
 	CHECK(nj_bridge_set(&lab) == 0 && !cpu_role && !(r[0x27004 / 4] & 8) && queue_of(31) == -1);
 	CHECK(DOWN(.ctag = 1, .vid = 500).to == 1 && UP(.ctag = 1, .vid = 500).flow == 0);
+	CHECK(DOWN(0).to == 1 && UP(0).flow == 0);
 
 	/* ---- lists that make no sense do nothing */
 	n = writes;

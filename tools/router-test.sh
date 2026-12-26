@@ -58,6 +58,10 @@ sleep 1
 check "DHCP gives an address" dhcp lease1
 [ -s "$t/lease1" ] || { echo "no address, nothing more to test"; exit 1; }
 cat "$t/lease1"
+# Another DHCP server on the wire: then all below would test the wrong way
+if ! grep -q ' server=198\.51\.100\.1$' "$t/lease1"; then
+	echo "FAIL  this address is not from the unit, nothing more to test"; exit 1
+fi
 gw=$(sed 's/.*router=\([^ ]*\).*/\1/' "$t/lease1")
 mtu=$(sed 's/.*mtu=\([0-9]*\).*/\1/' "$t/lease1")
 case $mtu in ''|*[!0-9]*) mtu=1500 ;; esac

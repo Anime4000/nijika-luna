@@ -19,6 +19,7 @@ OLT == other VLANs == PON port -> rules of the bridge, as before -> host port, w
 |---|---|
 | `pon0` | second network device of the NIC driver. What it sends goes to the PON port on the flow of the PPPoE VLAN, as the answers of OMCI do. It is not there, or down, while the role is off |
 | PON to CPU | closed as today (`switch.md`). The role opens it for one VLAN: a rule down names port 3 (CPU), the isolation lets port 2 to port 3, and the driver takes only the EtherTypes 0x8863 and 0x8864 on that VLAN. Each other frame of the PON is dropped, as before |
+| Untagged frames | with the role on they are only between the router and this unit. The PON gets none and gives none to the host port. Tagged VLANs stay in the bridge |
 | Bridge | `omcid` leaves out the rules of the PPPoE VLAN while the role is on. The flow and the queue of that VLAN come from the same MIB |
 | PPPoE and PPP | the kernel has the data path (`PPP`, `PPPOE`). `pppd` with its PPPoE plug-in does discovery, LCP, login and IPCP |
 | Management | 192.168.1.1 stays on the host port beside 198.51.100.1, while the role is on too |
@@ -174,6 +175,11 @@ M110, 2026-12-27, kernel and programs in the RAM, logs `log/off1-20261227.*` and
 | The server pings 198.51.100.1 and 192.168.1.1 through the session | no answer, engine on and off |
 | The server pings a PC with a management address | engine on: no answer. **CPU: it had an answer.** A rule closes this now, tested again |
 
+- A run of `tools/router-test.sh` got its address from the DHCP server of the lab network, over the
+  untagged bridge beside the role, so it says nothing about the Half-Bridge
+  (`log/router-test-wrong-dhcp-20261227.txt`). Since then the kernel keeps untagged frames of the PON away
+  from the host port while the role is on. Checked: 192.168.1.1 answers, a PC behind the PON does not. The
+  script stops now when the address is not from the unit.
 - Not tested yet: a router with another MAC address, and a wrong source address of the router with the
   engine on. `tools/router-test.sh` does both.
 - With 1492 bytes the CPU routes, about 90 Mbit/s. An ACL rule that sends each TCP SYN to the CPU would
