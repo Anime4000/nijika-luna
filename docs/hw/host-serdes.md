@@ -180,7 +180,24 @@ stock key is tested without a unit (`test/user.sh`). The converter works in mode
 With the image before, the start value 6 led to mode 6, with sync and ping. Mode 6 is for a set
 mode only, so that was a fault of the driver.
 
-Open: mode 8 for 24 h, 20 cuts of the signal, and a host that comes 15 minutes after the boot.
+Mode 8 for 24 h, the same unit and converter at 2.5G, image `77e3c1b`, 2026-12-25 16:56 to
+2026-12-26 16:56, with `tools/host-soak.sh`:
+
+| Item | Result |
+|---|---|
+| Write counter of the host SerDes | 3 at the start and 3 at the end |
+| State, read each minute except in the pauses | 1320 of 1320 with set 8, mode 4 and sync. No restart of the unit |
+| Ping, each second except in the pauses | 77752 answers, none missing. Longest answer 0.59 ms |
+| Load on the unit | 24 restarts of syslogd, klogd, hostport and watchdog with a touch of the settings file, 24 pauses of 5 minutes without ping and SSH |
+
+Not covered by this run:
+
+- The loss of the PON. The image has no PON driver. Repeat with stage 4.
+- The link loss counter of the host. The converter has none that can be read. A loss shorter
+  than the time between two pings, or one in a pause, is not seen on the host side.
+
+Open: mode 8 with a loss of the PON, 20 cuts of the signal, a host that comes 15 minutes after
+the boot, and mode 8 with a host that comes 3 minutes after the stick.
 The converter also powers the stick, so the cuts and the late host
 need another host, for example a router that can switch its SFP port off by command, or a
 board with its own supply.

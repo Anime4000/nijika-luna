@@ -51,6 +51,8 @@
 - Host port, start value test passed on an M110: mode 4 with each value from 0 to 7.
 - Host port: the mode of a host that sends its first frame late is kept for the next boot too.
 - `tools/host-soak.sh`: long run of the host port over SSH.
+- Host port, mode 8 for 24 h on an M110 with image 77e3c1b: no write, no ping without an answer.
+  The part with a loss of the PON is open until stage 4.
 - `docs/hw/board-v2802rh-clone.md`: pins, parts and straps of a DIY ONT box, read in its design
   files. Not checked on a unit. Its 4 MB flash is too small for this firmware.
 - `.gitignore`: `/docs/board/`, the design files of other boards stay local.
