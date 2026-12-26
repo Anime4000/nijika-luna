@@ -81,12 +81,14 @@ bool nj_switch_ready(void) { return true; }
 #include "../../kernel/overlay/drivers/net/ethernet/nijika/bridge.c"
 
 static u32 cpu_role;
-void nj_ponnet_role(u16 vlan, u8 flow)
+static u32 cpu_control;
+void nj_ponnet_role(u16 vlan, u8 flow, u8 control)
 {
 	/* The device takes frames only while all else is ready */
 	if (vlan)
 		CHECK(r[0x27004 / 4] & 8);
 	cpu_role = vlan ? (u32)flow << 16 | vlan : 0;
+	cpu_control = control;
 }
 
 /* gpon.c */
@@ -333,6 +335,10 @@ int main(void)
 	b = lab;
 	b.cpu_vlan = 500; b.cpu_up = 0;
 	CHECK(nj_bridge_set(&b) == 0 && cpu_role == 500 && (r[0x27004 / 4] & 0x7f8) == 0x7f8);
+	/* LCP: the same GEM port and T-CONT, a strict queue that goes before the one of the data */
+	CHECK(cpu_control == 31 && queue_of(0) == 0 && queue_of(31) == 1);
+	CHECK(r[0x706400 / 4 + 31] == r[0x706400 / 4] && tcont_of(1) == tcont_of(0));
+	CHECK(!(r[0xf023e8 / 4] >> 1 & 1));
 	x = DOWN(.ctag = 1, .vid = 500, .pri = 6);
 	CHECK(x.to == 8 && x.ctag && x.vid == 500);
 	CHECK(DOWN(.ctag = 1, .vid = 501).to == 1 && DOWN(0).to == 1);
@@ -342,7 +348,7 @@ int main(void)
 	CHECK(nj_bridge_set(&b) == 1 && !cpu_role && !(r[0x27004 / 4] & 8));
 	tconts[0] = 257;
 	CHECK(nj_bridge_set(&b) == 0 && cpu_role == 500);
-	CHECK(nj_bridge_set(&lab) == 0 && !cpu_role && !(r[0x27004 / 4] & 8));
+	CHECK(nj_bridge_set(&lab) == 0 && !cpu_role && !(r[0x27004 / 4] & 8) && queue_of(31) == -1);
 	CHECK(DOWN(.ctag = 1, .vid = 500).to == 1 && UP(.ctag = 1, .vid = 500).flow == 0);
 
 	/* ---- lists that make no sense do nothing */

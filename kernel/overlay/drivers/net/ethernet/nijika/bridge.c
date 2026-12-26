@@ -41,6 +41,7 @@ struct image {		/* what is in the hardware, or should be */
 	u16 cpu_vlan;
 	u8 vlans;
 	u8 cpu_up;		/* NO_QUEUE: its flow is off */
+	u8 cpu_ctl;		/* flow for LCP, login and discovery */
 };
 
 static DEFINE_MUTEX(bridge_lock);	/* all below, and the table engine of the switch */
@@ -48,6 +49,10 @@ static struct image *have, *want;
 static u32 mac_seen;
 static bool started, broken;
 static u32 calls, changes, waiting;
+
+/* For l34.c, which uses the same table engine */
+void nj_bridge_lock(void) { mutex_lock(&bridge_lock); }
+void nj_bridge_unlock(void) { mutex_unlock(&bridge_lock); }
 
 static bool vid_ok(int vid) { return vid >= 0 && vid <= 4094; }
 
@@ -212,6 +217,28 @@ static unsigned int add_cpu(const struct nj_bridge *b, struct image *w, unsigned
 	return row + 2;
 }
 
+/* The session ends when the server gets no LCP. So LCP has a queue of its own in the T-CONT of
+ * the data, the last strict one, which goes first. It is the last flow, on the same GEM port.
+ */
+static void add_control(const struct nj_bridge *b, struct image *w, unsigned int next[2])
+{
+	u8 data = w->up[b->cpu_up].queue, last = NJ_BRIDGE_UP - 1;
+	unsigned int group, q;
+
+	w->cpu_ctl = (u8)b->cpu_up;
+	if (data == NO_QUEUE || b->ups == NJ_BRIDGE_UP)
+		return;
+	group = data / NJ_SW_PONQ_GROUP_QUEUES;
+	if (next[group] == NJ_SW_PONQ_GROUP_QUEUES)
+		return;
+	q = group * NJ_SW_PONQ_GROUP_QUEUES + next[group]++;
+	w->queue[q].used = 1;
+	w->queue[q].tcont = w->queue[data].tcont;
+	w->up[last].gem = b->up[b->cpu_up].gem;
+	w->up[last].queue = (u8)q;
+	w->cpu_ctl = last;
+}
+
 /* The list as the hardware would hold it. The number of queues that wait, or an error. */
 static int plan(const struct nj_bridge *b, struct image *w)
 {
@@ -242,6 +269,8 @@ static int plan(const struct nj_bridge *b, struct image *w)
 		if (w->up[i].queue != NO_QUEUE)
 			w->up[i].gem = b->up[i].gem;
 	}
+	if (b->cpu_vlan)
+		add_control(b, w, next);
 	for (i = 0; i < b->downs; i++) {
 		w->down[i].gem = b->down[i].gem;
 		w->down[i].type = b->down[i].multicast ? TYPE_MULTICAST : TYPE_ETHERNET;
@@ -296,21 +325,22 @@ static void cpu_way(const struct image *m)
 	bool open = m->cpu_vlan && m->cpu_up != NO_QUEUE;
 
 	if (!open)
-		nj_ponnet_role(0, 0);
+		nj_ponnet_role(0, 0, 0);
 	nj_switch_update(ISOLATION_2_3, PON_TO_CPU, open ? PON_TO_CPU : 0);
 	if (open)
-		nj_ponnet_role(m->cpu_vlan, m->cpu_up);
+		nj_ponnet_role(m->cpu_vlan, m->cpu_up, m->cpu_ctl);
 }
 
 /* First off with the old flows and queues, then the new ones, then the rules that use them */
 static int apply(void)
 {
-	bool cpu_moved = have->cpu_vlan != want->cpu_vlan || have->cpu_up != want->cpu_up;
+	bool cpu_moved = have->cpu_vlan != want->cpu_vlan || have->cpu_up != want->cpu_up ||
+			 have->cpu_ctl != want->cpu_ctl;
 	unsigned int i, flows = 0;
 	int rc = 0;
 
 	if (cpu_moved) {
-		nj_ponnet_role(0, 0);
+		nj_ponnet_role(0, 0, 0);
 		nj_switch_update(ISOLATION_2_3, PON_TO_CPU, 0);
 	}
 
@@ -466,8 +496,8 @@ static int bridge_show(struct seq_file *s, void *v)
 					   have->row[i].rule[0], have->row[i].rule[1],
 					   have->row[i].mask[0], have->row[i].mask[1],
 					   have->row[i].action[1], have->row[i].action[2]);
-		seq_printf(s, "cpu_vlan %u flow %u\nvlan_other 0x%x\n", have->cpu_vlan,
-			   have->cpu_up, have->vlan_other);
+		seq_printf(s, "cpu_vlan %u flow %u control %u\nvlan_other 0x%x\n", have->cpu_vlan,
+			   have->cpu_up, have->cpu_ctl, have->vlan_other);
 		for (i = 0; i < have->vlans; i++)
 			seq_printf(s, "vlan %u 0x%x\n", have->vlan[i].vid, have->vlan[i].val);
 	}

@@ -17,13 +17,14 @@
 #include <linux/skbuff.h>
 
 #include "bridge.h"
+#include "l34.h"
 #include "nic.h"
 #include "nic_hw.h"
 
 #define PON_MTU		(ETH_DATA_LEN + 8)	/* PPPoE with 1500 bytes inside */
 
 static struct net_device *pon;
-/* 0: off. Else the VLAN, and the flow in the bits from 16 on */
+/* 0: off. Else the VLAN, the flow in the bits from 16 on, that for control from 24 on */
 static u32 role;
 static u32 taken, refused, not_sent;
 
@@ -77,11 +78,11 @@ static netdev_tx_t pon_xmit(struct sk_buff *skb, struct net_device *dev)
 		  (ntohs(h->h_vlan_TCI) & VLAN_VID_MASK) == (now & VLAN_VID_MASK) &&
 		  is_pppoe(h->h_vlan_encapsulated_proto);
 
-	/* To the PON port on the flow of the VLAN, as an answer of OMCI goes on its flow */
+	/* To the PON port on a flow of the VLAN, as an answer of OMCI goes on its flow */
 	tx.opts1 = NJ_TXD_BIT25 | NJ_TXD_NO_LEARN | NJ_TXD_PORT_SEL;
 	tx.opts2 = NJ_TXD_TAGGED | NJ_TXD_BIT19;
 	tx.opts3 = (1U << NJ_NIC_PON_PORT) << NJ_TXD_PORTS_SHIFT |
-		   (now >> 16 & NJ_TXD_GEM_MASK) << NJ_TXD_GEM_SHIFT;
+		   (now >> (ok && !is_data(skb) ? 24 : 16) & NJ_TXD_GEM_MASK) << NJ_TXD_GEM_SHIFT;
 	if (ok && !skb_put_padto(skb, ETH_ZLEN)) {
 		if ((!is_data(skb) || nj_nic_tx_room()) &&
 		    !nj_nic_tx_words(skb->data, (unsigned short)skb->len, &tx)) {
@@ -99,15 +100,29 @@ static netdev_tx_t pon_xmit(struct sk_buff *skb, struct net_device *dev)
 	return NETDEV_TX_OK;
 }
 
-void nj_ponnet_role(u16 vlan, u8 flow)
+/* With nj_bridge_lock(). A change takes the session from the routing engine: its entries name
+ * the VLAN and the flow.
+ */
+void nj_ponnet_role(u16 vlan, u8 flow, u8 control)
 {
+	u32 now = vlan ? (u32)control << 24 | (u32)flow << 16 | vlan : 0;
+
+	if (now != role)
+		nj_l34_off();
 	if (!pon)
 		return;
-	WRITE_ONCE(role, vlan ? (u32)flow << 16 | vlan : 0);
+	WRITE_ONCE(role, now);
 	if (vlan)
 		netif_carrier_on(pon);
 	else
 		netif_carrier_off(pon);
+}
+
+bool nj_ponnet_get(u16 *vlan, u8 *flow)
+{
+	*vlan = role & VLAN_VID_MASK;
+	*flow = (u8)(role >> 16);
+	return role;
 }
 
 static int pon_open(struct net_device *dev)
@@ -134,8 +149,8 @@ static int pon_show(struct seq_file *s, void *v)
 {
 	u32 now = READ_ONCE(role);
 
-	seq_printf(s, "vlan %u\nflow %u\ntaken %u\nrefused %u\nnot_sent %u\n",
-		   now & VLAN_VID_MASK, now >> 16, taken, refused, not_sent);
+	seq_printf(s, "vlan %u\nflow %u\ncontrol %u\ntaken %u\nrefused %u\nnot_sent %u\n",
+		   now & VLAN_VID_MASK, now >> 16 & 0xff, now >> 24, taken, refused, not_sent);
 	return 0;
 }
 

@@ -7,8 +7,15 @@
 /* The number of queues that wait, or an error */
 int nj_bridge_set(const struct nj_bridge *want);
 
-/* ponnet.c. The PPPoE client of this unit has this VLAN and flow. 0: none */
-void nj_ponnet_role(u16 vlan, u8 flow);
+/* ponnet.c. The PPPoE client of this unit has this VLAN and flow, and a flow for all that is
+ * not IP. 0: none
+ */
+void nj_ponnet_role(u16 vlan, u8 flow, u8 control);
+/* The VLAN and the flow that are set. False: off */
+bool nj_ponnet_get(u16 *vlan, u8 *flow);
+/* The bridge, its tables and the routing engine */
+void nj_bridge_lock(void);
+void nj_bridge_unlock(void);
 
 /* gpon.c. Data GEM ports: rows 0 to 63 of the table. type 0 takes a row out. */
 int nj_gpon_data_port(unsigned int row, u16 gem, u8 type);

@@ -55,7 +55,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|quote|options|end_old|pppoe-ctl|logger|run-c|say|clock|value'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|quote|options|end_old|wanted|pppoe-ctl|logger|run-c|say|clock|value'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -186,6 +186,28 @@ frames() { # RFC 2516 and RFC 1661. No answer: the exit code is 1
 		pppoe-ctl nothing 2>/dev/null; [ $? = 2 ]'
 }
 check "pppoe-ctl: frames, and wrong arguments" frames
+
+offload() { # the line for the engine, from made-up state files
+	shell 'mount -t tmpfs none /var && mkdir -p /var/x
+		sed -e "s#^state=.*#state=/var/x/state#; s#^leases=.*#leases=/var/x/leases#" \
+			-e "s#/proc/net/pppoe#/var/x/pppoe#; /^until/,\$d" /etc/init.d/offload >/var/x/f
+		mode=auto; . /var/x/f
+		is() { [ "$(wanted)" = "$1" ] || { echo "$(wanted), not $1"; exit 1; }; }
+		is off
+		printf "Id  Address  Device\n0000001A 02:00:00:00:00:09  pon0.500\n" >/var/x/pppoe
+		is off
+		printf "ST=up\nWANIP=100.64.0.2\nMTU=1500\n" >/var/x/state
+		is off
+		echo "300 02:00:00:00:00:55 100.64.0.2 0 -" >/var/x/leases
+		is "0000001A 02:00:00:00:00:09 100.64.0.2 02:00:00:00:00:55 1500"
+		printf "ST=up\nWANIP=100.64.0.2\nMTU=1492\n" >/var/x/state
+		is off
+		mode=on
+		is "0000001A 02:00:00:00:00:09 100.64.0.2 02:00:00:00:00:55 1492"
+		printf "ST=down\nWANIP=100.64.0.2\nMTU=1500\n" >/var/x/state
+		is off'
+}
+check "offload: which session goes to the switch" offload
 
 # The same test as on the PC: byte order and libc
 check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid

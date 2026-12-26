@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Test of l34.c. The model has the tables of docs/hw/l34.md behind the command register. The
- * driver may write the command register only, and only a read command.
+ * Test of l34.c. The model has the tables of docs/hw/l34.md behind the command register, the
+ * L2 table and the classifier rows. The words checked here are those that forwarded on a unit.
  */
 #include "kernel.h"
 
@@ -11,9 +11,6 @@ static size_t len;
 int failures;
 typedef uint16_t u16;
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
-#define DEFINE_MUTEX(x) int x
-#define mutex_lock(x) CHECK(!(*(x))++)
-#define mutex_unlock(x) ((*(x))--)
 struct seq_file { int i; };
 #define seq_printf(s, ...) (len += (size_t)snprintf(out + len, sizeof(out) - len, __VA_ARGS__))
 #define proc_create_single(n, m, d, f) ((void)(f))
@@ -21,54 +18,242 @@ struct seq_file { int i; };
 u32 readl(const void *a) { (void)a; return 0; }
 void writel(u32 v, void *a) { (void)v; (void)a; }
 
-static u32 command, data[4], commands;
-static bool stuck;
+static u32 table[16][128][4], in[5], data[5], command_reg, control = 0x64000020, master = 4;
+static u32 classify_setup = 0x1009, parts[2], l2_words[3], l2_status, writes;
+static struct { u32 w0, w1, port; bool valid; } l2[2048];
+static int locked;
+static u32 fail_type = 99, fail_entry;		/* this entry reads back wrong */
+static bool stuck, l2_full;
+
+static void l2_command(u32 v)
+{
+	u32 row = (l2_words[0] ^ l2_words[0] >> 11) & 0x3ff;
+
+	CHECK(v == (1u << 31 | 1u << 3));
+	if (l2_words[2] >> 13 & 1) {
+		CHECK((l2_words[1] >> 30 & 1) && (l2_words[2] >> 9 & 1) && (l2_words[2] >> 3 & 7) == 1);
+		if (l2_full) { l2_status = 0; return; }
+	}
+	l2[row].w0 = l2_words[0];
+	l2[row].w1 = l2_words[1] & 0xffff;
+	l2[row].port = l2_words[2] >> 1 & 3;
+	l2[row].valid = l2_words[2] >> 13 & 1;
+	l2_status = 1u << 12 | row;
+}
 u32 nj_switch_read(u32 off)
 {
 	if (off >= 0x800108 && off < 0x800118)
 		return data[(off - 0x800108) / 4];
-	CHECK(off == 0x1106c || off == 0x800010 || off == 0x80002c || off == 0x800100 || off == 0x800200);
-	return off == 0x800100 ? command : off;
+	switch (off) {
+	case 0x1106c: return master;
+	case 0x800010: return control;
+	case 0x800100: return command_reg;
+	case 0x12004: return l2_status;
+	case 0x1600c: return classify_setup;
+	case 0x80002c: case 0x800200: return 0;
+	}
+	CHECK(!"a register that is not known");
+	return 0;
 }
 void nj_switch_write(u32 off, u32 v)
 {
-	int i;
+	u32 type = v >> 16 & 0xf, entry = v & 0xffff;
 
-	CHECK(off == 0x800100 && (v & 0xfff00000) == 1u << 25 && !(command >> 24));
-	command = v;
-	commands++;
-	for (i = 0; i < 4; i++)
-		data[i] = (v & 0xfffff) << 8 | (u32)i;
-	if (!stuck)
-		command &= ~(1u << 25);
+	writes++;
+	CHECK(locked == 1);
+	if (off >= 0x80011c && off < 0x80012c) {
+		CHECK(!(command_reg >> 24));
+		in[(off - 0x80011c) / 4] = v;
+	} else if (off >= 0x12008 && off < 0x12014) {
+		l2_words[(off - 0x12008) / 4] = v;
+	} else if (off == 0x12000) {
+		l2_command(v);
+	} else if (off == 0x16038 || off == 0x1603c) {
+		parts[(off - 0x16038) / 4] = v;
+	} else if (off == 0x800100) {
+		CHECK(entry < 128 && !(command_reg >> 24));
+		if (stuck) { command_reg = v; return; }
+		if (v >> 24 & 1) {
+			/* An entry never changes while the engine is on */
+			CHECK(!(master & 1));
+			memcpy(table[type][entry], in, 16);
+		} else {
+			memcpy(data, table[type][entry], 16);
+			if (type == fail_type && entry == fail_entry)
+				data[0] ^= 1;
+		}
+	} else {
+		CHECK(!"a register that is not known");
+	}
+}
+void nj_switch_update(u32 off, u32 mask, u32 val)
+{
+	u32 *r = off == 0x1106c ? &master : off == 0x800010 ? &control :
+		 off == 0x1600c ? &classify_setup : NULL;
+
+	writes++;
+	CHECK(r && locked == 1);
+	if (r)
+		*r = (*r & ~mask) | (val & mask);
 }
 int nj_switch_wait(u32 off, u32 mask, u32 want, unsigned int delay, unsigned int us, u32 *last)
 {
-	(void)delay; (void)us; (void)last;
-	return (nj_switch_read(off) & mask) == want ? 0 : -ETIMEDOUT;
+	u32 v = nj_switch_read(off);
+
+	(void)delay; (void)us;
+	if (last)
+		*last = v;
+	return (v & mask) == want ? 0 : -ETIMEDOUT;
 }
 bool nj_switch_ready(void) { return true; }
+void nj_bridge_lock(void) { CHECK(!locked++); }
+void nj_bridge_unlock(void) { locked--; }
+
+#include "../../kernel/overlay/drivers/net/ethernet/nijika/switch_dal.h"
+static struct nj_sw_cf_entry rows[2];
+int nj_sw_cf_write(u32 row, const struct nj_sw_cf_entry *e, bool first)
+{
+	(void)first;
+	CHECK(row < 2 && !(master & 1));
+	rows[row] = *e;
+	return 0;
+}
+int nj_sw_cf_del(u32 row, bool up)
+{
+	CHECK(row < 2 && (!rows[row].used || rows[row].is_us == up));
+	memset(&rows[row], 0, sizeof(rows[row]));
+	return 0;
+}
 
 #include "../../kernel/overlay/drivers/net/ethernet/nijika/l34.c"
 
+static const struct nj_l34_route good = {
+	.session = 0x16, .mtu = 1500, .vlan = 500, .flow = 5,
+	.own = { 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 }, .server = { 0x02, 0, 0, 0, 0, 0x09 },
+	.router = { 0x02, 0, 0, 0, 0, 0x55 }, .address = 0x64400002,
+	.local = { { 0xc0a80101, 24 }, { 0xc6336401, 32 } }, .locals = 2,
+};
+
+static bool word(u32 type, u32 entry, u32 nr, u32 want)
+{
+	if (table[type][entry][nr] == want)
+		return true;
+	fprintf(stderr, "table %u entry %u word %u: %08x, not %08x\n", type, entry, nr,
+		table[type][entry][nr], want);
+	return false;
+}
+
+static bool empty(void)
+{
+	static const u32 used[] = { 0, 1, 2, 3 };
+	unsigned int t, i, n;
+
+	for (t = 0; t < 4; t++)
+		for (i = 0; i < 128; i++)
+			for (n = 0; n < 4; n++)
+				if (table[used[t]][i][n])
+					return false;
+	for (i = 0; i < 2048; i++)
+		if (l2[i].valid)
+			return false;
+	return !table[13][0][1] && !rows[0].used && !rows[1].used && !(master & 1) &&
+	       !(classify_setup >> 17) && !nj_l34_is_on();
+}
+
+static void bad(struct nj_l34_route r)
+{
+	u32 before = writes;
+
+	CHECK(nj_l34_set(&r) == -EINVAL && writes == before);
+}
+
 int main(void)
 {
+	struct nj_l34_route r = good;
 	struct seq_file s;
+	unsigned int i;
 
+	for (i = 0; i < 128; i++)
+		table[13][i][0] = table[13][i][1] = 0x123 + i;	/* the power-on */
 	CHECK(init() == 0);
 	show_control(&s, NULL);
-	CHECK(strstr(out, "control 0x00800010\n") && commands == 0);
+	CHECK(strstr(out, "control 0x64000020\n") && writes == 0);
+
+	nj_bridge_lock();
+	nj_l34_off();
+	CHECK(writes == 0);		/* it was not on */
+	r.mtu = 1501; bad(r); r = good;
+	r.vlan = 0; bad(r); r = good;
+	r.session = 0; bad(r); r = good;
+	r.router[0] = 1; bad(r); r = good;
+	r.local[1].address = r.address; bad(r); r = good;
+	r.locals = 5; bad(r); r = good;
+	r.local[0].prefix = 0; bad(r); r = good;
+
+	CHECK(nj_l34_set(&good) == 0 && nj_l34_is_on());
+	CHECK(master == 5 && control == 0x04801e20 && classify_setup == 0x1e1009);
+	CHECK(parts[0] == 0x3f && parts[1] == 0x3f);
+	CHECK(word(1, 0, 0, 0x16));
+	/* The two halves of the default route, the router, 192.168.1.1, its subnet, 198.51.100.1 */
+	CHECK(word(0, 0, 0, 0) && word(0, 0, 1, 0x20e0));
+	CHECK(word(0, 2, 0, 0x80000000) && word(0, 2, 1, 0x20e0));
+	CHECK(word(0, 1, 0, 0x64400002) && word(0, 1, 1, 0x2bf));
+	CHECK(word(0, 3, 0, 0xc0a80101) && word(0, 3, 1, 0x33f));
+	CHECK(word(0, 4, 0, 0xc0a80100) && word(0, 4, 1, 0x337));
+	CHECK(word(0, 5, 0, 0xc6336401) && word(0, 5, 1, 0x23f));
+	/* VLAN 500 with its tag and MTU 1500, and the host port */
+	CHECK(word(3, 0, 0, 0x688aa3e9) && word(3, 0, 1, 0xe0422446) && word(3, 0, 2, 0x40bb9) &&
+	      word(3, 0, 3, 0x80000));
+	CHECK(word(3, 1, 0, 0x688aa001) && word(3, 1, 2, 0x40bb9) && word(3, 1, 3, 0));
+	/* Next hop and ARP name the rows of the two addresses in the L2 table */
+	i = table[2][0][0] >> 8 & 0x7ff;
+	CHECK((table[2][0][0] & ~(0x7ffu << 8)) == 0x100001 && l2[i].valid && l2[i].w0 == 9 && l2[i].port == 2);
+	i = table[13][0][1] >> 1;
+	CHECK(word(13, 0, 0, 0x64400002) && (table[13][0][1] & 1) && l2[i].valid && l2[i].w0 == 0x55 &&
+	      l2[i].port == 0 && l2[i].w1 == 0x200);
+	for (i = 1; i < 128; i++)
+		CHECK(!table[13][i][0] && !table[13][i][1]);
+	CHECK(rows[0].is_us && rows[0].rule[0] == 0x400 && !rows[0].rule[1] && rows[0].mask[0] == 0xf100 &&
+	      rows[0].mask[1] == 0x80000000 && !rows[0].action[1] && rows[0].action[2] == 0x05800000);
+	CHECK(!rows[1].is_us && rows[1].rule[0] == 0x400 && rows[1].rule[1] == 0x80000000 &&
+	      rows[1].mask[0] == 0xf000 && !rows[1].mask[1] && rows[1].action[1] == 5 &&
+	      rows[1].action[2] == 0x88000004);
+
+	/* Another session and router: nothing of the old one stays */
+	r.session = 0x17;
+	r.router[5] = 0x66;
+	CHECK(nj_l34_set(&r) == 0 && nj_l34_is_on() && word(1, 0, 0, 0x17));
+	for (i = 0, len = 0; i < 2048; i++)
+		len += l2[i].valid;
+	CHECK(len == 2);
+	nj_l34_off();
+	CHECK(empty());
+
+	/* An error at any place leaves the engine off and empty */
+	for (i = 0; i < 6; i++) {
+		static const struct { u32 type, entry; } at[] = {
+			{ 1, 0 }, { 2, 0 }, { 13, 0 }, { 0, 5 }, { 3, 0 }, { 3, 1 } };
+
+		fail_type = at[i].type;
+		fail_entry = at[i].entry;
+		CHECK(nj_l34_set(&good) == -EIO && !nj_l34_is_on() && !(master & 1));
+		fail_type = 99;
+		CHECK(!rows[0].used && !rows[1].used);
+	}
+	l2_full = true;
+	CHECK(nj_l34_set(&good) == -ENOSPC && empty());
+	l2_full = false;
+	CHECK(nj_l34_set(&good) == 0);
+	stuck = true;			/* the engine does not answer any more */
+	CHECK(nj_l34_set(&good) < 0 && !nj_l34_is_on() && !(master & 1));
+	stuck = false;
+	command_reg = 0;
+	CHECK(nj_l34_set(&good) == 0);
+	nj_l34_off();
+	CHECK(empty());
+	nj_bridge_unlock();
 	len = 0;
 	show_tables(&s, NULL);
-	CHECK(commands == 16 + 8 + 16 + 16 + 128);
-	CHECK(strstr(out, "route 15 00000f00 00000f01\n"));
-	CHECK(strstr(out, "interface 2 03000200 03000201 03000202 03000203\n"));
-	CHECK(strstr(out, "arp 127 0d007f00 0d007f01\n"));
-	stuck = true;
-	len = 0;
-	show_tables(&s, NULL);
-	CHECK(strstr(out, "no answer") && commands == 185);
-	show_tables(&s, NULL);		/* the command still runs: no second one */
-	CHECK(commands == 185);
+	CHECK(strstr(out, "interface 15 00000000 00000000 00000000 00000000\n") && !locked);
 	return !!failures;
 }

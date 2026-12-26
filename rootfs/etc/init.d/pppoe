@@ -24,6 +24,11 @@ rm -f $run/session $run/was_up $run/mtu_1492
 iptables -P FORWARD DROP || stop "no firewall, so no session"
 iptables -C INPUT -i ppp+ -j DROP 2>/dev/null || iptables -A INPUT -i ppp+ -j DROP ||
 	stop "no firewall, so no session"
+# The rules of pppoe-half-bridge let all from the PPPoE side to the host port. The management
+# subnet is there too, so this one comes before them.
+iptables -t mangle -C FORWARD -i ppp+ -d 192.168.1.0/24 -j DROP 2>/dev/null ||
+	iptables -t mangle -A FORWARD -i ppp+ -d 192.168.1.0/24 -j DROP ||
+	stop "no firewall, so no session"
 echo 1 >/proc/sys/net/ipv4/ip_forward
 
 # omcid gives the VLAN to the CPU as soon as the OLT has set it up

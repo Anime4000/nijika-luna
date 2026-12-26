@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* The routing engine: one PPPoE session, one router behind the host port. docs/hw/l34.md */
+#ifndef NJ_L34_H
+#define NJ_L34_H
+
+#include <linux/types.h>
+
+#define NJ_L34_LOCALS	4
+
+struct nj_l34_route {
+	u16 session, mtu, vlan;
+	u8 flow;		/* upstream flow of the VLAN */
+	u8 own[6];		/* MAC address of this unit, on both sides */
+	u8 server[6], router[6];
+	u32 address;		/* of the session, and now of the router */
+	struct { u32 address; u8 prefix; } local[NJ_L34_LOCALS];	/* of the host port */
+	u8 locals;
+};
+
+/* Both with nj_bridge_lock() held. An error of set leaves the engine off, so the CPU routes. */
+int nj_l34_set(const struct nj_l34_route *r);
+void nj_l34_off(void);
+bool nj_l34_is_on(void);
+
+#endif

@@ -1,0 +1,59 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Gives the PPPoE session of the Half-Bridge to the routing engine of the switch, and follows a
+# new session, address or router. Without all of it the CPU routes. init starts this again
+# when it ends.
+#
+# OFFLOAD=auto (default): with 1500 bytes. The engine does not change the MSS of TCP, which a
+# session with 1492 bytes needs. OFFLOAD=on: with 1492 too, then the router has to do it.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+conf=/etc/config/nijika/settings
+engine=/proc/nijika_l34_route
+state=/var/run/halfbridge/state
+leases=/var/run/halfbridge/leases
+log() { logger -t offload "$*"; }
+value() { sed -n "s/^$1=//p" $conf 2>/dev/null | head -n 1; }
+
+# What the engine should have: the line for it, or off
+wanted() {
+	ST="" WANIP="" MTU="" dev=""	# it runs in a shell of its own
+	read -r sid server dev <<X
+$(sed -n 's/  */ /g; 2p' /proc/net/pppoe 2>/dev/null)
+X
+	if [ -z "$dev" ] || [ ! -f $state ]; then echo off; return; fi
+	while IFS='=' read -r k v; do
+		case $k in ST) ST=$v ;; WANIP) WANIP=$v ;; MTU) MTU=$v ;; esac
+	done <$state
+	if [ "$ST" != up ] || [ -z "$WANIP" ]; then echo off; return; fi
+	if [ "$MTU" != 1500 ] && [ "$mode" != on ]; then echo off; return; fi
+	# The router: as the kernel sees it now, else as it asked for its address
+	mac=$(ip neigh show "$WANIP" dev eth0 2>/dev/null | sed -n 's/.* lladdr \([^ ]*\).*/\1/p')
+	[ -n "$mac" ] || mac=$(awk -v a="$WANIP" '$3 == a { m = $2 } END { print m }' $leases 2>/dev/null)
+	[ -n "$mac" ] || { echo off; return; }
+	echo "$sid $server $WANIP $mac $MTU"
+}
+
+until [ -S /dev/log ]; do sleep 1; done
+mode=$(value OFFLOAD)
+if [ "$(value HALF_BRIDGE)" != on ] || [ "$mode" = off ] || [ ! -e $engine ]; then
+	[ ! -e $engine ] || echo off >$engine
+	exec sleep 3600
+fi
+trap 'echo off >$engine; exit 0' TERM INT
+failed=""
+while :; do
+	want=$(wanted)
+	if [ "$want" != "$(cat $engine)" ] && [ "$want" != "$failed" ]; then
+		# After an error the same line is not tried again
+		if echo "$want" >$engine 2>/dev/null; then
+			failed=""
+			if [ "$want" = off ]; then log "the CPU routes"; else log "the switch routes, MTU ${want##* }"; fi
+		else
+			failed=$want
+			log "the switch did not take the session, the CPU routes"
+		fi
+	fi
+	sleep 2 &
+	wait $!
+done

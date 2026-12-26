@@ -41,6 +41,7 @@ that a password is set, never the password.
 | `PPPOE_USER`, `PPPOE_PASSWORD` | account | in `pppoe` |
 | `PPPOE_PADT` | `off`: do not end the old session | in `pppoe` |
 | `PPPOE_MTU` | `1492`: do not ask for 1500 | in `pppoe` |
+| `OFFLOAD` | `auto`, the default: the switch routes a session with 1500 bytes. `on`: one with 1492 too, and the router has to set the MSS. `off`: the CPU routes | in `offload` |
 | `HALF_BRIDGE_DNS` | name servers for the router. Empty: those of the ISP | in `halfbridge` |
 
 ## First session
@@ -64,7 +65,7 @@ M110 on the lab OLT, 2026-12-27. Kernel, `omcid`, `pppd` and `iptables` in the R
 
 ## Services
 
-init starts two services. Without `HALF_BRIDGE=on` both do nothing.
+init starts three services. Without `HALF_BRIDGE=on` they do nothing.
 
 | Service | Work |
 |---|---|
@@ -73,6 +74,7 @@ init starts two services. Without `HALF_BRIDGE=on` both do nothing.
 
 - `pppd` runs `ip-up` and `ip-down` in `/usr/libexec/nijika`. They write `/var/run/nijika/session` and
   `down`, which the adapter `nijika-luna` reads.
+- `offload` looks every 2 s, see "Offload".
 - Before the first session nothing is forwarded, and nothing from a PPP device reaches the unit.
   Without the firewall there is no session.
 - The management address answers on the host port for its own subnet only. A rule sends that subnet to
@@ -122,6 +124,7 @@ A PC as the router, `tools/router-test.sh`, on the same unit and day. MTU 1492. 
 | Old session at the server | `ip-up` keeps session number and server on the flash, `/etc/config/nijika/pppoe_session`, one write for each session. Before each login a PADT for it goes out from the same MAC address. `PPPOE_PADT=off` turns it off |
 | 1500 bytes | after the login an LCP echo of 1500 bytes. When it does not come back three times, the session starts again with 1492, until the next start of the service |
 | Refused login | 5, 10, 20, 40, 60 s |
+| LCP under a full upload | LCP, login and discovery have an upstream flow and a queue of their own, on the GEM port and T-CONT of the data. The queue is the last strict one, so it goes first |
 | Full send ring | the last 4 of 32 places are for discovery, LCP and OMCI. Data waits or is dropped before |
 
 Checked on the M110, 2026-12-27, kernel and programs in the RAM, logs `log/hb2-20261227.*` and
@@ -148,6 +151,34 @@ Checked on the M110, 2026-12-27, kernel and programs in the RAM, logs `log/hb2-2
 | Session | the same number before and after, `not_sent` 0 |
 | 1500 bytes to the Internet | no answer. The uplink of the lab has 1492: a PC without the unit gets the same |
 | SSH at 198.51.100.1 | failed, the server was started before the setting was there. Later from `tools/router-lab.sh`: works |
+
+## Offload
+
+The service `offload` writes the session to `/proc/nijika_l34_route`: session number and server from
+`/proc/net/pppoe`, the address and MTU from pppoe-half-bridge, the router from the neighbour table or from
+its DHCP lease. The kernel adds VLAN, flow and its own addresses, writes the entries of `hw/l34.md`,
+reads each one back and starts the engine. After any error the engine is off and the CPU routes.
+
+The engine goes off at once when `pppd` ends a session (`ip-down`) and when the VLAN or its flow change,
+and after 2 s at most when `pppd` was killed or the router changed.
+
+M110, 2026-12-27, kernel and programs in the RAM, logs `log/off1-20261227.*` and `log/off2-20261227.*`:
+
+| Case | Result |
+|---|---|
+| Rate, TCP with 4 streams | 938 Mbit/s up, 886 down, 82 percent of the CPU idle. The lab has 1 Gbit/s |
+| Logout, `pppd` killed | engine off, then on with the new session number |
+| Service stopped, started | engine off, on |
+| LCP echo of 1500 bytes, 15 s of full load through the session | 870 up and 925 down, none lost, 30 ms at most |
+| LCP echo while bridge traffic fills the PON (1.19 Gbit/s, 16 and 32 streams) | **without the queue for LCP 5 of 887 lost, with it none of 3152**, 30 ms at most |
+| The server pings 198.51.100.1 and 192.168.1.1 through the session | no answer, engine on and off |
+| The server pings a PC with a management address | engine on: no answer. **CPU: it had an answer.** A rule closes this now, tested again |
+
+- Not tested yet: a router with another MAC address, and a wrong source address of the router with the
+  engine on. `tools/router-test.sh` does both.
+- With 1492 bytes the CPU routes, about 90 Mbit/s. An ACL rule that sends each TCP SYN to the CPU would
+  change that. The layout for the TCP flags is not known here, and openwrt-rtl960xc reports that its own trap
+  rule never matched on this chip.
 
 ## Size
 

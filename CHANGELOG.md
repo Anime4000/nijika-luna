@@ -110,8 +110,11 @@
 - PPPoE session rules: a PADT ends the old session before a login, an LCP echo checks 1500 bytes and the
   session goes back to 1492 without an answer, and control frames keep places in the send ring. New
   program `pppoe-ctl`.
-- L34 on an M110: PPPoE and a route without NAT together in the hardware, 937 Mbit/s up and 871 down with
-  the CPU idle. With the lab tool only, the image does not use it yet. `docs/hw/l34.md`.
+- PPPoE Half-Bridge in the hardware: a driver for the routing engine and the service `offload`, which
+  follows the session. 938 Mbit/s up and 886 down on an M110, over the CPU it was 102 and 88. Setting
+  `OFFLOAD`. With 1492 bytes the CPU routes, unless `OFFLOAD=on`.
+- LCP has an upstream queue of its own that goes first, so a full PON does not end the session.
+- Fixed: over the CPU the PPPoE side reached devices with a management address on the host port.
 - `NIJIKA_L34_LAB`, off in the image: writes single entries of the routing engine for tests.
   `tools/router-lab.sh`: a PC as a router that stays.
 - `docs/hw/l34.md`, and a view of the routing engine in `/proc/nijika_l34` and `nijika_l34_tables`. It

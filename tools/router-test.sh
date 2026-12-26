@@ -17,7 +17,7 @@ if [ -z "$dev" ] || [ ! -d "/sys/class/net/$dev" ]; then
 	sed -n '3,13s/^# \{0,1\}//p' "$0"; exit 2
 fi
 [ "$(id -u)" = 0 ] || { echo "root is needed: sudo $0 $*"; exit 2; }
-for c in ip busybox ping curl iperf3; do command -v $c >/dev/null || { echo "$c is missing"; exit 2; }; done
+for c in ip busybox ping curl iperf3 python3; do command -v $c >/dev/null || { echo "$c is missing"; exit 2; }; done
 ns=nijika-router t=$(mktemp -d) server=""
 ip netns list | grep -q "^$ns\b" && { echo "the namespace $ns exists: ip netns del $ns"; exit 2; }
 finish() { [ -z "$server" ] || kill "$server" 2>/dev/null; ip netns del $ns 2>/dev/null; rm -rf "$t"; }
@@ -70,8 +70,35 @@ check "SSH of the unit at $gw answers" n timeout 5 bash -c "exec 3<>/dev/tcp/$gw
 check "telnet of the unit at $gw is closed" no n timeout 2 bash -c "exec 3<>/dev/tcp/$gw/23"
 check "the management address of the unit is closed for this router" \
 	no n timeout 2 bash -c "exec 3<>/dev/tcp/192.168.1.1/22"
-check "another source address does not get out" \
-	no n sh -c 'ip addr add 192.0.2.77/32 dev lo; ping -c 2 -W 1 -I 192.0.2.77 1.1.1.1'
+
+# What arrives at this PC, once from the right source and once from a wrong one. The engine
+# may take the session a moment after the first packets, so both ways are tested.
+arrives() { # arrives <source address>: 0 when one of 20 packets came
+	python3 - "$peer" "$1" "$ns" <<'X'
+import socket, subprocess, sys
+peer, source, ns = sys.argv[1:]
+r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+r.bind((peer, 5298))
+r.settimeout(2)
+send = ("import socket,sys,time\ns=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\ns.bind((sys.argv[2],0))\n"
+        "for i in range(20):\n s.sendto(b'nijika',(sys.argv[1],5298)); time.sleep(.02)")
+subprocess.run(["ip", "netns", "exec", ns, "python3", "-c", send, peer, source], check=True)
+got = set()
+try:
+    while True:
+        got.add(r.recvfrom(100)[1][0])
+except socket.timeout:
+    pass
+print("came from:", got or "none")
+sys.exit(0 if source in got else 1)
+X
+}
+if [ -n "$peer" ]; then
+	n ip addr add 192.0.2.77/32 dev lo
+	sleep 4
+	check "a packet with the right source address arrives" arrives "$(sed 's/address=\([^ ]*\).*/\1/' "$t/lease1")"
+	check "one with another source address does not" no arrives 192.0.2.77
+fi
 
 host=speed.cloudflare.com
 a=$(getent ahostsv4 $host | awk 'NR == 1 { print $1 }')

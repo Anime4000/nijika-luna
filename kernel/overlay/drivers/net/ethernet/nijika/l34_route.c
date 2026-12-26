@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * /proc/nijika_l34_route: the service "offload" writes here which session the routing engine
+ * takes over, "off" gives it back to the CPU. docs/half-bridge.md
+ *
+ *   <session, hexadecimal> <MAC of the server> <address> <MAC of the router> <MTU>
+ *
+ * The VLAN, the flow and the addresses of this unit come from the kernel itself. A read gives
+ * the line back while the engine routes, else "off".
+ */
+#include <linux/errno.h>
+#include <linux/etherdevice.h>
+#include <linux/inet.h>
+#include <linux/inetdevice.h>
+#include <linux/init.h>
+#include <linux/kernel.h>
+#include <linux/netdevice.h>
+#include <linux/proc_fs.h>
+#include <linux/rtnetlink.h>
+#include <linux/seq_file.h>
+#include <linux/string.h>
+#include <linux/uaccess.h>
+#include <net/net_namespace.h>
+
+#include "bridge.h"
+#include "l34.h"
+#include "switch.h"
+
+static char line[96];	/* what is set, with nj_bridge_lock() */
+
+/* With rtnl. The addresses of the host port, and the MAC address of the unit */
+static int from_kernel(struct nj_l34_route *r)
+{
+	struct net_device *host = __dev_get_by_name(&init_net, "eth0");
+	struct net_device *pon = __dev_get_by_name(&init_net, "pon0");
+	const struct in_ifaddr *a;
+	struct in_device *in;
+
+	if (!host || !pon || !ether_addr_equal(host->dev_addr, pon->dev_addr))
+		return -ENODEV;
+	ether_addr_copy(r->own, host->dev_addr);
+	in = __in_dev_get_rtnl(host);
+	if (!in)
+		return -ENODEV;
+	in_dev_for_each_ifa_rtnl(a, in) {
+		if (r->locals == NJ_L34_LOCALS)
+			return -ENOSPC;
+		r->local[r->locals].address = ntohl(a->ifa_local);
+		r->local[r->locals++].prefix = a->ifa_prefixlen;
+	}
+	return 0;
+}
+
+static int set(const char *s)
+{
+	struct nj_l34_route r = { 0 };
+	u32 session, mtu;
+	char ip[16];
+	__be32 address;
+	int rc;
+
+	if (sscanf(s, "%x %hhx:%hhx:%hhx:%hhx:%hhx:%hhx %15s %hhx:%hhx:%hhx:%hhx:%hhx:%hhx %u",
+		   &session, &r.server[0], &r.server[1], &r.server[2], &r.server[3], &r.server[4],
+		   &r.server[5], ip, &r.router[0], &r.router[1], &r.router[2], &r.router[3],
+		   &r.router[4], &r.router[5], &mtu) != 15 ||
+	    session > 0xffff || mtu > 0xffff || !in4_pton(ip, -1, (u8 *)&address, -1, NULL))
+		return -EINVAL;
+	r.session = (u16)session;
+	r.mtu = (u16)mtu;
+	r.address = ntohl(address);
+	rtnl_lock();
+	rc = from_kernel(&r);
+	rtnl_unlock();
+	if (rc)
+		return rc;
+	nj_bridge_lock();
+	line[0] = 0;
+	rc = nj_ponnet_get(&r.vlan, &r.flow) ? nj_l34_set(&r) : -ENOLINK;
+	if (rc)
+		nj_l34_off();
+	else
+		strscpy(line, s, sizeof(line));
+	nj_bridge_unlock();
+	return rc;
+}
+
+static ssize_t route_write(struct file *f, const char __user *from, size_t n, loff_t *pos)
+{
+	char s[sizeof(line)];
+	int rc = 0;
+
+	if (!n || n >= sizeof(s))
+		return -EINVAL;
+	if (copy_from_user(s, from, n))
+		return -EFAULT;
+	s[n] = 0;
+	strim(s);
+	if (!strcmp(s, "off")) {
+		nj_bridge_lock();
+		nj_l34_off();
+		nj_bridge_unlock();
+	} else {
+		rc = set(s);
+		if (rc)
+			pr_err_ratelimited("nijika-l34: not on (%d), the CPU routes\n", rc);
+	}
+	return rc ? rc : (ssize_t)n;
+}
+
+static int route_show(struct seq_file *s, void *v)
+{
+	nj_bridge_lock();
+	seq_printf(s, "%s\n", nj_l34_is_on() ? line : "off");
+	nj_bridge_unlock();
+	return 0;
+}
+
+static int route_open(struct inode *i, struct file *f)
+{
+	return single_open(f, route_show, NULL);
+}
+
+static const struct proc_ops route_ops = {
+	.proc_open = route_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+	.proc_write = route_write,
+};
+
+static int __init route_init(void)
+{
+	if (!nj_switch_ready())
+		return -ENODEV;
+	proc_create("nijika_l34_route", 0600, NULL, &route_ops);
+	return 0;
+}
+device_initcall(route_init);

@@ -1,8 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# pppd runs this at the end of a session: the file of ip-up goes, and an event file comes.
+# pppd runs this at the end of a session: the switch gives it back, the file of ip-up goes, and
+# an event file comes.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+[ ! -e /proc/nijika_l34_route ] || echo off >/proc/nijika_l34_route
 rm -f /var/run/nijika/session
 : >/var/run/nijika/down
 logger -t pppoe "session down"
