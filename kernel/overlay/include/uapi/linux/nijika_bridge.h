@@ -46,6 +46,10 @@ struct nj_rule {	/* the first one that matches counts */
 
 struct nj_bridge {
 	__u16 queues, ups, downs, rules;
+	/* PPPoE on this unit, 0 is off: frames of this VLAN from the PON go to the CPU and not
+	 * to the host port, before all rules. What the CPU sends goes on this upstream flow.
+	 */
+	__u16 cpu_vlan, cpu_up;
 	struct nj_queue queue[NJ_BRIDGE_QUEUES];
 	struct nj_up up[NJ_BRIDGE_UP];
 	struct nj_down down[NJ_BRIDGE_DOWN];

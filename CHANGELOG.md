@@ -102,4 +102,10 @@
 - `tools/omci-session.py`: makes a test session from a trace of `omcid` or from the PON Logger of
   Peter-PON (`omci_trace --raw`), without passwords.
 - `docs/half-bridge.md`: design, steps and measured kernel sizes of stage 6.
+- PPPoE on the unit: `pon0`, a network device to the PON for one VLAN. From the fibre it takes only PPPoE
+  for its own address. `HALF_BRIDGE=on` and `PPPOE_VLAN` give the VLAN to the unit, all others stay in
+  the bridge. pppd 2.5.5 and iptables 1.8.13, both with checked signatures. First session on an M110 with
+  a lab server. No start script and no DHCP for the router yet. The kernel is 26,029 bytes larger, the
+  rootfs 221,184.
+- `tools/boot-test.py`: locks the serial port, and asks U-Boot again when its prompt does not come.
 - `tools/boot-test.py --ram`: starts a kernel from the RAM over the serial port, without a flash write.

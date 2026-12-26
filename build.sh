@@ -6,7 +6,7 @@
 #     ./build.sh                build the image, then test levels 1 to 4
 #     ./build.sh <step...>      only these steps
 #
-# Steps: toolchain kernel busybox dropbear omcid rootfs image test
+# Steps: toolchain kernel busybox dropbear ppp iptables omcid rootfs image test
 #        test1 test2 test3 test4 (one level each)
 #
 # On the PC it gets the sources (sources.conf) and makes the build root
@@ -71,7 +71,7 @@ in_docker() { # in_docker <step>: this script again, in the build root
 on_pc() {
 	local s pids=() p rc=0
 	mkdir -p dl build/logs build/nijika out
-	for s in TOOLCHAIN LINUX BUSYBOX DROPBEAR; do fetch $s; done
+	for s in TOOLCHAIN LINUX BUSYBOX DROPBEAR PPP IPTABLES; do fetch $s; done
 	ROOT_TAG=nijika-luna-root:$({ cat tools/root/Dockerfile
 		echo "$ROOT_IMAGE $ROOT_SNAPSHOT"; } | sha256sum | cut -c1-12)
 	if ! docker image inspect "$ROOT_TAG" >/dev/null 2>&1; then
@@ -92,10 +92,10 @@ on_pc() {
 		case $s in
 		toolchain) ;;
 		packages)
-			for p in kernel busybox dropbear omcid; do in_docker "$p" & pids+=($!); done
+			for p in kernel busybox dropbear ppp iptables omcid; do in_docker "$p" & pids+=($!); done
 			for p in "${pids[@]}"; do wait "$p" || rc=1; done
 			[ "$rc" = 0 ] || die "a package failed" ;;
-		kernel|busybox|dropbear|omcid|rootfs|image) in_docker "$s" ;;
+		kernel|busybox|dropbear|ppp|iptables|omcid|rootfs|image) in_docker "$s" ;;
 		test1|test2|test4) in_docker "$s" ;;
 		test3) say "test level 3"; sh test/user.sh ;;
 		test) all_tests ;;
@@ -268,6 +268,54 @@ do_dropbear() {
 	cp "$src/dropbearmulti" build/dropbear.elf
 }
 
+do_ppp() {
+	local src=$TOP/build/ppp flags f o=()
+	unpack "$PPP_FILE" "$src"
+	for f in packages/ppp/*.patch; do
+		patch -d "$src" -p1 --batch --forward --fuzz=0 <"$f" >/dev/null || die "$f does not apply"
+	done
+	flags="$(target_flags) -Os -ffunction-sections -fdata-sections -DNIJIKA_PPPOE"
+	flags="$flags -I$TOP/packages/ppp/include -ffile-prefix-map=$src=."
+	cd "$src"
+	# PAP and CHAP with MD5. No plug-in from a file: the program is static.
+	run ppp-configure ./configure --host=mips-linux-uclibc --disable-plugins \
+		--disable-microsoft-extensions --disable-eaptls --disable-peap --disable-ipv6cp \
+		--disable-shared --without-openssl --without-pcap --without-pam --sysconfdir=/etc \
+		--localstatedir=/var --with-runtime-dir=/var/run --with-logfile-dir=/var/log \
+		CC="${CROSS}gcc" CFLAGS="$flags" LDFLAGS="-static -Wl,--gc-sections"
+	for f in plugin discovery if common; do
+		# shellcheck disable=SC2086 # the flags are words
+		run "ppp-pppoe-$f" "${CROSS}gcc" $flags -DHAVE_CONFIG_H -DPLUGIN \
+			-DSYSCONFDIR='"/etc"' -Dplugin_init=nijika_pppoe_init \
+			-Dpppd_version=nijika_pppoe_version -Ipppd/plugins/pppoe -I. \
+			-c -o "nijika_$f.o" "pppd/plugins/pppoe/$f.c"
+		o+=("$src/nijika_$f.o")
+	done
+	run ppp-build make -C pppd -j"$JOBS" pppd LIBS="${o[*]} -lcrypt"
+	cd "$TOP"
+	"${CROSS}strip" -o build/pppd.elf "$src/pppd/pppd"
+}
+
+do_iptables() {
+	local src=$TOP/build/iptables f
+	unpack "$IPTABLES_FILE" "$src"
+	cd "$src"
+	# Only the matches and targets that the kernel has
+	for f in extensions/lib*.c; do
+		case ${f##*/} in
+		libxt_standard.c|libxt_tcp.c|libxt_udp.c|libxt_TCPMSS.c|libipt_icmp.c) ;;
+		*) rm "$f" ;;
+		esac
+	done
+	run iptables-configure ./configure --host=mips-linux-uclibc --disable-nftables \
+		--disable-shared --enable-static --disable-ipv6 --disable-connlabel \
+		--with-xtlibdir=/none CC="${CROSS}gcc" LDFLAGS="-Wl,--gc-sections" \
+		CFLAGS="$(target_flags) -Os -ffunction-sections -fdata-sections -ffile-prefix-map=$src=."
+	run iptables-build make -j"$JOBS"
+	cd "$TOP"
+	"${CROSS}strip" -o build/iptables.elf "$src/iptables/xtables-legacy-multi"
+}
+
 do_omcid() {
 	local d=build/omcid f
 	mkdir -p $d
@@ -294,6 +342,9 @@ do_rootfs() {
 	install -m 755 build/dropbear.elf "$r/sbin/dropbear"
 	ln -s dropbear "$r/sbin/dropbearkey"
 	install -m 755 build/omcid.elf "$r/sbin/omcid"
+	install -m 755 build/pppd.elf "$r/sbin/pppd"
+	install -m 755 build/iptables.elf "$r/sbin/iptables"
+	ln -s /var/ppp "$r/etc/ppp"
 	ln -s /var/tmp "$r/tmp"
 	ln -s /var/config "$r/etc/config"
 	ln -s /var/etc/shadow "$r/etc/shadow"
@@ -305,8 +356,10 @@ do_rootfs() {
 		echo "kernel=$LINUX_VERSION"
 		echo "busybox=$BUSYBOX_VERSION"
 		echo "dropbear=$DROPBEAR_VERSION"
+		echo "ppp=$PPP_VERSION"
+		echo "iptables=$IPTABLES_VERSION"
 		echo "toolchain=$TOOLCHAIN_VERSION"; } >"$r/etc/nijika-release"
-	for f in "$r/bin/busybox" "$r/sbin/dropbear" "$r/sbin/omcid"; do
+	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,pppd,iptables}; do
 		! "${CROSS}readelf" -l "$f" | grep -q INTERP || die "$f is not static"
 	done
 	rm -f build/rootfs.img
@@ -375,6 +428,13 @@ in_root() {
 		fi ;;
 	dropbear) if fresh dropbear packages/dropbear/localoptions.h sources.conf; then
 			do_dropbear; finished dropbear
+		fi ;;
+	ppp) if fresh ppp packages/ppp/*.patch packages/ppp/include/*.h \
+				packages/ppp/include/sys/*.h sources.conf; then
+			do_ppp; finished ppp
+		fi ;;
+	iptables) if fresh iptables sources.conf; then
+			do_iptables; finished iptables
 		fi ;;
 	omcid) if fresh omcid src/omcid/*.[ch] kernel/overlay/include/uapi/linux/nijika_bridge.h presets/ont.tsv tools/presets.py; then
 			do_omcid; finished omcid

@@ -8,7 +8,7 @@
 
 char klog[4096];
 int failures;
-typedef uint16_t u16;
+typedef uint16_t u16; typedef int16_t s16;
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define pr_err_ratelimited pr_err
 #define GFP_KERNEL 0
@@ -36,7 +36,7 @@ u32 nj_switch_read(u32 off)
 void nj_switch_write(u32 off, u32 v)
 {
 	static const u32 not_ours[] = { 0x214, 0x110, 0x180, 0x198, 0x1b4, 0x21c00, 0x22e4c, 0x21808,
-		0x27004, 0x1106c, 0x15040 };
+		0x1106c, 0x15040 };
 	static const u32 words[8] = { [1] = 1, [4] = 2, [5] = 3 };
 	u32 i, kind = v & 7, row = v >> 9 & 0xfff;
 
@@ -46,6 +46,9 @@ void nj_switch_write(u32 off, u32 v)
 	CHECK(off < 0x700000 || off >= 0xf02000 || (off >= 0x706400 && off < 0x706500));
 	/* OMCI: T-CONT 16 with its queue 64 and flow 64 */
 	CHECK(off != 0xf023e0 && off != 0xf02144 && off != 0x706500 && off != 0xf02138);
+	/* Only the way from the PON port to the CPU port, never back */
+	if (off == 0x27004)
+		CHECK(((r[off / 4] ^ v) & ~0x7f8u) == 0);
 	writes++;
 	if (off == 0xf023e4)
 		CHECK(v & BIT(16));
@@ -76,6 +79,15 @@ bool nj_switch_ready(void) { return true; }
 #include "../../kernel/overlay/drivers/net/ethernet/nijika/switch_cf.c"
 #include "../../kernel/overlay/drivers/net/ethernet/nijika/switch_qos.c"
 #include "../../kernel/overlay/drivers/net/ethernet/nijika/bridge.c"
+
+static u32 cpu_role;
+void nj_ponnet_role(u16 vlan, u8 flow)
+{
+	/* The device takes frames only while all else is ready */
+	if (vlan)
+		CHECK(r[0x27004 / 4] & 8);
+	cpu_role = vlan ? (u32)flow << 16 | vlan : 0;
+}
 
 /* gpon.c */
 static u32 mac = 1, ports;
@@ -316,9 +328,27 @@ int main(void)
 	x = UP(.ctag = 1, .vid = 600, .pri = 3);
 	CHECK(x.hit && x.flow == -1 && UP(.ctag = 1, .vid = 601).flow == 0 && UP(0).flow == 0);
 
+	/* ---- PPPoE on the unit: one VLAN to the CPU, the others as before */
+	CHECK(!(r[0x27004 / 4] & 8) && !cpu_role);
+	b = lab;
+	b.cpu_vlan = 500; b.cpu_up = 0;
+	CHECK(nj_bridge_set(&b) == 0 && cpu_role == 500 && (r[0x27004 / 4] & 0x7f8) == 0x7f8);
+	x = DOWN(.ctag = 1, .vid = 500, .pri = 6);
+	CHECK(x.to == 8 && x.ctag && x.vid == 500);
+	CHECK(DOWN(.ctag = 1, .vid = 501).to == 1 && DOWN(0).to == 1);
+	CHECK(UP(.ctag = 1, .vid = 500).flow == -1 && UP(.ctag = 1, .vid = 400).flow == 0);
+	CHECK(rows[1][500][0] == 0x3f80d && rows[1][400][0] == 0x05);
+	tconts[0] = -1;		/* its flow is off: closed again */
+	CHECK(nj_bridge_set(&b) == 1 && !cpu_role && !(r[0x27004 / 4] & 8));
+	tconts[0] = 257;
+	CHECK(nj_bridge_set(&b) == 0 && cpu_role == 500);
+	CHECK(nj_bridge_set(&lab) == 0 && !cpu_role && !(r[0x27004 / 4] & 8));
+	CHECK(DOWN(.ctag = 1, .vid = 500).to == 1 && UP(.ctag = 1, .vid = 500).flow == 0);
+
 	/* ---- lists that make no sense do nothing */
 	n = writes;
 	b = lab; b.rules = NJ_BRIDGE_RULES + 1; CHECK(nj_bridge_set(&b) == -EINVAL);
+	b = lab; b.cpu_vlan = 500; b.cpu_up = 1; CHECK(nj_bridge_set(&b) == -EINVAL);
 	b = lab; b.rule[0].up = 1; CHECK(nj_bridge_set(&b) == -EINVAL);
 	b = lab; b.up[0].queue = 1; CHECK(nj_bridge_set(&b) == -EINVAL);
 	b = lab; b.up[0].gem = 4096; CHECK(nj_bridge_set(&b) == -EINVAL);

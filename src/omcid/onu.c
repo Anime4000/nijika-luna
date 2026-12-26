@@ -55,6 +55,10 @@ bool onu_setup(const char *settings)
 	char v[64];
 
 	reboot_allowed = look_up(settings, "OMCI_REBOOT", '=', v, sizeof(v)) && !strcmp(v, "on");
+	pppoe_vlan = 0;
+	if (look_up(settings, "HALF_BRIDGE", '=', v, sizeof(v)) && !strcmp(v, "on") &&
+	    look_up(settings, "PPPOE_VLAN", '=', v, sizeof(v)) && atoi(v) > 0 && atoi(v) < 4095)
+		pppoe_vlan = (u16)atoi(v);
 	pptp_first = look_up(settings, "UNI_FIRST", '=', v, sizeof(v)) && !strcmp(v, "pptp");
 	ont = onts;
 	if (!look_up(settings, "ONT_PRESET", '=', v, sizeof(v)) || !v[0])

@@ -19,3 +19,10 @@ Each of these files names its source and what was changed.
 
   omci.c, bridge.c and src/omcid are written new. The facts come from ITU-T G.988 and from odi_omci.c,
   odi_nic_hw.h, odi_switch_bdgconn.c and src/omci of ODI OSS, which were read and not copied.
+
+ppp, https://github.com/ppp-project/ppp, version 2.5.5
+  In the image as pppd, with packages/ppp/0001-static-pppoe.patch. BSD and GPL-2.0-or-later, see its
+  LICENSE files.
+
+iptables, https://www.netfilter.org/projects/iptables/, version 1.8.13, GPL-2.0-or-later
+  In the image, not changed.

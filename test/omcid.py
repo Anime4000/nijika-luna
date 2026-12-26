@@ -259,7 +259,8 @@ def bridge(messages, settings=''):
                        capture_output=True, timeout=60)
     assert not p.returncode, p.stderr[-2000:]
     run.log = p.stderr
-    return [l for l in p.stdout.splitlines() if l.split()[0] in ('queue', 'up', 'down', 'rule')]
+    return [l for l in p.stdout.splitlines()
+            if l.split()[0] in ('queue', 'up', 'down', 'cpu', 'rule')]
 
 
 def alloc_ids(*ids):
@@ -372,6 +373,19 @@ mixed = service([500], table=[drop]) + [
     message(CREATE, 84, 5, b16(700).ljust(24, b'\0') + b'\x10\1')]
 check('a VEIP with rules: a filter elsewhere adds none',
       not any('vid 700' in l for l in bridge(mixed)))
+hb = 'HALF_BRIDGE=on\nPPPOE_VLAN=500\n'
+b = bridge(recorded('lab'), hb)
+check(f'PPPoE on the lab line: VLAN 500 to the CPU, the rest as before {b}',
+      'cpu vlan 500 flow 0' in b and sum(l.startswith('rule') for l in b) == 4)
+b = bridge(recorded('unifi'), hb)
+check(f'PPPoE on the Unifi line: flow of VLAN 500, 400 and 209 stay {b}',
+      'cpu vlan 500 flow 0' in b and not any('vid 500' in l for l in b) and
+      sum('vid 400' in l or 'vid 209' in l for l in b) == 4)
+b = bridge(service([400], table=[drop]), hb)
+check('PPPoE on a VLAN that the OLT does not have: a log line, the bridge stays',
+      not any(l.startswith('cpu') for l in b) and len(b) == 5 and 'no way for VLAN 500' in run.log)
+check('without the role no VLAN goes to the CPU',
+      not any(l.startswith('cpu') for l in bridge(recorded('unifi'), 'PPPOE_VLAN=500\n')))
 alloc_ids(700, 301, 800)
 unset = service([500], mapper=[1, 2, 3, 3, 3, 3, 3, 3])
 unset = [x for x in unset if not (n16(x, 4) == 262 and n16(x, 6) != 0x8000)]

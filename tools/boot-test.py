@@ -17,6 +17,7 @@ modules and programs of the slot must fit this kernel.
 Exit status 0: each boot was good, and the clock of the unit agrees with this PC.
 """
 import argparse
+import fcntl
 import os
 import re
 import select
@@ -40,6 +41,7 @@ END = re.compile(rb'boottest: end\r?\n')
 class Unit:
     def __init__(self, dev, log):
         self.fd = os.open(dev, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        fcntl.ioctl(self.fd, termios.TIOCEXCL)  # a second reader would take characters
         tty.setraw(self.fd)
         a = termios.tcgetattr(self.fd)
         a[4] = a[5] = termios.B115200
@@ -149,7 +151,9 @@ def one_boot(unit, args):
     """An empty text for a good boot, else what is wrong."""
     unit.buf, unit.clocks = b'', []
     unit.send(' ')
-    if unit.until([PROMPT], 5) is None:
+    # Characters can get lost: ask again with an empty line
+    if unit.until([PROMPT], 3) is None and not any(
+            unit.send('\r') or unit.until([PROMPT], 3) is not None for _ in range(3)):
         return 'no U-Boot prompt'
     if args.ram:
         wrong = load(unit, open(args.ram, 'rb').read())

@@ -28,6 +28,7 @@ struct filter {	/* what a port of the PON side lets through */
 };
 
 bool pptp_first;
+u16 pppoe_vlan;
 
 static struct nj_bridge *out;
 static struct step steps[160];
@@ -557,6 +558,33 @@ static void sort_queues(void)
 		}
 }
 
+/* The PPPoE client of this unit takes one VLAN away from the host port. Its flow is the one that
+ * the rules of the OLT give to a frame of the host port with this tag. */
+static void take_pppoe_vlan(void)
+{
+	int i, n = 0, flow = NONE;
+
+	if (!pppoe_vlan)
+		return;
+	for (i = 0; i < out->rules; i++) {
+		const struct nj_rule *r = &out->rule[i];
+
+		if (flow == NONE && !r->down && r->ctag == NJ_TAG_YES && r->up != NJ_NO_FLOW &&
+		    r->pri <= 0 && r->c_op == NJ_OP_KEEP && (r->vid == ANY || r->vid == pppoe_vlan))
+			flow = r->up;
+		if (r->ctag != NJ_TAG_YES || r->vid != pppoe_vlan)
+			out->rule[n++] = *r;
+	}
+	if (flow == NONE) {
+		if (out->rules)
+			note("PPPoE: the OLT has no way for VLAN %u", pppoe_vlan);
+		return;
+	}
+	out->rules = (__u16)n;
+	out->cpu_vlan = pppoe_vlan;
+	out->cpu_up = (__u16)flow;
+}
+
 bool plan_make(struct nj_bridge *b)
 {
 	struct me *m, *gem;
@@ -588,6 +616,7 @@ bool plan_make(struct nj_bridge *b)
 			b->downs++;
 	}
 	sort_queues();
+	take_pppoe_vlan();
 	if (full)
 		note("the bridge of the OLT is too large, a part is left out");
 	return !full;
@@ -604,6 +633,8 @@ void plan_print(FILE *f, const struct nj_bridge *b)
 		fprintf(f, "up %d gem %u queue %u\n", i, b->up[i].gem, b->up[i].queue);
 	for (i = 0; i < b->downs; i++)
 		fprintf(f, "down gem %u%s\n", b->down[i].gem, b->down[i].multicast ? " multicast" : "");
+	if (b->cpu_vlan)
+		fprintf(f, "cpu vlan %u flow %u\n", b->cpu_vlan, b->cpu_up);
 	for (i = 0; i < b->rules; i++) {
 		const struct nj_rule *r = &b->rule[i];
 

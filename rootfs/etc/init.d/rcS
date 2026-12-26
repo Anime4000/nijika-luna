@@ -14,7 +14,8 @@ mount -t sysfs sysfs /sys
 mkdir -p /dev/pts
 mount -t devpts -o mode=600 devpts /dev/pts
 mount -t tmpfs -o size=8m,mode=755 tmpfs /var
-mkdir -p /var/tmp /var/run /var/log /var/etc /var/config
+mkdir -p /var/tmp /var/run/pppd /var/log /var/etc /var/config
+mkdir -m 700 /var/ppp	# accounts, never on the flash
 chmod 1777 /var/tmp
 
 # The settings, on a partition that the stock firmware uses too. All files of this

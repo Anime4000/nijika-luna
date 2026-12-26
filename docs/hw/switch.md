@@ -59,7 +59,7 @@ power cut they have random content.
 | 0x180, 0x1b4 | port 0: forced values, and which values are forced. Bit 4 link, bit 6 send PAUSE. 0x16 is link up, full duplex, 1000 Mbit/s |
 | 0x198 | port 0: state now, bit 4 link |
 | 0x1106c | routing engine: bit 0 on |
-| 0x27004 | where port 2 (bits 10:0) and port 3 (bits 21:11) may send to: bits 3:0 the ports, bits 10:4 extensions of the CPU port. At the start all are open |
+| 0x27004 | where port 2 (bits 10:0) and port 3 (bits 21:11) may send to: bits 3:0 the ports, bits 10:4 extensions of the CPU port. At the start all are open. A frame of the PON comes to the CPU only when bit 3 and the extensions are open, and the extensions in the VLAN row too: bits 17:11 (`verified`, `half-bridge.md`) |
 | 0x32200 + 0x80 per port | receive counters. Word 8 unicast, 10 multicast, 11 broadcast frames |
 
 This firmware closes the way from the PON port to the CPU port and back right after the

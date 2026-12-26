@@ -18,6 +18,12 @@
 
 #define PORT_HOST	0U
 #define PORT_PON	2U
+#define PORT_CPU	3U
+/* Where a frame of the PON port may go, one bit for each port: switch.md */
+#define ISOLATION_2_3	0x27004U
+/* The CPU port has 7 sub-ports. Its frames come only when they are open too */
+#define PON_TO_CPU	(1U << PORT_CPU | 0x7fU << 4)
+#define VLAN_SUB_PORTS	(0x7fU << 11)
 #define MEMBERS		(1U << PORT_HOST | 1U << PORT_PON)
 #define QUEUE_COUNT	(2 * NJ_SW_PONQ_GROUP_QUEUES)
 #define NO_QUEUE	0xff
@@ -30,8 +36,11 @@ struct image {		/* what is in the hardware, or should be */
 	struct { u16 gem; u8 queue; } up[NJ_BRIDGE_UP];		/* NO_QUEUE: off */
 	struct { u16 gem; u8 type; } down[NJ_BRIDGE_DOWN];
 	struct nj_sw_cf_entry row[ROWS];
-	struct { u16 vid; u8 val; } vlan[NJ_BRIDGE_RULES];
-	u8 vlans, vlan_other;	/* the value of each row that is not in the list */
+	struct { u32 vid, val; } vlan[NJ_BRIDGE_RULES + 1];
+	u32 vlan_other;		/* the value of each row that is not in the list */
+	u16 cpu_vlan;
+	u8 vlans;
+	u8 cpu_up;		/* NO_QUEUE: its flow is off */
 };
 
 static DEFINE_MUTEX(bridge_lock);	/* all below, and the table engine of the switch */
@@ -58,6 +67,8 @@ static int check(const struct nj_bridge *b)
 	for (i = 0; i < b->downs; i++)
 		if (b->down[i].gem > 0xfff)
 			return -EINVAL;
+	if (b->cpu_vlan > 4094 || (b->cpu_vlan && b->cpu_up >= b->ups))
+		return -EINVAL;
 	for (i = 0; i < b->rules; i++) {
 		const struct nj_rule *r = &b->rule[i];
 
@@ -155,7 +166,7 @@ static void encode(const struct nj_rule *r, struct nj_sw_cf_entry *e)
 /* The host port and the PON port into the row of each VID that a rule names */
 static void add_vlan(struct image *w, const struct nj_rule *r)
 {
-	u8 val = NJ_SW_VLAN_ROW(MEMBERS, 0);
+	u32 val = NJ_SW_VLAN_ROW(MEMBERS, 0);
 	unsigned int i;
 
 	if (r->ctag == NJ_TAG_NO || r->by_stag || (!r->down && r->up == NJ_NO_FLOW))
@@ -169,12 +180,36 @@ static void add_vlan(struct image *w, const struct nj_rule *r)
 	if (r->down && r->c_op == NJ_OP_REMOVE)
 		val = NJ_SW_VLAN_ROW(MEMBERS, 1U << PORT_HOST);
 	for (i = 0; i < w->vlans; i++)
-		if (w->vlan[i].vid == r->vid) {
+		if (w->vlan[i].vid == (u32)r->vid) {
 			w->vlan[i].val |= val;
 			return;
 		}
-	w->vlan[w->vlans].vid = (u16)r->vid;
+	w->vlan[w->vlans].vid = (u32)r->vid;
 	w->vlan[w->vlans++].val = val;
+}
+
+/* The VLAN of the PPPoE client: from the PON to the CPU, with its tag, and to no other port.
+ * The host port does not get into it: its frames have no flow.
+ */
+static unsigned int add_cpu(const struct nj_bridge *b, struct image *w, unsigned int row)
+{
+	struct nj_rule r = {
+		.down = 1, .stag = NJ_TAG_NO, .ctag = NJ_TAG_YES, .vid = (s16)b->cpu_vlan, .pri = -1,
+	};
+	struct nj_sw_cf_entry *e = &w->row[row];
+
+	encode(&r, e);
+	e->action[2] &= ~(0xfU << NJ_SW_CF_A2_DS_PMSK_SHIFT);
+	e->action[2] |= (1U << PORT_CPU) << NJ_SW_CF_A2_DS_PMSK_SHIFT;
+	r.down = 0;
+	r.up = NJ_NO_FLOW;
+	encode(&r, &w->row[row + 1]);
+	w->vlan[w->vlans].vid = b->cpu_vlan;
+	w->vlan[w->vlans++].val = NJ_SW_VLAN_ROW(MEMBERS | 1U << PORT_CPU, 0) |
+				  VLAN_SUB_PORTS;
+	w->cpu_vlan = b->cpu_vlan;
+	w->cpu_up = w->up[b->cpu_up].queue == NO_QUEUE ? NO_QUEUE : (u8)b->cpu_up;
+	return row + 2;
 }
 
 /* The list as the hardware would hold it. The number of queues that wait, or an error. */
@@ -211,6 +246,8 @@ static int plan(const struct nj_bridge *b, struct image *w)
 		w->down[i].gem = b->down[i].gem;
 		w->down[i].type = b->down[i].multicast ? TYPE_MULTICAST : TYPE_ETHERNET;
 	}
+	if (b->cpu_vlan)
+		row = add_cpu(b, w, row);
 	for (i = 0; i < b->rules; i++) {
 		const struct nj_rule *r = &b->rule[i];
 
@@ -227,7 +264,7 @@ static int plan(const struct nj_bridge *b, struct image *w)
 	return missing;
 }
 
-static u8 vlan_val(const struct image *m, u32 vid)
+static u32 vlan_val(const struct image *m, u32 vid)
 {
 	unsigned int i;
 
@@ -251,11 +288,31 @@ static bool up_moved(unsigned int i)
 	       (q != NO_QUEUE && memcmp(&have->queue[q], &want->queue[q], sizeof(have->queue[q])));
 }
 
+/* The way from the PON to the CPU is open only for the VLAN of the PPPoE client. Closed first,
+ * opened last: rules, isolation and ponnet.c each keep the others out alone.
+ */
+static void cpu_way(const struct image *m)
+{
+	bool open = m->cpu_vlan && m->cpu_up != NO_QUEUE;
+
+	if (!open)
+		nj_ponnet_role(0, 0);
+	nj_switch_update(ISOLATION_2_3, PON_TO_CPU, open ? PON_TO_CPU : 0);
+	if (open)
+		nj_ponnet_role(m->cpu_vlan, m->cpu_up);
+}
+
 /* First off with the old flows and queues, then the new ones, then the rules that use them */
 static int apply(void)
 {
+	bool cpu_moved = have->cpu_vlan != want->cpu_vlan || have->cpu_up != want->cpu_up;
 	unsigned int i, flows = 0;
 	int rc = 0;
+
+	if (cpu_moved) {
+		nj_ponnet_role(0, 0);
+		nj_switch_update(ISOLATION_2_3, PON_TO_CPU, 0);
+	}
 
 	for (i = 0; i < NJ_BRIDGE_UP; i++)
 		if (have->up[i].queue != NO_QUEUE && up_moved(i)) {
@@ -307,6 +364,8 @@ static int apply(void)
 		if (!rc && n->used)
 			rc = nj_sw_cf_write(i, n, !o->used);
 	}
+	if (!rc && cpu_moved)
+		cpu_way(want);
 	return rc;
 }
 
@@ -367,6 +426,7 @@ int nj_bridge_set(const struct nj_bridge *b)
 			memset(have->down, 0xff, sizeof(have->down));
 			memset(have->row, 0xff, sizeof(have->row));
 			have->vlan_other = 0xff;
+			have->cpu_vlan = 0xffff;
 			goto out;
 		}
 		swap(have, want);
@@ -406,9 +466,10 @@ static int bridge_show(struct seq_file *s, void *v)
 					   have->row[i].rule[0], have->row[i].rule[1],
 					   have->row[i].mask[0], have->row[i].mask[1],
 					   have->row[i].action[1], have->row[i].action[2]);
-		seq_printf(s, "vlan_other 0x%02x\n", have->vlan_other);
+		seq_printf(s, "cpu_vlan %u flow %u\nvlan_other 0x%x\n", have->cpu_vlan,
+			   have->cpu_up, have->vlan_other);
 		for (i = 0; i < have->vlans; i++)
-			seq_printf(s, "vlan %u 0x%02x\n", have->vlan[i].vid, have->vlan[i].val);
+			seq_printf(s, "vlan %u 0x%x\n", have->vlan[i].vid, have->vlan[i].val);
 	}
 	mutex_unlock(&bridge_lock);
 	return 0;

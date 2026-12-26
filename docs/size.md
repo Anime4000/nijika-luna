@@ -10,6 +10,7 @@ Measured on 2026-12-25 with Linux 6.18.71, nijika-toolchain 1.
 | Stage 4: GPON MAC, PLOAM, optics | 1,045,600 | 314,272 |
 | Stage 5: device for OMCI | 1,046,302 | 313,570 |
 | Stage 5: bridge | 1,049,671 | 310,201 |
+| Stage 6: `pon0`, PPP, PPPoE, policy routing, iptables | 1,075,841 | 284,031 |
 
 The rest of this page is stage 1.
 
