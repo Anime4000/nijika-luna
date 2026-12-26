@@ -5,8 +5,8 @@
 # new session, address or router. Without all of it the CPU routes. init starts this again
 # when it ends.
 #
-# OFFLOAD=auto (default): with 1500 bytes. The engine does not change the MSS of TCP, which a
-# session with 1492 bytes needs. OFFLOAD=on: with 1492 too, then the router has to do it.
+# OFFLOAD=off leaves all to the CPU. With less than 1500 bytes the first packets of a TCP
+# connection go over the CPU, which sets the MSS.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 conf=/etc/config/nijika/settings
 engine=/proc/nijika_l34_route
@@ -26,7 +26,6 @@ X
 		case $k in ST) ST=$v ;; WANIP) WANIP=$v ;; MTU) MTU=$v ;; esac
 	done <$state
 	if [ "$ST" != up ] || [ -z "$WANIP" ]; then echo off; return; fi
-	if [ "$MTU" != 1500 ] && [ "$mode" != on ]; then echo off; return; fi
 	# The router: as the kernel sees it now, else as it asked for its address
 	mac=$(ip neigh show "$WANIP" dev eth0 2>/dev/null | sed -n 's/.* lladdr \([^ ]*\).*/\1/p')
 	[ -n "$mac" ] || mac=$(awk -v a="$WANIP" '$3 == a { m = $2 } END { print m }' $leases 2>/dev/null)

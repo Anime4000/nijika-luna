@@ -201,8 +201,6 @@ offload() { # the line for the engine, from made-up state files
 		echo "300 02:00:00:00:00:55 100.64.0.2 0 -" >/var/x/leases
 		is "0000001A 02:00:00:00:00:09 100.64.0.2 02:00:00:00:00:55 1500"
 		printf "ST=up\nWANIP=100.64.0.2\nMTU=1492\n" >/var/x/state
-		is off
-		mode=on
 		is "0000001A 02:00:00:00:00:09 100.64.0.2 02:00:00:00:00:55 1492"
 		printf "ST=down\nWANIP=100.64.0.2\nMTU=1500\n" >/var/x/state
 		is off'

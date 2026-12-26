@@ -104,6 +104,35 @@ if [ -n "$peer" ]; then
 	check "one with another source address does not" no arrives 192.0.2.77
 fi
 
+# The MSS that each side of a TCP connection got from the other. The router says 1500 bytes for
+# this test, as a host behind it would. A PPPoE server can correct the MSS as well, so the rule
+# of the unit also needs a look at its counters: iptables -nvL HALFBRIDGE_FWD
+mss() {
+	python3 - "$peer" "$ns" "$1" <<'X'
+import socket, subprocess, sys
+peer, ns, most = sys.argv[1:]
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind((peer, 5297))
+s.listen()
+s.settimeout(5)
+get = "s.getsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG)"
+c = subprocess.Popen(["ip", "netns", "exec", ns, "python3", "-c", "import socket,sys,time\n"
+    "s=socket.create_connection((sys.argv[1],5297),5); time.sleep(.3); print(" + get + ")", peer],
+    stdout=subprocess.PIPE)
+a, _ = s.accept()
+up, down = a.getsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG), int(c.communicate()[0])
+print("MSS for the server", up, "and for the router", down, "at most", most)
+sys.exit(max(up, down) > int(most))
+X
+}
+if [ -n "$peer" ]; then
+	n ip link set hb0 mtu 1500
+	check "the MSS fits, both ways" mss $((mtu - 40))
+	cat "$t/out"
+	n ip link set hb0 mtu "$mtu"
+fi
+
 host=speed.cloudflare.com
 a=$(getent ahostsv4 $host | awk 'NR == 1 { print $1 }')
 if [ -n "$a" ]; then

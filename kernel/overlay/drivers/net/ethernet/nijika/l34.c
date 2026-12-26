@@ -54,10 +54,16 @@
 #define F_ETHERTYPE	7
 #define F_CTAG		9			/* VID in 11:0, 0 without a tag */
 #define F_SOURCE(n)	(0x10 + (n))		/* IPv4, the last 16 bits first */
+#define F_PROTOCOL	0x14			/* of IPv4, in 7:0 */
+#define F_WINDOW(n)	(0x40 + (n))		/* 16 bits at a place that WINDOW(n) names */
+#define WINDOW(n)	(0x23144 + 4 * (n))
+#define  IP_PAYLOAD(byte) ((byte) << 3 | 6)
+#define TCP_FLAGS	12			/* byte in the TCP header, two bytes with the flags */
+#define  TCP_SYN	0x0002
 #define TEMPLATE_IP	2
 #define TEMPLATE_TAG	4
-#define ROW_ROUTER	0
-#define ROW_UNTAGGED	1
+#define TEMPLATE_TCP	5
+enum { ROW_SYN_UP, ROW_SYN_DOWN, ROW_ROUTER, ROW_UNTAGGED, ACL_ROWS };
 
 #define PORT_HOST	0
 #define PORT_CPU	3
@@ -229,14 +235,14 @@ static void acl_field(struct acl_row *a, unsigned int slot, u32 val, u32 care)
 	a->zeros[word] |= (~val & care) << shift;
 }
 
-static int acl_write(u32 row, u32 template, struct acl_row *a, u32 decision, u32 ports)
+static int acl_write(u32 row, u32 port, u32 template, struct acl_row *a, u32 decision, u32 ports)
 {
 	static const u32 none[5];
 	int rc;
 
 	a->ones[0] |= 1U << 16;		/* in use */
-	a->ones[4] |= 1U << (10 + PORT_HOST) | template;
-	a->zeros[4] |= (0x3fU & ~(1U << PORT_HOST)) << 10 | (~template & 7);
+	a->ones[4] |= 1U << (10 + port) | template;
+	a->zeros[4] |= (0x3fU & ~(1U << port)) << 10 | (~template & 7);
 	a->action[1] = decision << 9 | ports << 5;
 	rc = nj_table_write(NJ_SW_TBL_ACL_ONES, row, none, 5);
 	if (!rc)
@@ -249,6 +255,27 @@ static int acl_write(u32 row, u32 template, struct acl_row *a, u32 decision, u32
 	return rc;
 }
 
+/* The engine does not change the MSS. A session with less than 1500 bytes needs that in the first
+ * packets of a TCP connection, both ways, so these go over the CPU. All others stay.
+ */
+static int filter_syn(const struct nj_l34_route *r)
+{
+	struct acl_row up = { .ones = { 0 } }, down = { .ones = { 0 } };
+	int rc;
+
+	nj_switch_write(WINDOW(1), IP_PAYLOAD(TCP_FLAGS));
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TCP), FIELDS(F_PROTOCOL, F_WINDOW(1), F_CTAG, 0));
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TCP) + 4, 0);
+	acl_field(&up, 0, 6, 0xff);
+	acl_field(&up, 1, TCP_SYN, TCP_SYN);
+	acl_field(&up, 2, 0, 0xfff);
+	acl_field(&down, 0, 6, 0xff);
+	acl_field(&down, 1, TCP_SYN, TCP_SYN);
+	acl_field(&down, 2, r->vlan, 0xfff);
+	rc = acl_write(ROW_SYN_UP, PORT_HOST, TEMPLATE_TCP, &up, 1, 1U << PORT_CPU);
+	return rc ? rc : acl_write(ROW_SYN_DOWN, PORT_PON, TEMPLATE_TCP, &down, 1, 1U << PORT_CPU);
+}
+
 /* The engine routes any source address and sends IPv4 broadcasts of the router to the PON, and
  * the classifier cannot tell them. So only IPv4 of the router's own address goes to the engine.
  * Each other frame without a tag goes to the CPU alone, which has the firewall.
@@ -256,6 +283,7 @@ static int acl_write(u32 row, u32 template, struct acl_row *a, u32 decision, u32
 static int filter(const struct nj_l34_route *r)
 {
 	struct acl_row router = { .ones = { 0 } }, untagged = { .ones = { 0 } };
+	u32 on_ports = 1U << PORT_HOST;
 	unsigned int i;
 	int rc;
 
@@ -270,13 +298,17 @@ static int filter(const struct nj_l34_route *r)
 	acl_field(&router, 5, r->address >> 16, 0xffff);
 	acl_field(&untagged, 0, 0, 0xfff);
 	/* A copy to no port: as without a rule. It needs a decision, or the next row decides. */
-	rc = acl_write(ROW_ROUTER, TEMPLATE_IP, &router, 2, 0);
+	rc = acl_write(ROW_ROUTER, PORT_HOST, TEMPLATE_IP, &router, 2, 0);
 	if (!rc)
-		rc = acl_write(ROW_UNTAGGED, TEMPLATE_TAG, &untagged, 1, 1U << PORT_CPU);
+		rc = acl_write(ROW_UNTAGGED, PORT_HOST, TEMPLATE_TAG, &untagged, 1, 1U << PORT_CPU);
+	if (!rc && r->mtu < 1500) {
+		rc = filter_syn(r);
+		on_ports |= 1U << PORT_PON;
+	}
 	if (rc)
 		return rc;
-	nj_switch_update(ACL_PASS, 1U << PORT_HOST, 1U << PORT_HOST);
-	nj_switch_update(ACL_ON, 1U << PORT_HOST, 1U << PORT_HOST);
+	nj_switch_update(ACL_PASS, on_ports, on_ports);
+	nj_switch_update(ACL_ON, on_ports, on_ports);
 	return 0;
 }
 
@@ -284,9 +316,11 @@ static void filter_off(void)
 {
 	static const u32 none[5];
 
-	nj_switch_update(ACL_ON, 1U << PORT_HOST, 0);
-	nj_table_write(NJ_SW_TBL_ACL_ONES, ROW_ROUTER, none, 5);
-	nj_table_write(NJ_SW_TBL_ACL_ONES, ROW_UNTAGGED, none, 5);
+	unsigned int i;
+
+	nj_switch_update(ACL_ON, 1U << PORT_HOST | 1U << PORT_PON, 0);
+	for (i = 0; i < ACL_ROWS; i++)
+		nj_table_write(NJ_SW_TBL_ACL_ONES, i, none, 5);
 }
 
 static int clear(unsigned int t, unsigned int entries)
