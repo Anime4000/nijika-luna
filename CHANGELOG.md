@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- PPPoE Half-Bridge: the IPv6 prefix goes to the router, with `nbdhcp6d` of pppoe-half-bridge. Not tested with
-  a router yet.
+- PPPoE Half-Bridge: the IPv6 prefix goes to the router, with `nbdhcp6d` of pppoe-half-bridge. On an
+  M110 with a PC as the router 87 Mbit/s each way over the CPU, IPv4 stays in the hardware.
 - Fixed: two services that set firewall rules at the same time did not wait for each other. The session could
   stay down at a start.
 - `dhcp6c`: a DHCPv6 client that gets the IPv6 prefix of the PPPoE session (RFC 8415). First prefix from a lab
@@ -141,7 +141,7 @@
   only reads, the engine stays off.
 - PPPoE Half-Bridge: the services `pppoe` and `halfbridge`, off without `HALF_BRIDGE=on`. Account in
   `PPPOE_USER` and `PPPOE_PASSWORD`. The router gets the PPPoE address by DHCP from the programs of
-  pppoe-half-bridge, commit d698192 with the new adapter `nijika-luna`. On an M110 with a
+  pppoe-half-bridge, commit 45838fd with the new adapter `nijika-luna`. On an M110 with a
   PC as the router: address, Internet, 88 Mbit/s up and 90 down over the CPU. The rootfs is 28,672 bytes larger.
 - `tools/router-test.sh`: a PC as the router behind the unit.
 - `tools/boot-test.py`: locks the serial port, and asks U-Boot again when its prompt does not come.

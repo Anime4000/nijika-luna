@@ -52,7 +52,8 @@ ip netns exec $ns ip addr add 192.0.2.77/32 dev lo
 ip netns exec $ns ip -6 addr add 2001:db8:bad::77/128 dev lo
 ip netns exec $ns busybox udhcpc -i hb0 -f -O mtu -s "$t/lease" &
 dhcp=$!
-ip netns exec $ns busybox udhcpc6 -i hb0 -f -d -r no -O dns -s "$t/lease6" &
+# That of busybox 1.36 can end at a renewal
+while sleep 1; do ip netns exec $ns busybox udhcpc6 -i hb0 -f -d -r no -O dns -s "$t/lease6"; done &
 dhcp="$dhcp $!"
 if [ -n "${2:-}" ]; then
 	ip netns exec $ns ip link add link hb0 name "hb0.$2" type vlan id "$2"

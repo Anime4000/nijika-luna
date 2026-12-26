@@ -1,8 +1,8 @@
 # PPPoE Half-Bridge: plan for IPv6
 
 The ISP gives a prefix to the PPPoE session. This unit gives the whole prefix to the router, as
-`half-bridge.md` describes it for the IPv4 address. **The steps 1 and 2 are built: this unit gets a prefix. The
-router gets nothing yet.** All of it goes over the CPU: no IPv6 table of the routing engine is known (`hw/l34.md`).
+`half-bridge.md` describes it for the IPv4 address. **The steps 1 to 4 are built: the router gets the
+whole prefix.** All of it goes over the CPU: no IPv6 table of the routing engine is known (`hw/l34.md`).
 
 Started on 2026-12-27.
 
@@ -22,8 +22,8 @@ router <- DHCPv6: the whole prefix, name servers, MTU <---+ route of the prefix 
 | Kernel | `IPV6`, `IPV6_MULTIPLE_TABLES`, ip6tables with filter, mangle and the MSS target | built |
 | `pppd` | built with IPV6CP. IPv4 goes on when the ISP has no IPv6 | built |
 | Prefix from the ISP | own small client, `src/dhcp6c`. The one of busybox does not build with this libc: `ifaddrs.h` is missing | built |
-| Prefix to the router | `nbdhcp6d` of pppoe-half-bridge, not changed | builds |
-| Adapter | `pf_delegated` reads the file of the client. `PF_IP6T` becomes ip6tables | to write |
+| Prefix to the router | `nbdhcp6d` of pppoe-half-bridge, not changed | built |
+| Adapter | `pf_delegated` reads the file of the client. `PF_IP6T` is ip6tables | built |
 | Routes, firewall, MSS | the functions of `lib.sh`, table 270 | there |
 | Setting | `HALF_BRIDGE_IPV6=off` turns it off, else on | built |
 
@@ -123,7 +123,37 @@ M110, 2026-12-27, kernel and programs in the RAM, log `log/v6a-20261227.txt`.
 The client has 34 checks on the PC with a server made for it (`test/dhcp6c.py`): loss, Rebind, end of the
 lifetime, choice of a server, wrong answers and 3000 broken messages, with the sanitizers.
 
-For step 3: without name servers from the ISP the router needs another source for them.
+## Results of the steps 3 and 4
+
+The same unit and day, a PC as the router (`tools/router-lab.sh`), all programs in the RAM. The server has
+fd4e:1a5c:500::1 as an address to ping.
+
+| Case | Result |
+|---|---|
+| Router | default route to `fe80::1` by the advertisement, the whole /56 by DHCPv6 |
+| Ping from an address of the prefix to the server | 10 of 10, 0.8 ms |
+| 500 packets of the router with an address of the prefix | 500 in the session |
+| 500 packets with another source address | none in the session, all dropped by this unit |
+| The server pings this unit, `ppp0` and `fe80::1` | no answer |
+| Open IPv6 ports of this unit | 546 and 547 of UDP, for DHCPv6 only |
+| TCP with 4 streams, session with 1500 bytes | 87 Mbit/s up and 87 down, started by the router. 87 up and 90 down, started from the other side |
+| The same with 1492 bytes | 81 up, 82 down |
+| MSS with 1492 bytes | 1432 both ways, the rule counted 11 SYN each way. A test rule with 1300 showed that it changes the packets both ways |
+| 1492 bytes without fragments | 4 of 4. The router has the MTU from the advertisement |
+| IPv4 beside it | 939 Mbit/s up and 884 down in the hardware |
+| New session, the same prefix | IPv6 is back after 18 s, IPv4 after 6 s |
+
+- **The last row needed work.** The backend drops the DHCPv6 leases with the session, and the router was
+  without its route until it renewed, up to 150 s. The adapter keeps the leases now when the prefix is the
+  same. In the measurement the lease was written by hand: the client of the test router had ended at a
+  renewal, as busybox 1.36 does on that PC. With another prefix the router still waits for its renewal.
+- A device behind the router gets "Packet Too Big" from the router, which knows the MTU. So this unit needs no
+  address of the prefix for that.
+- Two services that set firewall rules at once did not wait for each other, `ip6tables` just failed. All
+  calls wait now, for IPv4 too.
+- `ip` of busybox does not know `nodad`, so `fe80::1` was missing at first. The adapter sets it another way.
+- Not tested: name servers. This server gives none by DHCPv6, so the router needs another source for them.
+- `tools/router-test.sh` was not run with this version.
 
 After that: Internet over IPv6 in the lab, then the Unifi line. IPv6 in the hardware is a question for a
 research session.
