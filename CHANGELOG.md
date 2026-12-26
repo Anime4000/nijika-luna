@@ -91,5 +91,6 @@
 - Bridge on an M110 with the lab OLT: frames pass in both directions, with and without a VLAN tag,
   20000 pings of 1500 bytes without a loss. The rate was not measured.
 - The PON starts by itself at the end of the boot. `PON=off` in the settings keeps it off. Before, it
-  needed `PON=on`.
+  needed `PON=on`. On an M110 with empty settings, image 17b46cd in slot 0: traffic to the router behind
+  the lab OLT 11 s after the start of the kernel, without a command.
 - `tools/boot-test.py --ram`: starts a kernel from the RAM over the serial port, without a flash write.

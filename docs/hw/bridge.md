@@ -136,6 +136,12 @@ started from the RAM, rootfs of image `846ce27`. A PC on the host port, a router
 - `verified` with this: match, action and order of the rules for frames that stay as they are, the
   VLAN table, the queue and flow registers, the GEM port rows, the state before the first rule.
 
+The same from the flash, without a command: image `17b46cd` in slot 0, empty settings, one trial boot.
+Log: `log/autostart-20261227.*`. Seconds from the start of the kernel: PON on 2.6, O5 3.4, bridge
+5.7, host link 11.0, first answer of the router 11.4 at the latest. 10000 pings of 1500 bytes without a
+loss. The host port needs most of the time: the kernel tries mode 1 for 10 s before the 2.5G host of
+this test is found, because the last good mode is read only by `rcS`.
+
 ## Open, to check on a unit
 
 | Question | How |
