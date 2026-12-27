@@ -91,10 +91,11 @@ Requirements, build steps and test levels: [docs/build.md](docs/build.md). Relea
 
 | Project | Usage |
 |---|---|
+| [RTL960x](/home/anime4000/Documents/GitHub/nijika-luna/docs/img), Anime4000, et al. | Years of community research and reference |
 | [ODI OSS](https://github.com/AndreZiviani/odi-oss), Andre Ziviani | Cache, interrupt, timer, flash, GPON and network drivers (adapted), register tables |
 | [Peter-PON](https://github.com/metal-stress/peter-pon-openwrt-falcon) | ONT database, vendor OMCI classes, PON Logger reference |
 | [PPPoE Half-Bridge](https://github.com/PururinCollective/pppoe-half-bridge), Open PON Foundation | DHCPv4 and DHCPv6 server |
-| openwrt-rtl960xc, alphaonex86 | L34 engine reference |
+| [openwrt-rtl960xc](/home/anime4000/Documents/GitHub/nijika-luna/docs/img), alphaonex86 | L34 engine reference |
 
 Details: [NOTICE](NOTICE). Not affiliated with or supported by HSGQ, Realtek or any ISP.
 
