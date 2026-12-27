@@ -7,6 +7,8 @@
 #
 # OFFLOAD=off leaves all to the CPU. With less than 1500 bytes the first packets of a TCP
 # connection go over the CPU, which sets the MSS.
+#
+# IPv6 goes with it when the whole prefix is routed to the same router. Else the CPU routes it.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 conf=/etc/config/nijika/settings
 engine=/proc/nijika_l34_route
@@ -15,22 +17,35 @@ leases=/var/run/halfbridge/leases
 log() { logger -t offload "$*"; }
 value() { sed -n "s/^$1=//p" $conf 2>/dev/null | head -n 1; }
 
+# The device that has the whole prefix, as mac6. The kernel forgets it while the switch does all
+# the work, so the last one stays as long as the route is the same.
+router6() {
+	via=$(ip -6 route show table all 2>/dev/null | awk -v p="$(sed -n 's/^P6=//p' $state 2>/dev/null)" \
+		'p != "" && $1 == p && $2 == "via" { print $3; exit }')
+	[ "$via" = "$via6" ] || { via6=$via; mac6=""; }
+	[ -n "$via" ] || return 0
+	m=$(ip -6 neigh show "$via" dev eth0 2>/dev/null | sed -n 's/.* lladdr \([^ ]*\).*/\1/p')
+	[ -z "$m" ] || mac6=$m
+}
+
 # What the engine should have: the line for it, or off
 wanted() {
-	ST="" WANIP="" MTU="" dev=""	# it runs in a shell of its own
+	ST="" WANIP="" MTU="" P6="" dev=""	# it runs in a shell of its own
 	read -r sid server dev <<X
 $(sed -n 's/  */ /g; 2p' /proc/net/pppoe 2>/dev/null)
 X
 	if [ -z "$dev" ] || [ ! -f $state ]; then echo off; return; fi
 	while IFS='=' read -r k v; do
-		case $k in ST) ST=$v ;; WANIP) WANIP=$v ;; MTU) MTU=$v ;; esac
+		case $k in ST) ST=$v ;; WANIP) WANIP=$v ;; MTU) MTU=$v ;; P6) P6=$v ;; esac
 	done <$state
 	if [ "$ST" != up ] || [ -z "$WANIP" ]; then echo off; return; fi
 	# The router: as the kernel sees it now, else as it asked for its address
 	mac=$(ip neigh show "$WANIP" dev eth0 2>/dev/null | sed -n 's/.* lladdr \([^ ]*\).*/\1/p')
 	[ -n "$mac" ] || mac=$(awk -v a="$WANIP" '$3 == a { m = $2 } END { print m }' $leases 2>/dev/null)
 	[ -n "$mac" ] || { echo off; return; }
-	echo "$sid $server $WANIP $mac $MTU"
+	bits=${P6#*/}
+	if [ -z "$P6" ] || [ "$mac6" != "$mac" ] || [ "$bits" -lt 16 ] || [ "$bits" -gt 64 ]; then P6=""; fi
+	echo "$sid $server $WANIP $mac $MTU${P6:+ $P6}"
 }
 
 until [ -S /dev/log ]; do sleep 1; done
@@ -40,17 +55,23 @@ if [ "$(value HALF_BRIDGE)" != on ] || [ "$mode" = off ] || [ ! -e $engine ]; th
 	exec sleep 3600
 fi
 trap 'echo off >$engine; exit 0' TERM INT
-failed=""
+failed="" failed6="" via6="" mac6=""
 while :; do
+	router6
 	want=$(wanted)
+	# Refused with IPv6: then IPv4 alone
+	[ "$want" != "$failed6" ] || want=${want% *}
 	if [ "$want" != "$(cat $engine)" ] && [ "$want" != "$failed" ]; then
 		# After an error the same line is not tried again
 		if echo "$want" >$engine 2>/dev/null; then
-			failed=""
-			if [ "$want" = off ]; then log "the CPU routes"; else log "the switch routes, MTU ${want##* }"; fi
+			case $want in
+				off) failed="" failed6=""; log "the CPU routes" ;;
+				*/*) log "the switch routes, IPv6 too" ;;
+				*) log "the switch routes, MTU ${want##* }" ;;
+			esac
 		else
-			failed=$want
-			log "the switch did not take the session, the CPU routes"
+			case $want in */*) failed6=$want ;; *) failed=$want ;; esac
+			log "the switch did not take this, the CPU routes: ${want##* }"
 		fi
 	fi
 	sleep 2 &

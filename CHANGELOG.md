@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- PPPoE Half-Bridge: IPv6 in the routing engine. On an M110 920 Mbit/s up and 863 down, before 83 and 85 over the
+  CPU. The IPv6 route table of the RTL9602C and its fields are in `docs/hw/l34.md`.
+- Fixed: with the routing engine on, broadcasts of the PON side reached the router behind the unit.
+- The service `offload` keeps IPv4 in the hardware when the switch refuses IPv6.
 - PPPoE Half-Bridge: the IPv6 prefix goes to the router, with `nbdhcp6d` of pppoe-half-bridge. On an
   M110 with a PC as the router 87 Mbit/s each way over the CPU, IPv4 stays in the hardware.
 - Fixed: without the routing engine the switch kept multicast of the router from the CPU, so IPv6 did not start

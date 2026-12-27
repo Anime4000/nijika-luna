@@ -3,7 +3,7 @@
  * /proc/nijika_l34_route: the service "offload" writes here which session the routing engine
  * takes over, "off" gives it back to the CPU. docs/half-bridge.md
  *
- *   <session, hexadecimal> <MAC of the server> <address> <MAC of the router> <MTU>
+ *   <session, hexadecimal> <MAC of the server> <address> <MAC of the router> <MTU> [<prefix/bits>]
  *
  * The VLAN, the flow and the addresses of this unit come from the kernel itself. A read gives
  * the line back while the engine routes, else "off".
@@ -12,6 +12,7 @@
 #include <linux/etherdevice.h>
 #include <linux/inet.h>
 #include <linux/inetdevice.h>
+#include <linux/in6.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/netdevice.h>
@@ -26,7 +27,7 @@
 #include "l34.h"
 #include "switch.h"
 
-static char line[96];	/* what is set, with nj_bridge_lock() */
+static char line[144];	/* what is set, with nj_bridge_lock() */
 
 /* With rtnl. The addresses of the host port, and the MAC address of the unit */
 static int from_kernel(struct nj_l34_route *r)
@@ -55,14 +56,16 @@ static int set(const char *s)
 {
 	struct nj_l34_route r = { 0 };
 	u32 session, mtu;
-	char ip[16];
+	char ip[16], six[INET6_ADDRSTRLEN] = "";
 	__be32 address;
-	int rc;
+	int rc, n;
 
-	if (sscanf(s, "%x %hhx:%hhx:%hhx:%hhx:%hhx:%hhx %15s %hhx:%hhx:%hhx:%hhx:%hhx:%hhx %u",
+	n = sscanf(s, "%x %hhx:%hhx:%hhx:%hhx:%hhx:%hhx %15s %hhx:%hhx:%hhx:%hhx:%hhx:%hhx %u "
+		   "%47[^/]/%hhu",
 		   &session, &r.server[0], &r.server[1], &r.server[2], &r.server[3], &r.server[4],
 		   &r.server[5], ip, &r.router[0], &r.router[1], &r.router[2], &r.router[3],
-		   &r.router[4], &r.router[5], &mtu) != 15 ||
+		   &r.router[4], &r.router[5], &mtu, six, &r.bits6);
+	if ((n != 15 && (n != 17 || !r.bits6 || !in6_pton(six, -1, r.prefix6, -1, NULL))) ||
 	    session > 0xffff || mtu > 0xffff || !in4_pton(ip, -1, (u8 *)&address, -1, NULL))
 		return -EINVAL;
 	r.session = (u16)session;

@@ -31,19 +31,23 @@
 #define L34_DATA_IN	0x800108
 #define L34_DATA_OUT	0x80011c
 #define L34_LOG		0x800200
-#define WORDS_MAX	4
+#define WORDS_MAX	5
 
 #define CLASSIFY_SETUP	0x1600c
 #define  NOT_ROUTED	(0xfU << 17)	/* interface number of a frame that is not routed */
 #define ROW_PARTS(row)	(0x16038 + 4 * (row))
 #define  ALL_PARTS	0x3f
-/* Bits 47:32 of a match in the first rows */
-#define ROUTED		(1U << 10)
+/* Bits 47:32 of a match in the first rows. IS_ROUTED is only set in frames from the PON port. Without
+ * it broadcasts and router advertisements of the PON side reach the router.
+ */
+#define NOT_UP		(1U << 8)
+#define IS_IPV6		(1U << 9)
+#define IS_IPV4		(1U << 10)
+#define IS_ROUTED	(1U << 11)
 #define INTERFACE_MASK	(0xfU << 12)
-#define ROW_UP		0
-#define ROW_DOWN	1
+enum { ROW_UP, ROW_DOWN, ROW_UP6, ROW_DOWN6 };
 
-/* Access list for what comes in at a port: the first rows, and two of the 8 templates */
+/* Access list for what comes in at a port: the first rows, and some of the 7 templates */
 #define ACL_TEMPLATE(t)	(0x15008 + 8 * (t))	/* two words, four fields of 7 bits each */
 #define ACL_ON		0x15040			/* 1 bit for each port */
 #define ACL_PASS	0x15044			/* a frame without a match goes on */
@@ -60,31 +64,43 @@ enum { ACL_SEND = 1, ACL_COPY = 2, ACL_TO_CPU = 3 };
 #define F_SOURCE(n)	(0x10 + (n))		/* IPv4, the last 16 bits first */
 #define F_PROTOCOL	0x14			/* of IPv4, in 7:0 */
 #define F_WINDOW(n)	(0x40 + (n))		/* 16 bits at a place that WINDOW(n) names */
+/* Never write window 3: with it the engine gives all routed frames to the CPU */
 #define WINDOW(n)	(0x23144 + 4 * (n))
+#define  IPV6(byte)	((byte) << 3 | 5)
 #define  IP_PAYLOAD(byte) ((byte) << 3 | 6)
+#define W_FLAGS		1
+#define W_NEXT		2
+#define W_SOURCE6	4			/* 4 to 7, the first 64 bits */
+#define NEXT_HEADER	6			/* byte in the IPv6 header, in 15:8 */
+#define SOURCE6		8
 #define TCP_FLAGS	12			/* byte in the TCP header, two bytes with the flags */
 #define  TCP_SYN	0x0002
 #define TEMPLATE_IP	2
+#define TEMPLATE_TCP6	3
 #define TEMPLATE_TAG	4
 #define TEMPLATE_TCP	5
-enum { ROW_SYN_UP, ROW_SYN_DOWN, ROW_ROUTER, ROW_UNTAGGED, ACL_ROWS };
+#define TEMPLATE_IP6	6			/* the last one: 7 would be ACL_ON */
+enum { ROW_SYN_UP, ROW_SYN_DOWN, ROW_SYN6_UP, ROW_SYN6_DOWN, ROW_ROUTER, ROW_ROUTER6, ROW_UNTAGGED,
+       ACL_ROWS };
 
 #define PORT_HOST	0
 #define PORT_CPU	3
 #define PORT_PON	2
 
-enum { ROUTE, SESSION, NEXTHOP, INTERFACE, ARP, TABLES };
+enum { ROUTE, SESSION, NEXTHOP, INTERFACE, ARP, ROUTE6, TABLES };
 static const struct { const char *name; u8 type, entries, words; } tables[TABLES] = {
 	[ROUTE] = { "route", 0, 16, 2 },
 	[SESSION] = { "session", 1, 8, 1 },
 	[NEXTHOP] = { "nexthop", 2, 16, 1 },
 	[INTERFACE] = { "interface", 3, 16, 4 },
 	[ARP] = { "arp", 13, 128, 2 },
+	[ROUTE6] = { "route6", 5, 8, 5 },
 };
 
 /* Interface entries, and the first free route */
 enum { IF_WAN, IF_LAN };
 enum { ROUTE_LOW, ROUTE_ROUTER, ROUTE_HIGH, ROUTE_LOCAL };
+enum { HOP_SERVER, HOP_ROUTER, HOPS };
 enum { TO_CPU = 0, BY_ARP = 2, BY_NEXTHOP = 3 };
 
 static bool on, cleaned;
@@ -186,6 +202,35 @@ static int route(u32 entry, u32 address, u32 prefix, u32 action, bool internal, 
 	return l34_write(ROUTE, entry, w);
 }
 
+/* The longest prefix wins, in any order of the entries */
+static int route6(u32 entry, const u8 *address, u32 bits, u32 action, u32 hop, bool wan)
+{
+	u32 w[WORDS_MAX] = { 0 };
+	unsigned int i;
+
+	for (i = 0; i < 4; i++)		/* the last 32 bits first */
+		w[i] = (u32)address[12 - 4 * i] << 24 | (u32)address[13 - 4 * i] << 16 |
+		       (u32)address[14 - 4 * i] << 8 | address[15 - 4 * i];
+	put(w, 128, 8, bits);
+	put(w, 136, 4, hop);
+	put(w, 140, 2, action);
+	put(w, 142, 1, 1);
+	put(w, 143, 1, wan);
+	return l34_write(ROUTE6, entry, w);
+}
+
+static int routes6(const struct nj_l34_route *r)
+{
+	static const u8 any[16], local[16] = { 0xfe, 0x80 }, multicast[16] = { 0xff };
+	int rc = route6(0, any, 0, BY_NEXTHOP, HOP_SERVER, true);
+
+	if (!rc)
+		rc = route6(1, r->prefix6, r->bits6, BY_NEXTHOP, HOP_ROUTER, false);
+	if (!rc)
+		rc = route6(2, local, 10, TO_CPU, 0, false);
+	return rc ? rc : route6(3, multicast, 8, TO_CPU, 0, false);
+}
+
 static int interface(u32 entry, const struct nj_l34_route *r, u32 vlan, bool tagged)
 {
 	u32 w[WORDS_MAX] = { 0 };
@@ -198,7 +243,17 @@ static int interface(u32 entry, const struct nj_l34_route *r, u32 vlan, bool tag
 	put(w, 65, 14, r->mtu);
 	put(w, 82, 1, 1);
 	put(w, 115, 1, tagged);
+	put(w, 116, 1, r->bits6 > 0);
 	return l34_write(INTERFACE, entry, w);
+}
+
+static int classify_as(u32 row, const struct nj_sw_cf_entry *e, u32 kind)
+{
+	struct nj_sw_cf_entry one = *e;
+
+	one.rule[0] |= kind;
+	nj_switch_write(ROW_PARTS(row), ALL_PARTS);
+	return nj_sw_cf_write(row, &one, true);
 }
 
 /* A frame that the engine routed: up on the flow of the session, down to the host port only and
@@ -207,13 +262,12 @@ static int interface(u32 entry, const struct nj_l34_route *r, u32 vlan, bool tag
 static int classify(const struct nj_l34_route *r)
 {
 	struct nj_sw_cf_entry up = {
-		.rule = { ROUTED, 0 },
-		.mask = { INTERFACE_MASK | 1U << 8, NJ_SW_CF_W1_DS },
+		.mask = { INTERFACE_MASK | NOT_UP, NJ_SW_CF_W1_DS },
 		.action = { 0, 0, NJ_SW_CF_A2_US_SID_ACT | (u32)r->flow << NJ_SW_CF_A2_US_FLOW_SHIFT },
 		.used = 1, .is_us = 1,
 	};
 	struct nj_sw_cf_entry down = {
-		.rule = { ROUTED, NJ_SW_CF_W1_DS },
+		.rule = { IS_ROUTED, NJ_SW_CF_W1_DS },
 		.mask = { INTERFACE_MASK, 0 },
 		.action = { 0, NJ_SW_CF_CACT_DEL << NJ_SW_CF_A1_CACT_SHIFT | NJ_SW_CF_DS_UNI_ACT_FWD >> 1,
 			    (NJ_SW_CF_DS_UNI_ACT_FWD & 1U) << 31 |
@@ -223,10 +277,14 @@ static int classify(const struct nj_l34_route *r)
 	int rc;
 
 	nj_switch_update(CLASSIFY_SETUP, NOT_ROUTED, NOT_ROUTED);
-	nj_switch_write(ROW_PARTS(ROW_UP), ALL_PARTS);
-	nj_switch_write(ROW_PARTS(ROW_DOWN), ALL_PARTS);
-	rc = nj_sw_cf_write(ROW_DOWN, &down, true);
-	return rc ? rc : nj_sw_cf_write(ROW_UP, &up, true);
+	rc = classify_as(ROW_DOWN, &down, IS_IPV4);
+	if (!rc)
+		rc = classify_as(ROW_UP, &up, IS_IPV4);
+	if (!rc && r->bits6)
+		rc = classify_as(ROW_DOWN6, &down, IS_IPV6);
+	if (!rc && r->bits6)
+		rc = classify_as(ROW_UP6, &up, IS_IPV6);
+	return rc;
 }
 
 struct acl_row { u32 ones[5], zeros[5], action[3]; };
@@ -263,30 +321,66 @@ static int acl_write(u32 row, u32 port, u32 template, struct acl_row *a, u32 dec
 /* The engine does not change the MSS. A session with less than 1500 bytes needs that in the first
  * packets of a TCP connection, both ways, so these go over the CPU. All others stay.
  */
-static int filter_syn(const struct nj_l34_route *r)
+static int syn_rows(u32 row, u32 template, u32 tcp, u32 care, u32 vlan)
 {
 	struct acl_row up = { .ones = { 0 } }, down = { .ones = { 0 } };
 	int rc;
 
-	nj_switch_write(WINDOW(1), IP_PAYLOAD(TCP_FLAGS));
-	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TCP), FIELDS(F_PROTOCOL, F_WINDOW(1), F_CTAG, 0));
-	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TCP) + 4, 0);
-	acl_field(&up, 0, 6, 0xff);
+	acl_field(&up, 0, tcp, care);
 	acl_field(&up, 1, TCP_SYN, TCP_SYN);
 	acl_field(&up, 2, 0, 0xfff);
-	acl_field(&down, 0, 6, 0xff);
+	acl_field(&down, 0, tcp, care);
 	acl_field(&down, 1, TCP_SYN, TCP_SYN);
-	acl_field(&down, 2, r->vlan, 0xfff);
-	rc = acl_write(ROW_SYN_UP, PORT_HOST, TEMPLATE_TCP, &up, ACL_TO_CPU, 0);
-	return rc ? rc : acl_write(ROW_SYN_DOWN, PORT_PON, TEMPLATE_TCP, &down, ACL_TO_CPU, 0);
+	acl_field(&down, 2, vlan, 0xfff);
+	rc = acl_write(row, PORT_HOST, template, &up, ACL_TO_CPU, 0);
+	return rc ? rc : acl_write(row + 1, PORT_PON, template, &down, ACL_TO_CPU, 0);
+}
+
+static int filter_syn(const struct nj_l34_route *r)
+{
+	int rc;
+
+	nj_switch_write(WINDOW(W_FLAGS), IP_PAYLOAD(TCP_FLAGS));
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TCP), FIELDS(F_PROTOCOL, F_WINDOW(W_FLAGS), F_CTAG, 0));
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TCP) + 4, 0);
+	rc = syn_rows(ROW_SYN_UP, TEMPLATE_TCP, 6, 0xff, r->vlan);
+	if (rc || !r->bits6)
+		return rc;
+	nj_switch_write(WINDOW(W_NEXT), IPV6(NEXT_HEADER));
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TCP6), FIELDS(F_WINDOW(W_NEXT), F_WINDOW(W_FLAGS), F_CTAG, 0));
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TCP6) + 4, 0);
+	return syn_rows(ROW_SYN6_UP, TEMPLATE_TCP6, 6 << 8, 0xff00, r->vlan);
+}
+
+/* IPv6 to the MAC address of this unit from the prefix of the router */
+static int filter_router6(const struct nj_l34_route *r)
+{
+	struct acl_row a = { .ones = { 0 } };
+	unsigned int i;
+
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_IP6), FIELDS(F_ETHERTYPE, F_MAC(0), F_MAC(1), F_MAC(2)));
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_IP6) + 4,
+			FIELDS(F_WINDOW(W_SOURCE6), F_WINDOW(W_SOURCE6 + 1), F_WINDOW(W_SOURCE6 + 2),
+			       F_WINDOW(W_SOURCE6 + 3)));
+	acl_field(&a, 0, 0x86dd, 0xffff);
+	for (i = 0; i < 3; i++)
+		acl_field(&a, 1 + i, (u32)r->own[4 - 2 * i] << 8 | r->own[5 - 2 * i], 0xffff);
+	for (i = 0; i < 4; i++) {
+		u32 bits = r->bits6 > 16 * i ? r->bits6 - 16 * i : 0;
+
+		nj_switch_write(WINDOW(W_SOURCE6 + i), IPV6(SOURCE6 + 2 * i));
+		acl_field(&a, 4 + i, (u32)r->prefix6[2 * i] << 8 | r->prefix6[2 * i + 1],
+			  bits > 15 ? 0xffff : 0xffff & ~(0xffffU >> bits));
+	}
+	return acl_write(ROW_ROUTER6, PORT_HOST, TEMPLATE_IP6, &a, ACL_COPY, 0);
 }
 
 /* While this unit is the PPPoE client, each frame of the host port without a tag goes to the CPU
  * alone. Else the switch would keep multicast from it, and with that the first question of a
  * router for IPv6.
- * With the engine on, IPv4 of the router's own address goes on to it, and nothing else: the
- * engine routes any source address, it sends IPv4 broadcasts of the router to the PON, and the
- * classifier cannot tell them.
+ * With the engine on, IPv4 of the router's own address and IPv6 of its prefix go on to it, and
+ * nothing else: the engine routes any source address, it sends IPv4 broadcasts of the router to
+ * the PON, and the classifier cannot tell them.
  * r: what the engine has, or NULL.
  */
 static int filter(const struct nj_l34_route *r)
@@ -318,6 +412,8 @@ static int filter(const struct nj_l34_route *r)
 		acl_field(&router, 5, r->address >> 16, 0xffff);
 		/* It needs a decision, or the next row decides */
 		rc = acl_write(ROW_ROUTER, PORT_HOST, TEMPLATE_IP, &router, ACL_COPY, 0);
+		if (!rc && r->bits6)
+			rc = filter_router6(r);
 		if (!rc && r->mtu < 1500) {
 			rc = filter_syn(r);
 			on_ports |= 1U << PORT_PON;
@@ -345,8 +441,14 @@ static int clear(unsigned int t, unsigned int entries)
 	unsigned int i;
 	int rc = 0;
 
-	for (i = 0; i < entries && !rc; i++)
-		rc = l34_write(t, i, zero);
+	/* All of them, also after an error */
+	for (i = 0; i < entries; i++) {
+		int one = l34_write(t, i, zero);
+
+		rc = rc ? rc : one;
+		if (one == -EBUSY || one == -ETIMEDOUT)
+			break;
+	}
 	return rc;
 }
 
@@ -360,10 +462,13 @@ void nj_l34_off(void)
 	clear(INTERFACE, 2);
 	nj_sw_cf_del(ROW_UP, true);
 	nj_sw_cf_del(ROW_DOWN, false);
+	nj_sw_cf_del(ROW_UP6, true);
+	nj_sw_cf_del(ROW_DOWN6, false);
 	nj_switch_update(CLASSIFY_SETUP, NOT_ROUTED, 0);
 	clear(ROUTE, tables[ROUTE].entries);
 	clear(ARP, 1);
-	clear(NEXTHOP, 1);
+	clear(NEXTHOP, HOPS);
+	clear(ROUTE6, tables[ROUTE6].entries);
 	clear(SESSION, 1);
 	/* The switch learns them again by itself */
 	if (have_macs) {
@@ -407,9 +512,19 @@ static int fill(const struct nj_l34_route *r)
 	put(w, 1, 4, IF_WAN);
 	put(w, 8, 11, (u32)server);
 	put(w, 19, 2, 2);		/* adds the header, or keeps one that is there */
-	rc = l34_write(NEXTHOP, 0, w);
+	rc = l34_write(NEXTHOP, HOP_SERVER, w);
 	if (rc)
 		return rc;
+	if (r->bits6) {
+		w[0] = 0;
+		put(w, 1, 4, IF_LAN);
+		put(w, 8, 11, (u32)router);
+		rc = l34_write(NEXTHOP, HOP_ROUTER, w);
+		if (!rc)
+			rc = routes6(r);
+		if (rc)
+			return rc;
+	}
 	memset(w, 0, sizeof(w));
 	put(w, 0, 32, r->address);
 	put(w, 32, 1, 1);
@@ -450,6 +565,9 @@ int nj_l34_set(const struct nj_l34_route *r)
 	if (!r->session || !r->vlan || r->vlan > 4094 || r->flow > 0x7f || r->mtu < 576 ||
 	    r->mtu > 1500 || !r->address || r->locals > NJ_L34_LOCALS ||
 	    (r->own[0] | r->server[0] | r->router[0]) & 1)
+		return -EINVAL;
+	/* The access list compares up to 64 bits. Not link-local or multicast. */
+	if (r->bits6 && (r->bits6 < 16 || r->bits6 > 64 || r->prefix6[0] >= 0xfe))
 		return -EINVAL;
 	for (i = 0; i < r->locals; i++)
 		if (r->local[i].prefix < 1 || r->local[i].prefix > 32 ||

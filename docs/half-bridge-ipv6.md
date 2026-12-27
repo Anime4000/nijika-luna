@@ -2,7 +2,7 @@
 
 The ISP gives a prefix to the PPPoE session. This unit gives the whole prefix to the router, as
 `half-bridge.md` describes it for the IPv4 address. **All six steps are done: the router gets the
-whole prefix.** All of it goes over the CPU: no IPv6 table of the routing engine is known (`hw/l34.md`).
+whole prefix.** After them the routing engine got IPv6 too, see the end: 920 Mbit/s up and 863 down.
 
 Started on 2026-12-27.
 
@@ -52,8 +52,8 @@ gives none. A UDP socket on port
 - **The router gets all of the prefix without a filter of this unit**, as with the IPv4 address. Its own
   firewall must be on. The page of the web UI says so.
 - IPv6 never ends the IPv4 session: when IPV6CP or DHCPv6 fail, IPv4 stays as it is.
-- The access list of the routing engine sends untagged IPv6 of the host port to the CPU already. For frames
-  down it is to check that the engine leaves IPv6 in PPPoE alone.
+- With the routing engine on, its access list lets only the prefix of the router pass. All other IPv6 of the host port
+  goes to the CPU.
 
 ## Size
 
@@ -193,5 +193,34 @@ new part for IPv6. Log: `log/router-test-ipv6-flash-20261227.txt`.
   is closed, the MSS, and the same prefix after a restart of the router.
 - IPv4 down was 798, the lowest of the full router tests (819 to 910 before). The reason is not known.
 
-After that: Internet over IPv6 in the lab, then the Unifi line. IPv6 in the hardware is a question for a
-research session.
+## IPv6 in the hardware
+
+The IPv6 route table of the engine was found by tests, `hw/l34.md`. The engine takes the prefix together with the
+IPv4 address. Rules:
+
+- The service `offload` adds the prefix to its line when the whole prefix is routed to the device that has the IPv4
+  address. Another device, a part of the prefix, or a prefix shorter than 16 or longer than 64 bits: IPv6 goes over the
+  CPU, IPv4 stays in the hardware. The same when the switch refuses the IPv6 part.
+- Entries: `::/0` to the server with the PPPoE header, the prefix to the router, `fe80::/10` and `ff00::/8` to the CPU.
+- Only packets from the prefix to the MAC address of this unit pass the access list. All others go to the CPU, whose
+  firewall drops a wrong source.
+- With less than 1500 bytes the TCP SYN of IPv6 go over the CPU, as those of IPv4.
+
+Tested on the M110, 2026-12-27, kernel from the RAM and the service started by hand, a PC as the router
+(`tools/router-lab.sh`). **Not yet from the flash, and `tools/router-test.sh` was not run with it.**
+
+| Case | Result |
+|---|---|
+| TCP with 4 streams, 1500 bytes | 920 Mbit/s up, 863 down, no packet over the CPU. IPv4: 939 and 862 |
+| The same with 1492 bytes | 916 up, 768 down. IPv4: 937 and 797 |
+| 50 TCP connections with 1492 bytes | 50 packets over the CPU each way. MSS 1420 at both ends, that is 1432 without the time stamps |
+| 1500 bytes without fragments | 3 of 3. With 1492 bytes: 1492 pass |
+| Hop limit 1 | `fe80::1` answers "Time exceeded" |
+| 100 packets with another source address | none arrived |
+| IPv4 broadcast and IPv6 multicast from the PON side | none at the router. Before, the engine let IPv4 broadcasts pass, see `hw/l34.md` |
+| Router without a DHCPv6 lease yet | IPv4 in the hardware, and IPv6 follows after the lease |
+
+- In some short tests the router sent its packets to a wrong gateway, left from an advertisement that came through
+  before the fix. Its own counter shows that they never went to this unit.
+
+After that: Internet over IPv6 in the lab, then the Unifi line.

@@ -15,6 +15,8 @@ struct nj_l34_route {
 	u32 address;		/* of the session, and now of the router */
 	struct { u32 address; u8 prefix; } local[NJ_L34_LOCALS];	/* of the host port */
 	u8 locals;
+	/* IPv6 prefix of the router, 0 bits: IPv6 stays with the CPU */
+	u8 prefix6[16], bits6;
 };
 
 /* Both with nj_bridge_lock() held. An error of set leaves the engine off, so the CPU routes. */

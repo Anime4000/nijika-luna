@@ -55,7 +55,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -215,6 +215,13 @@ offload() { # the line for the engine, from made-up state files
 		is "0000001A 02:00:00:00:00:09 100.64.0.2 02:00:00:00:00:55 1500"
 		printf "ST=up\nWANIP=100.64.0.2\nMTU=1492\n" >/var/x/state
 		is "0000001A 02:00:00:00:00:09 100.64.0.2 02:00:00:00:00:55 1492"
+		# IPv6: only a prefix that the same router has
+		printf "ST=up\nWANIP=100.64.0.2\nMTU=1500\nP6=2001:db8:0:100::/56\nP6LEN=56\n" >/var/x/state
+		four="0000001A 02:00:00:00:00:09 100.64.0.2 02:00:00:00:00:55 1500"
+		is "$four"
+		mac6=02:00:00:00:00:66; is "$four"
+		mac6=02:00:00:00:00:55; is "$four 2001:db8:0:100::/56"
+		sed -i "s#/56#/65#" /var/x/state; is "$four"
 		printf "ST=down\nWANIP=100.64.0.2\nMTU=1500\n" >/var/x/state
 		is off'
 }
