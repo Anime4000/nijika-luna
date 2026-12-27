@@ -76,7 +76,7 @@ check "DHCPv6 client" dhcp6c
 echo "-- omcid, with the sanitizers"
 t=$(mktemp -d)
 omcid() {
-	python3 tools/presets.py presets/ont.tsv "$t/presets.h" &&
+	python3 tools/presets.py presets/ont.tsv "$t/presets.h" presets/vendor-me.tsv "$t/vendor_me.h" &&
 		cc -std=gnu11 -g -O1 -Wall -Wextra -Werror -Wno-missing-field-initializers \
 			-fsanitize=address,undefined -fno-sanitize-recover=all -I"$t" -Ikernel/overlay/include/uapi -o "$t/omcid" \
 			src/omcid/*.c &&

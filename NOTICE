@@ -10,7 +10,7 @@ Commit 6aa8212479e2f3312003a5075f4791d95570694a
   Adapted, in kernel/overlay: the cache, interrupt and timer code and the headers
   regs.h, irq.h, rlx5281.h and kernel-entry-init.h of the RTL9602C machine, the SPI
   flash driver, nic.c, nic.h and nic_hw.h of the network driver, and of the GPON
-  driver gpon_fsm, gpon_ploam, gpon_hw, gpon_isr, gpon_init, i2c (.c and .h) and gpon_drv.h,
+  driver gpon_fsm, gpon_ploam, gpon_hw, gpon_isr, gpon_init, i2c (.c and .h) and gpon_drv.h, eeprom.c,
   and of the bridge switch_tbl.c, switch_cf.c, switch_qos.c and switch_dal.h.
   gpon.c is written new, after the design of odi_gpon.c, odi_board.c, odi_ddm.c and odi_gpon_ctr.c.
   Adapted: kernel/patches/0002-mips-r3k-probe-rlx5281.patch.
@@ -29,6 +29,9 @@ rtl9601-nijika-ui, own earlier pages, GPL-2.0-or-later
   web/nijika.css in src/web/style.css. The rest of src/web is written new.
 
 Peter-PON, https://github.com/metal-stress/peter-pon-openwrt-falcon
+  Taken, from omci-utils-ng, GPL-2.0-only, commit 01df2a2: the identities of ONTs (presets/labels.json and
+  presets/models) in presets/ont.tsv, and the private OMCI classes of Huawei, ZTE and Skyworth
+  (presets/oem_tables and presets/models) in presets/vendor-me.tsv. Changed: only the values that omcid needs.
   The reference for the status and connection pages. Its pages are Apache-2.0, and none of their files is taken.
 
 Linux, https://www.kernel.org/, GPL-2.0-only

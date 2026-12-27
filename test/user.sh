@@ -126,7 +126,7 @@ pon_settings() {
 check "PON: starts by itself, not with PON=off, with the values of the unit" pon_settings
 pon_last() { # the management address comes before it
 	[ "$(grep -n 'ip link set eth0 up' rootfs/etc/init.d/rcS | cut -d: -f1)" -lt \
-		"$(grep -n '>$param/on' rootfs/etc/init.d/rcS | cut -d: -f1)" ]
+		"$(grep -n '>$param/on' rootfs/etc/init.d/rcS | tail -n 1 | cut -d: -f1)" ]
 }
 check "PON: starts after the management address is up" pon_last
 
@@ -164,7 +164,12 @@ hb_settings() { # the settings as pppoe-half-bridge sees them, with its own shel
 			echo "$HB_ENABLED $HB_PLATFORM $HB_BACKEND $HB_PORT $HB_FW $HB_ADDR $HB_IPV6 $HB_TABLE $NL_MGMT"; }
 		[ "$(get)" = "0 nijika-luna c eth0 iptables 198.51.100.1 1 270 192.168.1.1/24" ] || { get; exit 1; }
 		echo HALF_BRIDGE=on >/var/config/nijika/settings
-		[ "$(get)" = "1 nijika-luna c eth0 iptables 198.51.100.1 1 270 192.168.1.1/24" ] || { get; exit 1; }'
+		[ "$(get)" = "1 nijika-luna c eth0 iptables 198.51.100.1 1 270 192.168.1.1/24" ] || { get; exit 1; }
+		more() { . /usr/share/halfbridge/lib.sh; hb_config; hb_subnet; echo "$HB_LEASE $HB_RECONF $HB_SUBNET $(hb_pool 100.64.0.2 $HB_SUBNET | wc -l)"; }
+		[ "$(more)" = "300 0  1" ] || { echo "defaults: $(more)"; exit 1; }
+		printf "HALF_BRIDGE_LEASE=1800\nHALF_BRIDGE_RECONF=on\nHALF_BRIDGE_SUBNET=203.0.113.8/29\nLAN_IP=10.1.2.3\nLAN_MASK=255.255.254.0\n" >>/var/config/nijika/settings
+		[ "$(get)" = "1 nijika-luna c eth0 iptables 198.51.100.1 1 270 10.1.2.3/23" ] || { get; exit 1; }
+		[ "$(more)" = "1800 1 203.0.113.8/29 9" ] || { more; exit 1; }'
 }
 check "Half-Bridge: off without a setting, on with HALF_BRIDGE=on" hb_settings
 

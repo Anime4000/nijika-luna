@@ -199,8 +199,9 @@ bool mib_row_set(struct me *me, int attr, const u8 *data)
 	for (i = 0; i < sizeof(rules) / sizeof(rules[0]); i++)
 		if (rules[i].class == me->class->id && rules[i].attr == attr)
 			rule = &rules[i];
+	/* A private table: what it does is not known. The OLT goes on, and nothing is stored */
 	if (!rule)
-		return false;
+		return me->class->vendor != NULL;
 
 	switch (rule->how) {
 	case ALL_ONES_DELETES:
@@ -254,9 +255,9 @@ size_t mib_table(const struct me *me, int attr, u8 *to, size_t room)
 
 	if (me->class->id == 287) {	/* the classes, or the types of message */
 		static const u8 types[] = { 4, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-			21, 22, 23, 24, 25, 26, 27, 28 };
+			21, 22, 23, 24, 25, 26, 27, 28, 29 };
 		if (attr == 1) {
-			for (c = classes; c->id; c++, n += 2)
+			for (c = class_next(NULL); c; c = class_next(c), n += 2)
 				if (n + 2 <= room)
 					put16(to + n, c->id);
 		} else {

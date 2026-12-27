@@ -398,9 +398,10 @@ static void login(struct out *o, const struct field *f, int n)
 
 static void apply_all(void)
 {
-	const struct change c[] = { { setting_find("HALF_BRIDGE"), "" }, { setting_find("HOST_MODE"), "" } };
+	const struct change c[] = { { setting_find("HALF_BRIDGE"), "" }, { setting_find("HOST_MODE"), "" },
+		{ setting_find("LAN_IP"), "" } };
 
-	settings_apply(c, 2);
+	settings_apply(c, 3);
 }
 
 /* The settings before the trial come back */
@@ -445,7 +446,8 @@ static void save(struct out *o, const struct field *f, int n)
 		if (c[i].s->cost > cost)
 			cost = c[i].s->cost;
 		/* These can cut off the one who changes them */
-		if (!strcmp(c[i].s->key, "HALF_BRIDGE") || !strcmp(c[i].s->key, "HOST_MODE"))
+		if (!strcmp(c[i].s->key, "HALF_BRIDGE") || !strcmp(c[i].s->key, "HOST_MODE") ||
+		    !strcmp(c[i].s->key, "LAN_IP") || !strcmp(c[i].s->key, "LAN_MASK"))
 			trial = true;
 	}
 	if (!n) {
@@ -465,7 +467,7 @@ static void save(struct out *o, const struct field *f, int n)
 	if (error) {
 		if (trial && !trial_until)
 			unlink(in_root(BEFORE));
-		say(o, 500, error);
+		say(o, strcmp(error, "write failed") ? 400 : 500, error);
 		return;
 	}
 	if (trial)
@@ -605,6 +607,8 @@ static void api(struct out *o, struct request *r)
 		status_json(&j);
 	} else if (!strcmp(what, "settings")) {
 		settings_json(&j);
+	} else if (!strcmp(what, "halfbridge")) {
+		half_bridge_json(&j);
 	} else if (!strcmp(what, "vlans")) {
 		mib_load();
 		vlans_json(&j);

@@ -17,7 +17,7 @@ static int usage(void)
 	     "  settings            Show all parameters\n"
 	     "  get <KEY>           Show a parameter\n"
 	     "  set <KEY> [value]   Set a parameter. No value: restore default\n"
-	     "  json <object>       JSON output: status, vlans, mib, settings");
+	     "  json <object>       JSON output: status, vlans, mib, settings, halfbridge");
 	return 2;
 }
 
@@ -62,6 +62,8 @@ static int json(const char *what)
 		status_json(&o);
 	else if (!strcmp(what, "settings"))
 		settings_json(&o);
+	else if (!strcmp(what, "halfbridge"))
+		half_bridge_json(&o);
 	else if (!strcmp(what, "vlans") && (mib_load() || true))
 		vlans_json(&o);
 	else if (!strcmp(what, "mib") && (mib_load() || true))

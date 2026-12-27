@@ -386,7 +386,9 @@ function paint() {
      around the canvas does. */
   sizer.style.width = Math.ceil(LAY.width * SCALE) + 'px';
   sizer.style.height = Math.ceil(LAY.height * SCALE) + 'px';
-  view.style.height = Math.min(Math.round(LAY.height * SCALE) + 24, Math.round(window.innerHeight * 0.8)) + 'px';
+  /* All of it on a desktop: the page scrolls, not the view. A phone has a part and a drag. */
+  const all = Math.round(LAY.height * SCALE) + 24;
+  view.style.height = (matchMedia('(max-width: 760px)').matches ? Math.min(all, Math.round(window.innerHeight * 0.8)) : all) + 'px';
 
   for (const h of LAY.heads) {
     const t = el('div', 'nj-topo-head' + (h.mid ? ' mid' : ''), h.text);

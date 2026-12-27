@@ -8,6 +8,9 @@
 # OFFLOAD=off leaves all to the CPU. With less than 1500 bytes the first packets of a TCP
 # connection go over the CPU, which sets the MSS.
 #
+# With a routed IPv4 prefix (HALF_BRIDGE_SUBNET) the CPU routes all. The engine has a route for the one
+# PPPoE address, and its default route would send the packets for the prefix back to the ISP.
+#
 # IPv6 goes with it when the whole prefix is routed to the same router. Else the CPU routes it.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 conf=/etc/config/nijika/settings
@@ -50,7 +53,8 @@ X
 
 until [ -S /dev/log ]; do sleep 1; done
 mode=$(value OFFLOAD)
-if [ "$(value HALF_BRIDGE)" != on ] || [ "$mode" = off ] || [ ! -e $engine ]; then
+if [ "$(value HALF_BRIDGE)" != on ] || [ "$mode" = off ] || [ ! -e $engine ] ||
+   [ -n "$(value HALF_BRIDGE_SUBNET)" ]; then
 	[ ! -e $engine ] || echo off >$engine
 	exec sleep 3600
 fi

@@ -66,7 +66,10 @@ mib = cli('json', 'mib')
 classes = {e[0] for e in json.loads(mib)['entities']}
 check('no identity in the entities', not classes & {256, 257, 131, 134, 148, 157, 340} and {262, 268, 171, 84} <= classes, classes)
 s = json.loads(cli('json', 'status'))
-check('status', s['pon']['state'] == 'O5' and s['pon']['rx_dbm'] == -18.51 and s['half_bridge']['address'] == '100.64.0.2' and s['device']['slot'] == 0)
+check('status', s['pon']['state'] == 'O5' and s['pon']['rx_dbm'] == -18.51 and s['half_bridge']['address'] == '100.64.0.2' and s['device']['slot'] == 0 and s['device']['ont'] == 'DPN-FX3060V' and s['host']['eeprom'] == 'on')
+h = json.loads(cli('json', 'halfbridge'))
+check('leases that have not ended', [(l['mac'], l['address'], l['host'], l['static']) for l in h['leases']] == [('02:00:00:00:00:02', '100.64.0.2', 'router', False)] and 200 < h['leases'][0]['seconds'] <= 270, h)
+check('the prefix of the router', [(l['prefix'], l['router']) for l in h['prefixes']] == [('2001:db8:1200::/56', 'fe80::2')] and h['addresses'] == 1 and h['part'] == 56 and h['lease_time'] == 300 and h['subnet'] is None, h)
 check('identity', s['ont'] == {'ip': '192.168.1.1', 'mask': '255.255.255.0', 'mac': '02:00:00:00:00:01', 'serial': 'TEST12345678'}, s['ont'])
 check('counters beyond 32 bits', s['ports']['pon_rx_bytes'] == 987654321012 and s['pon']['ds_gem_idle'] == 11290000000000 and s['ports']['chip_mc'] == 65000)
 check('the flow of the Half-Bridge', j['up_gems'][j['cpu_flow']] == 264 and j['olt'] == 'ALCL')
@@ -74,13 +77,27 @@ check('status as text', 'Rx Power         : -18.51 dBm\n' in cli('status'))
 check('no scan while the Half-Bridge is on', cli('scan', code=1) is not None)
 for key, value in (('HALF_BRIDGE', 'yes'), ('PPPOE_VLAN', '0'), ('PPPOE_VLAN', '4095'), ('PPPOE_VLAN', '5x'), ('PPPOE_VLAN', '007'),
                    ('HALF_BRIDGE_DNS', '1.1.1.1; reboot'), ('HALF_BRIDGE_DNS', '1.1.1.1 '), ('HOST_MODE', '3'), ('GPON_SN', 'abcd12345678'),
-                   ('ONT_PRESET', 'x'), ('PPPOE_USER', 'a\nPON=off'), ('PPPOE_USER', 'a' * 129), ('PON', 'off'), ('GPON_PLOAM_PASSWD', '12345678901')):
+                   ('ONT_PRESET', 'x'), ('PPPOE_USER', 'a\nPON=off'), ('PPPOE_USER', 'a' * 129), ('PON', 'off'), ('GPON_PLOAM_PASSWD', '12345678901'),
+                   ('GPON_PLOAM_PASSWD', 'g' * 20), ('LAN_MAC', '02:00:00:00:01'), ('LAN_MAC', '01:00:00:00:00:01'), ('LAN_MAC', '0:200000000001'), ('LAN_MAC', '000000000000'),
+                   ('LAN_IP', '192.168.1'), ('LAN_IP', '192.168.1.255'), ('LAN_IP', '192.168.1.0'), ('LAN_IP', '127.0.0.1'), ('LAN_IP', '224.0.0.1'), ('LAN_IP', '198.51.100.9'),
+                   ('LAN_MASK', '255.0.255.0'), ('LAN_MASK', '31'), ('LAN_MASK', '7'), ('LAN_MASK', ''  + 'x'), ('LAN_MASK', '/'),
+                   ('HALF_BRIDGE_SUBNET', '203.0.113.8'), ('HALF_BRIDGE_SUBNET', '203.0.113.9/29'), ('HALF_BRIDGE_SUBNET', '203.0.113.0/31'), ('HALF_BRIDGE_SUBNET', '192.168.0.0/23'), ('HALF_BRIDGE_SUBNET', '203.0.0.0/16'),
+                   ('HALF_BRIDGE_SUBNET', '192.168.1.8/29'), ('HALF_BRIDGE_SUBNET', '203.0.113.8/29 '), ('HALF_BRIDGE_LEASE', '301'), ('ONT_VENDOR', 'hwtc'), ('ONT_VENDOR', 'HWT'),
+                   ('ONT_OMCC', '200'), ('ONT_MODEL', 'a' * 21), ('ONT_LAN', '5'), ('LOID', 'a' * 25)):
     before = settings()
     check(f'refused: {key}={value!r}', cli('set', key, value, code=1) is not None and settings() == before)
 with open(R + '/etc/config/nijika/settings', 'a', encoding='utf-8') as f:
     f.write('OWN_KEY=stays\n')
 check('a value is saved, other lines stay', cli('set', 'PPPOE_VLAN', '621') and 'PPPOE_VLAN=621\n' in settings() and 'OWN_KEY=stays\n' in settings() and settings().count('PPPOE_VLAN') == 1)
 check('only root reads the file', os.stat(R + '/etc/config/nijika/settings').st_mode & 0o777 == 0o600)
+for key, value, kept in (('LAN_MAC', '02-00-5E-00-53-0A', '02:00:5e:00:53:0a'), ('LAN_MAC', '02005e00530b', '02:00:5e:00:53:0b'), ('LAN_MASK', '16', '255.255.0.0'), ('LAN_MASK', '/24', '255.255.255.0'),
+                         ('LAN_MASK', '255.255.255.128', '255.255.255.128'), ('LAN_IP', '10.0.0.1', '10.0.0.1'), ('HALF_BRIDGE_SUBNET', '203.0.113.8/29', '203.0.113.8/29'), ('GPON_PLOAM_PASSWD', '0123456789abcdefABCD', '0123456789abcdefABCD'),
+                         ('ONT_PRESET', 'custom', 'custom'), ('ONT_MODEL', 'My ONT', 'My ONT'), ('ONT_VENDOR', 'ZTEG', 'ZTEG')):
+    check(f'kept as {kept}', cli('set', key, value) and f'\n{key}={kept}\n' in settings() and settings().count(key + '=') == 1, settings())
+check('custom: the model is that of the settings', json.loads(cli('json', 'status'))['device']['ont'] == 'My ONT')
+check('custom: a value that is not set is that of the default ONT', cli('get', 'ONT_SWVER1') == 'V5R019C00S105\n' and '* custom' in cli('ont'))
+j = json.loads(cli('json', 'settings'))['onts']
+check('the ONTs', len(j) > 60 and j[0]['name'] == 'hg8240h5' and j[0]['omcc'] == 176 and j[0]['pots'] == 2 and len({o['name'] for o in j}) == len(j))
 check('back to the default', cli('set', 'PPPOE_VLAN') and 'PPPOE_VLAN' not in settings())
 check('odd characters stay as they are', cli('set', 'PPPOE_PASSWORD', 'a"$(x)`\\ =&%') and 'PPPOE_PASSWORD=a"$(x)`\\ =&%\n' in settings())
 check('no secret comes out', 'a"$(x)' not in cli('settings') + cli('get', 'PPPOE_PASSWORD') + cli('json', 'settings'))
@@ -185,7 +202,7 @@ a = ask('/')
 check('the first page', a[0] == 200 and a[2] == TEST and 'Content-Encoding: gzip' in a[1] and "default-src 'none'" in a[1], a)
 for path in ('/../etc/shadow', '/%2e%2e/etc/shadow', '/etc/shadow', '/.html', '/index.html.gz', '/x.html', '//index.html', '/index.html/', '/api/', '/api/nothing'):
     check('no page ' + path, ask(path)[0] in (401, 404), ask(path)[:1])
-for path in ('status', 'settings', 'vlans', 'mib', 'log'):
+for path in ('status', 'halfbridge', 'settings', 'vlans', 'mib', 'log'):
     check(f'{path} needs a session', ask('/api/' + path)[0] == 401)
 check('a change needs a session', ask('/api/settings', {'HALF_BRIDGE': 'off'})[0] == 401 and ask('/api/reboot', {})[0] == 401)
 check('no password: not told before the sign-in', data(ask('/api/session'))['no_password'] is None)
@@ -200,6 +217,8 @@ for name, h in (('without an origin', {'Origin': None}), ('from another origin',
 check('a change', ask('/api/settings', {'OFFLOAD': 'off', 'PPPOE_USER': '\xfc & \xf6=1'}, cookie)[0] == 200 and 'OFFLOAD=off\nPPPOE_USER=\xfc & \xf6=1\n' in settings())
 check('all or nothing', ask('/api/settings', {'OFFLOAD': 'on', 'PPPOE_VLAN': '9999'}, cookie)[0] == 400 and 'OFFLOAD=off' in settings())
 check('no key twice', ask('/api/settings', [('OFFLOAD', 'on'), ('OFFLOAD', 'off')], cookie)[0] == 400)
+check('the address: a trial, and not one that is wrong', ask('/api/settings', {'LAN_IP': '192.168.1.0'}, cookie)[0] == 400 and data(ask('/api/settings', {'LAN_IP': '192.168.1.9', 'LAN_MASK': '25'}, cookie))['confirm_seconds'] > 0 and
+      'LAN_IP=192.168.1.9\nLAN_MASK=255.255.255.128\n' in settings() and ask('/api/revert', {}, cookie)[0] == 200 and 'LAN_IP' not in settings())
 check('no secret by the API', b'not-a-real-one' not in ask('/api/settings', cookie=cookie)[2])
 check('no scan with the Half-Bridge on', ask('/api/scan', {}, cookie)[0] == 409)
 

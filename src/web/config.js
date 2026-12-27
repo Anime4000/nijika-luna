@@ -1,63 +1,136 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* The pages with settings. Each field is made from the table of the unit, /api/settings. */
-import { api, card, change, el, head, note } from './app.js';
+import { api, card, change, el, head, note, tabs } from './app.js';
 
-const HALF = ['HALF_BRIDGE', 'PPPOE_VLAN', 'PPPOE_USER', 'PPPOE_PASSWORD'];
 const LABEL = { HALF_BRIDGE: 'Enable', PPPOE_VLAN: 'VLAN ID', PPPOE_USER: 'User Name', PPPOE_PASSWORD: 'Password', PPPOE_MTU: 'MTU',
-  PPPOE_PADT: 'PADT Before Connect', HALF_BRIDGE_IPV6: 'IPv6 Prefix Delegation', HALF_BRIDGE_DNS: 'DNS Server', OFFLOAD: 'Hardware Forwarding', HOST_MODE: 'SerDes Mode', HOST_PAUSE: 'Flow Control (Tx PAUSE)',
-  ONT_PRESET: 'ONT Preset', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password' };
-const NAME = { HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_FIRST: { veip: 'VEIP', pptp: 'PPTP' }, PPPOE_MTU: { 1500: '1500 (fallback 1492)', 1492: '1492' } };
+  PPPOE_PADT: 'PADT Before Connect', HALF_BRIDGE_IPV6: 'IPv6 Prefix Delegation', HALF_BRIDGE_DNS: 'DNS Server', HALF_BRIDGE_SUBNET: 'Routed IPv4 Prefix',
+  HALF_BRIDGE_LEASE: 'Lease Time', HALF_BRIDGE_RECONF: 'Use Reconfigure', OFFLOAD: 'Hardware Forwarding',
+  LAN_MAC: 'UNI MAC Address', LAN_IP: 'IP Address', LAN_MASK: 'Subnet Mask', HOST_EEPROM: 'Host-side EEPROM', HOST_MODE: 'SerDes', HOST_PAUSE: 'Flow Control (Tx)',
+  ONT_VENDOR: 'Vendor ID', ONT_MODEL: 'ONU Model', ONT_SWVER1: 'Software Version 1', ONT_SWVER2: 'Software Version 2', ONT_HWVER: 'Hardware Version',
+  ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password / SLID',
+  LOID: 'LOID', LOID_PASSWD: 'LOID Password' };
+/* Class and attribute of G.988 that has the value */
+const ME = { GPON_SN: 'ME 256, 3', LOID: 'ME 256, 10', LOID_PASSWD: 'ME 256, 11', ONT_VENDOR: 'ME 256, 1', ONT_MODEL: 'ME 257, 1', ONT_SWVER1: 'ME 7/0, 1', ONT_SWVER2: 'ME 7/1, 1',
+  ONT_HWVER: 'ME 256, 2', ONT_OMCC: 'ME 257, 2', ONT_TRAFFIC: 'ME 256, 4', ONT_LAN: 'ME 5, 1', UNI_FIRST: 'ME 329, 11, 84' };
+const omcc = v => `0x${(+v).toString(16).toUpperCase()} (${v})`;
+const TRAFFIC = { 0: 'Priority Controlled', 1: 'Rate Controlled', 2: 'Rate & Priority Controlled' };
+const NAME = { HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_FIRST: { veip: 'VEIP (VEIP > PPTP > ME 84)', pptp: 'PPTP (PPTP > VEIP > ME 84)' },
+  PPPOE_MTU: { 1500: '1500 (fallback 1492)', 1492: '1492' }, HALF_BRIDGE_LEASE: { 300: '5 min', 600: '10 min', 1800: '30 min', 3600: '1 h' }, ONT_TRAFFIC: TRAFFIC,
+  ONT_LAN: { 1: '1 ETH', 2: '2 ETH', 3: '3 ETH', 4: '4 ETH' }, ONT_POTS: { 0: 'No POTS', 1: '1 POTS', 2: '2 POTS' }, ONT_VEIP: { on: 'VEIP', off: 'No VEIP' } };
+const nameOf = (key, v) => key === 'ONT_OMCC' ? omcc(v) : NAME[key]?.[v] || { on: 'Enable', off: 'Disable' }[v] || v;
 
-function field(s, onts, hints) {
-  const id = 'f-' + s.key, old = s.kind === 'secret' ? '' : s.value;
-  let input, list;
-  if (s.kind === 'choice' || s.kind === 'ont') {
-    const all = s.kind === 'ont' ? onts.map(o => [o.name, `${o.model} (${o.vendor}, ${o.hgu ? 'HGU' : 'SFU'})`]) :
-      s.choices.split('|').map(c => [c, NAME[s.key]?.[c] || { on: 'Enable', off: 'Disable' }[c] || c]);
-    input = el('select', { id }, all.map(([v, t]) => el('option', { value: v, selected: v === old }, t)));
-  } else {
-    input = el('input', { id, value: old, autocomplete: s.kind === 'secret' ? 'new-password' : 'off', type: s.kind === 'secret' ? 'password' : 'text',
-      inputmode: s.kind === 'number' ? 'numeric' : null, placeholder: s.kind === 'secret' ? (s.set ? '(configured)' : '(not configured)') : null, spellcheck: 'false' });
-    if (hints?.length) { list = el('datalist', { id: id + '-l' }, hints.map(([v, t]) => el('option', { value: v }, t))); input.setAttribute('list', id + '-l'); }
-  }
-  const box = el('div', { class: 'field' }, el('label', { for: id }, LABEL[s.key] || s.key), el('div', {}, input, list), el('small', {}, s.help + '.'));
+/* The input of a setting. A changed value goes to the save bar */
+function control(s, more = {}) {
+  const old = s.kind === 'secret' ? '' : s.value, attrs = { id: 'f-' + s.key, 'aria-label': LABEL[s.key] || s.key };
+  const input = s.kind === 'choice' ? el('select', { ...attrs, class: more.class }, s.choices.split('|').map(c => el('option', { value: c, selected: c === old }, nameOf(s.key, c)))) :
+    el('input', { ...attrs, value: old, autocomplete: s.kind === 'secret' ? 'new-password' : 'off', type: s.kind === 'secret' ? 'password' : 'text', spellcheck: 'false',
+      inputmode: s.kind === 'number' ? 'numeric' : null, placeholder: more.placeholder ?? (s.kind === 'secret' ? (s.set ? '(configured)' : '(not configured)') : null) });
   input.addEventListener('input', () => {
     const differs = input.value !== old;
-    box.classList.toggle('changed', differs);
+    input.closest('.field')?.classList.toggle('changed', differs);
     change(s, differs ? input.value : undefined);
   });
-  return box;
+  return input;
 }
+const put = (input, value) => { input.value = value; input.dispatchEvent(new Event('input')); };
 
-async function form(keys, hints) {
-  const j = await api('settings'), by = Object.fromEntries(j.settings.map(s => [s.key, s]));
-  return keys.map(k => field(by[k], j.onts, hints?.[k]));
+const line = (key, help, ...inputs) => el('div', { class: 'field' }, el('label', { for: inputs[0].id }, LABEL[key] || key),
+  el('div', { class: 'row' }, inputs, ME[key] && el('span', { class: 'me' }, ME[key])), help && el('small', {}, help));
+const field = (s, more = {}) => line(s.key, s.help + '.', control(s, more), ...(more.after || []));
+
+async function settings() {
+  const j = await api('settings');
+  return { by: Object.fromEntries(j.settings.map(s => [s.key, s])), onts: j.onts };
 }
 
 export async function halfBridge(page) {
-  const v = await api('vlans').catch(() => null);
+  const [{ by }, v] = await Promise.all([settings(), api('vlans').catch(() => null)]);
   const servers = new Map((v?.scan.results || []).filter(r => r.answer === 'server').map(r => [r.vid, r.name]));
-  const hints = (v?.vlans || []).map(x => [x.vid, servers.has(x.vid) ? `PPPoE AC ${servers.get(x.vid) || ''}` : 'OMCI']);
-  hints.sort((a, b) => servers.has(b[0]) - servers.has(a[0]));
-  const found = [...servers].map(([vid, name]) => el('span', { class: 'chip good' }, `VLAN ${vid}: ${name || 'PPPoE AC'}`));
+  /* The servers that the discovery found, beside the VLAN. A click takes the VLAN */
+  const tags = [...servers].map(([vid, name]) => el('button', { type: 'button', class: 'chip good', title: 'Discovered AC', onclick: () => put(document.getElementById('f-PPPOE_VLAN'), String(vid)) }, `${vid}: ${name || 'PPPoE AC'}`));
+  const all = (...keys) => keys.map(k => field(by[k], k === 'PPPOE_VLAN' ? { after: tags } : k === 'HALF_BRIDGE_SUBNET' ? { placeholder: 'A.B.C.D/29' } : {}));
   page.append(...head('PPPoE Half-Bridge', 'This page is used to configure the PPPoE Half-Bridge. The device terminates PPPoE and assigns the WAN IP address to the router by DHCP.'),
-    card('PPPoE Settings', await form(HALF, { PPPOE_VLAN: hints }), found.length ? el('p', {}, 'Discovered AC: ', found) : null),
-    card('Advanced Settings', await form(['PPPOE_MTU', 'HALF_BRIDGE_IPV6', 'HALF_BRIDGE_DNS', 'OFFLOAD', 'PPPOE_PADT'])),
-    el('p', { class: 'mute' }, 'Management address when enabled: 192.168.1.1, 198.51.100.1'));
+    card('PPPoE Settings', all('HALF_BRIDGE', 'PPPOE_VLAN', 'PPPOE_USER', 'PPPOE_PASSWORD', 'PPPOE_MTU', 'PPPOE_PADT')),
+    card('Router Settings', all('HALF_BRIDGE_SUBNET', 'HALF_BRIDGE_LEASE', 'HALF_BRIDGE_RECONF', 'HALF_BRIDGE_DNS', 'HALF_BRIDGE_IPV6', 'OFFLOAD')),
+    el('p', { class: 'mute' }, `Management address when enabled: ${by.LAN_IP.value}, 198.51.100.1. `, el('a', { href: '#session' }, 'Status')));
 }
 
+const EEPROM = { on: 'Active', off: 'Disabled', waiting: 'Waiting for module', failed: 'Failed' };
 export async function host(page) {
-  page.append(...head('LAN Port', 'This page is used to configure the LAN port SerDes.'), card(null, await form(['HOST_MODE', 'HOST_PAUSE'])));
+  const [{ by }, st] = await Promise.all([settings(), api('status')]);
+  page.append(...head('LAN Port', 'This page is used to configure the LAN interface and the LAN port of the device.'),
+    card('LAN', field(by.LAN_MAC, { placeholder: st.ont.mac }), field(by.LAN_IP), field(by.LAN_MASK), field(by.HOST_EEPROM, { after: st.host.eeprom ? [el('span', { class: 'chip ' + (st.host.eeprom === 'on' ? 'good' : '') }, EEPROM[st.host.eeprom] || st.host.eeprom)] : [] })),
+    card('Ports', field(by.HOST_MODE), field(by.HOST_PAUSE)));
+}
+
+export async function auth(page) {
+  const [{ by }, st] = await Promise.all([settings(), api('status')]);
+  page.append(...head('ONT Authentication', 'This page is used to configure the ONU authentication: serial number, PLOAM password (SLID) and LOID.'), ...tabs([
+    ['SN / PLOAM', card(null, field(by.GPON_SN, { placeholder: st.ont.serial }), field(by.GPON_PLOAM_PASSWD))],
+    ['LOID', card(null, field(by.LOID), field(by.LOID_PASSWD))]]));
+}
+
+/* ---- ONT Identity */
+/* What omcid adds for a vendor: presets/vendor-me.tsv */
+const PRIVATE = { HWTC: 'Huawei private ME: 350, 353, 367, 370, 373, 377, 65408-65531', ZTEG: 'ZTE private ME: 240-254, 65282-65531', CWTC: 'Skyworth private ME: 255, 351, 65427-65531' };
+const cards = o => [`${o.lan} ETH`, o.pots ? `${o.pots} POTS` : null, o.hgu ? 'VEIP' : null].filter(Boolean).join(', ');
+
+function pickOnt(onts, now, done) {
+  const body = el('tbody'), find = el('input', { type: 'search', placeholder: 'Search: vendor, model, version, ISP', 'aria-label': 'Search' });
+  const d = el('dialog', { 'aria-label': 'Device Emulation' });
+  const take = o => { d.close(); done(o); };
+  const row = (o, cells) => el('tr', { class: o.name === now ? 'on' : null, onclick: () => take(o) }, el('td', {}, el('button', { type: 'button' }, cells[0])), cells.slice(1).map(c => el('td', {}, c)));
+  const list = () => {
+    const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const some = onts.filter(o => { const t = [o.label, o.vendor, o.model, o.sw1, o.isp].join(' ').toLowerCase(); return words.every(w => t.includes(w)); });
+    some.sort((a, b) => a.vendor.localeCompare(b.vendor) || a.label.localeCompare(b.label) || a.sw1.localeCompare(b.sw1));
+    body.replaceChildren(row({ name: 'custom' }, ['Custom', '-', '-', '-', '-']), ...some.map(o => row(o, [o.label, o.vendor, o.sw1, cards(o), o.isp || '-'])));
+  };
+  find.addEventListener('input', list);
+  list();
+  d.append(el('h2', {}, 'Device Emulation'), el('div', { class: 'row' }, find, el('button', { type: 'button', onclick: () => d.close() }, 'Close')),
+    el('div', { class: 'picks' }, el('table', {}, el('thead', {}, el('tr', {}, ['Device', 'Vendor', 'Software', 'UNI Cards', 'ISP'].map(t => el('th', {}, t)))), body)));
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  body.querySelector('.on')?.scrollIntoView({ block: 'center' });
 }
 
 export async function ont(page) {
-  page.append(...head('ONT Identity', 'This page is used to configure the ONT identity reported by OMCI and PLOAM.'), card(null, await form(['ONT_PRESET', 'GPON_SN', 'GPON_PLOAM_PASSWD', 'UNI_FIRST', 'OMCI_REBOOT'])));
+  const { by, onts } = await settings(), KEYS = ['ONT_VENDOR', 'ONT_MODEL', 'ONT_SWVER1', 'ONT_SWVER2', 'ONT_HWVER', 'ONT_OMCC', 'ONT_TRAFFIC'], UNI = ['ONT_LAN', 'ONT_POTS', 'ONT_VEIP'];
+  const saved = by.ONT_PRESET.value, box = el('div'), name = el('input', { id: 'f-ONT_PRESET', readonly: true });
+  const valuesOf = o => ({ ONT_VENDOR: o.vendor, ONT_MODEL: o.model, ONT_SWVER1: o.sw1, ONT_SWVER2: o.sw2, ONT_HWVER: o.hw, ONT_OMCC: String(o.omcc), ONT_TRAFFIC: String(o.traffic),
+    ONT_LAN: String(o.lan), ONT_POTS: String(o.pots), ONT_VEIP: o.hgu ? 'on' : 'off' });
+  let now = saved, last = onts.find(o => o.name === saved);
+  const show = () => {
+    const o = onts.find(x => x.name === now), help = v => PRIVATE[v] ? PRIVATE[v] + '.' : 'No private ME.';
+    name.value = o ? `${o.label} (${o.sw1})` : 'Custom';
+    if (o) {
+      last = o;
+      [...KEYS, ...UNI].forEach(k => change(by[k]));
+      const v = valuesOf(o), fixed = (k, t) => el('input', { id: 'f-' + k, value: t, readonly: true });
+      box.replaceChildren(...KEYS.map(k => line(k, k === 'ONT_VENDOR' ? help(v[k]) : null, fixed(k, nameOf(k, v[k])))), line('ONT_LAN', null, fixed('ONT_LAN', cards(o))));
+    } else {
+      const inputs = Object.fromEntries([...KEYS, ...UNI].map(k => [k, control(by[k], { class: UNI.includes(k) ? 'short' : null })])), private_ = el('small', {}, help(inputs.ONT_VENDOR.value));
+      inputs.ONT_VENDOR.addEventListener('input', () => { private_.textContent = help(inputs.ONT_VENDOR.value); });
+      const vendor = line('ONT_VENDOR', null, inputs.ONT_VENDOR);
+      vendor.append(private_);
+      box.replaceChildren(vendor, ...KEYS.slice(1).map(k => line(k, by[k].help + '.', inputs[k])), line('ONT_LAN', by.ONT_LAN.help + '.', ...UNI.map(k => inputs[k])));
+      /* From another ONT to custom: its values are the start */
+      if (saved !== 'custom' && last) for (const [k, v] of Object.entries(valuesOf(last))) put(inputs[k], v);
+    }
+    box.querySelector('label[for=f-ONT_LAN]').textContent = 'UNI Cards';
+  };
+  const select = el('button', { type: 'button', onclick: () => pickOnt(onts, now, o => { now = o.name; change(by.ONT_PRESET, now === saved ? undefined : now); show(); name.closest('.field').classList.toggle('changed', now !== saved); }) }, 'Select');
+  show();
+  page.append(...head('ONT Identity', 'This page is used to configure the ONT identity and the capabilities reported by OMCI.'),
+    card(null, line('Device Emulation', by.ONT_PRESET.help + '.', name, select), box, field(by.UNI_FIRST), field(by.OMCI_REBOOT)));
 }
 
 export async function system(page) {
   const old = el('input', { type: 'password', id: 'old', autocomplete: 'current-password' }), a = el('input', { type: 'password', id: 'new', autocomplete: 'new-password' }),
     b = el('input', { type: 'password', id: 'again', autocomplete: 'new-password' });
-  const line = (label, input, help) => el('div', { class: 'field' }, el('label', { for: input.id }, label), input, help && el('small', {}, help));
+  const entry = (label, input, help) => el('div', { class: 'field' }, el('label', { for: input.id }, label), input, help && el('small', {}, help));
   const go = el('button', { class: 'danger', onclick: async () => {
     if (go.dataset.sure) {
       go.disabled = true;
@@ -71,7 +144,7 @@ export async function system(page) {
       if (a.value !== b.value) { note('pw', 'Password mismatch.', 'bad'); return; }
       try { await api('password', { old: old.value, new: a.value }); note('pw', 'Password changed.', 'good'); note('password'); ev.target.reset(); }
       catch (e) { note('pw', e.message, 'bad'); }
-    } }, el('h2', {}, 'Password'), line('Old Password', old, 'Leave empty if not set.'), line('New Password', a, '8-64 characters.'), line('Confirm Password', b), el('button', { class: 'main' }, 'Apply Changes')),
+    } }, el('h2', {}, 'Password'), entry('Old Password', old, 'Leave empty if not set.'), entry('New Password', a, '8-64 characters.'), entry('Confirm Password', b), el('button', { class: 'main' }, 'Apply Changes')),
     card('Reboot', el('p', {}, 'WAN service is interrupted until ONU state O5.'), go));
   return () => note('pw');
 }

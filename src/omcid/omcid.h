@@ -34,12 +34,14 @@ struct class {
 	enum maker by;
 	const char *name;
 	const char *text;	/* the attributes, see me.c */
+	/* Private classes only: ONU-G vendor, instances after a reset, their values */
+	const char *vendor, *ids, *values;
 	/* filled by classes_init() */
 	u8 attrs, size[ATTRS + 1], flags[ATTRS + 1];
 	u16 at[ATTRS + 1], bytes;
 };
-extern struct class classes[];
 void classes_init(void);
+struct class *class_next(const struct class *c);	/* NULL: the first. Those of this ONT only */
 struct class *class_find(u16 id);
 #define ATTR_BIT(a) ((u16)(0x8000u >> ((a) - 1)))
 
@@ -75,6 +77,7 @@ struct ont {		/* one line of presets/ont.tsv */
 	const char *name, *vendor, *model, *hw, *sw1, *sw2;
 	u16 product;
 	u8 traffic, omcc, unknown_ok, phones, hgu, lan;
+	const char *label, *isp;	/* for the web pages */
 };
 extern const struct ont onts[];
 extern const struct ont *ont;
@@ -82,6 +85,9 @@ extern bool reboot_allowed;
 bool onu_setup(const char *settings);	/* false: the settings name no known ONT */
 void onu_pppoe_vlan(const char *settings);
 void onu_build(void);			/* the entities of the ONU, after a MIB reset */
+/* What the OLT is. A Huawei ONT shows most of its private classes to a Huawei OLT only */
+void onu_olt_set(const struct me *me);	/* after a Set by the OLT */
+bool onu_hidden(const struct class *c);	/* not in an upload */
 void onu_refresh(struct me *me);	/* the values that change by themselves */
 struct optics { int temp_mc, supply_uv, bias_ua, tx_nw, rx_nw; };
 bool onu_optics(struct optics *o);
@@ -98,10 +104,11 @@ bool plan_make(struct nj_bridge *b);
 void plan_print(FILE *f, const struct nj_bridge *b);
 
 /* ---- msg.c ---- */
-enum { OMCI_LEN = 48 };
-typedef void send_fn(const u8 *msg);
+enum { OMCI_LEN = 48, OMCI_MAX = 1500 };	/* baseline, extended with its header and CRC */
+typedef void send_fn(const u8 *msg, size_t len);
 void omci_input(const u8 *msg, size_t len, send_fn *send);
-void omci_finish(u8 *msg);		/* trailer and CRC */
+void omci_finish(u8 *msg);		/* baseline: trailer and CRC */
+size_t omci_finish_ext(u8 *msg, size_t content);	/* length and CRC. The size of the message */
 u32 crc32_be(u32 crc, const u8 *p, size_t n);
 extern u32 omci_dropped;		/* wrong length, format or CRC */
 extern u32 mib_changes;			/* counts each accepted Create, Set, Delete and reset */

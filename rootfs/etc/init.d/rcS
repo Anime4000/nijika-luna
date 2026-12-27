@@ -68,6 +68,10 @@ if [ -d $param ]; then
 	# a fibre that stalls would stop the host for as long.
 	if grep -qx 'HOST_PAUSE=on' $conf/settings 2>/dev/null; then echo 1 >$param/pause; fi
 fi
+# The host reads the EEPROM and the diagnostics of the module from the SoC. HOST_EEPROM=off leaves
+# what the board gives. The driver copies them first, in the background.
+param=/sys/module/nijika_eeprom/parameters
+if [ -d $param ] && ! grep -qx 'HOST_EEPROM=off' $conf/settings 2>/dev/null; then echo 1 >$param/on; fi
 
 # The serial number and the PLOAM password of the PON are those of the unit, or the ones in
 # the settings. They go to no log.
@@ -85,7 +89,7 @@ if [ -d $param ]; then
 	[ -z "$v" ] || echo "$v" 2>/dev/null >$param/password || log "GPON_PLOAM_PASSWD is not usable"
 fi
 
-# The host port gets the MAC address of the unit and the management address. A kernel
+# The host port gets the MAC address of the unit, or LAN_MAC, and the management address. A kernel
 # without its driver has no eth0.
 # IPv6 is off on each device. The service pppoe opens it for the PPPoE session only.
 for v in all default; do
@@ -93,12 +97,18 @@ for v in all default; do
 done
 ip link set lo up
 if [ -e /sys/class/net/eth0 ]; then
-	mac=$(sed -n 's/.*Name="ELAN_MAC_ADDR" Value="\([0-9a-fA-F]\{12\}\)".*/\1/p' \
+	mac=$(sed -n "s/^LAN_MAC=//p" $conf/settings 2>/dev/null | head -n 1)
+	[ -n "$mac" ] || mac=$(sed -n 's/.*Name="ELAN_MAC_ADDR" Value="\([0-9a-fA-F]\{12\}\)".*/\1/p' \
 		/etc/config/lastgood_hs.xml 2>/dev/null | head -n 1 | sed 's/../&:/g; s/:$//')
 	[ -z "$mac" ] || ip link set eth0 address "$mac" || log "the MAC address is not usable"
-	ip addr add 192.168.1.1/24 dev eth0
+	addr=$(/usr/libexec/nijika/lan)
+	if ! ip addr add "$addr" dev eth0; then
+		log "LAN_IP is not usable: $addr"
+		addr=192.168.1.1/24
+		ip addr add $addr dev eth0
+	fi
 	ip link set eth0 up
-	log "management address 192.168.1.1 on eth0"
+	log "management address ${addr%/*} on eth0"
 else
 	log "no host port"
 fi

@@ -10,6 +10,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/utsname.h>
+#include <time.h>
 #include <unistd.h>
 #include "nijika.h"
 
@@ -72,6 +73,15 @@ static void host_json(struct out *o)
 	put_num(o, "signal", h, "signal");
 	put_num(o, "link", h, "link");
 	put_num(o, "pause", h, "pause");
+	{
+		char *e = read_file("/sys/module/nijika_eeprom/parameters/state", 32);
+
+		if (e)
+			e[strcspn(e, "\n")] = 0;
+		put_key(o, "eeprom", e);
+		put(o, ",");
+		free(e);
+	}
 	put_num(o, "changed", h, "changed");
 	put_key(o, "set", line_value(h, "set", ' ', v, sizeof(v)) ? v : NULL);
 	put(o, ",");
@@ -160,6 +170,85 @@ static void session_json(struct out *o)
 	free(x);
 }
 
+/* The next word of a line, NULL at its end */
+static char *word(char **p)
+{
+	char *w = *p + strspn(*p, " \t");
+
+	if (!*w)
+		return NULL;
+	*p = w + strcspn(w, " \t");
+	if (**p)
+		*(*p)++ = 0;
+	return w;
+}
+
+/* Leases that have not ended. The files of pppoe-half-bridge:
+ * leases   <end> <MAC> <address> <static> <host name>
+ * leases6  <end> <DUID> <IAID> <prefix> <link-local address> <static> */
+static void leases_json(struct out *o, const char *file, bool v6)
+{
+	char *t = read_file(file, 65536), *line, *next;
+	long long now = time(NULL);
+	bool any = false;
+
+	put(o, "\"%s\":[", v6 ? "prefixes" : "leases");
+	for (line = t; line && *line; line = next) {
+		char *w[6], *p = line;
+		int n;
+
+		next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		for (n = 0; n < 6 && (w[n] = word(&p)); n++)
+			;
+		if (n < (v6 ? 6 : 4) || atoll(w[0]) <= now)
+			continue;
+		put(o, "%s{", any ? "," : "");
+		any = true;
+		put(o, "\"seconds\":%lld,\"static\":%s,", atoll(w[0]) - now, w[v6 ? 5 : 3][0] == '1' ? "true" : "false");
+		put_key(o, v6 ? "duid" : "mac", w[1]);
+		put(o, ",");
+		put_key(o, v6 ? "prefix" : "address", w[v6 ? 3 : 2]);
+		put(o, ",");
+		if (v6)
+			put_key(o, "router", strcmp(w[4], "-") ? w[4] : NULL);
+		else
+			put_key(o, "host", n > 4 && strcmp(w[4], "-") ? w[4] : NULL);
+		put(o, "}");
+	}
+	put(o, "]");
+	free(t);
+}
+
+void half_bridge_json(struct out *o)
+{
+	char *s = read_file("/var/run/halfbridge/state", 16384), v[128], *p;
+	bool up = line_value(s, "ST", '=', v, sizeof(v)) && !strcmp(v, "up");
+	int pool = 0;
+
+	put(o, "{");
+	session_json(o);
+	setting_get("HALF_BRIDGE_SUBNET", v, sizeof(v));
+	put(o, ",");
+	put_key(o, "subnet", v[0] ? v : NULL);
+	/* POOL has each address for the routers: more than one when the prefix is in use */
+	p = s ? strstr(s, "\nPOOL=") : NULL;
+	for (p = p ? p + 6 : NULL; p && *p && *p != '\n'; p++)
+		pool += p[0] != ' ' && (p[1] == ' ' || p[1] == '\n' || !p[1]);
+	put(o, ",\"addresses\":%d,", up ? pool : 0);
+	setting_get("HALF_BRIDGE_LEASE", v, sizeof(v));
+	put(o, "\"lease_time\":%d,", atoi(v));
+	setting_get("HALF_BRIDGE_RECONF", v, sizeof(v));
+	put(o, "\"reconfigure\":%s,\"part\":%d,", strcmp(v, "on") ? "false" : "true",
+	    up && line_value(s, "P6LEN", '=', v, sizeof(v)) ? atoi(v) : 0);
+	leases_json(o, "/var/run/halfbridge/leases", false);
+	put(o, ",");
+	leases_json(o, "/var/run/halfbridge/leases6", true);
+	put(o, "}");
+	free(s);
+}
+
 void status_json(struct out *o)
 {
 	char *r = read_file("/etc/nijika-release", 2048), *m = read_file("/proc/meminfo", 4096);
@@ -208,7 +297,7 @@ void status_json(struct out *o)
 		free(t);
 	}
 	put(o, ",\"slot\":%s,\"uptime\":%lld,", c && strstr(c, "root=31:5") ? "0" : c && strstr(c, "root=31:7") ? "1" : "null", uptime());
-	setting_get("ONT_PRESET", v, sizeof(v));
+	ont_name(v, sizeof(v));
 	put_key(o, "ont", v);
 	put(o, ",\"memory_total\":%ld,\"memory_free\":%ld}",
 	    line_value(m, "MemTotal", ':', v, sizeof(v)) ? atol(v) : 0,
@@ -252,8 +341,8 @@ void status_print(void)
 	line_value(r, "version", '=', v, sizeof(v));
 	printf("Firmware Version : %s\n", v[0] ? v : "-");
 	printf("Uptime           : %lld d %02lld:%02lld:%02lld\n", t / 86400, t / 3600 % 24, t / 60 % 60, t % 60);
-	setting_get("ONT_PRESET", v, sizeof(v));
-	printf("ONT Preset       : %s\n", v);
+	ont_name(v, sizeof(v));
+	printf("ONU Model        : %s\n", v);
 	printf("ONU State        : %s\n", line_value(p, "state", ' ', v, sizeof(v)) ? v : "-");
 	if (line_value(l, "rx_nw", ' ', v, sizeof(v)) && dbm(atol(v), d, sizeof(d)))
 		printf("Rx Power         : %s dBm\n", d);

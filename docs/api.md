@@ -4,7 +4,7 @@
 
 ## Access
 
-- Listens on 192.168.1.1:80, with the Half-Bridge enabled also on 198.51.100.1:80. Bound to `eth0`: a connection
+- Listens on `LAN_IP`:80 (default 192.168.1.1), with the Half-Bridge enabled also on 198.51.100.1:80. Bound to `eth0`: a connection
   from the PON or from `ppp0` gets no answer. `WEB=off` in the settings disables it.
 - `Host` must be one of these addresses.
 - POST needs `Origin` with the same host and the header `X-Nijika`. Body: `application/x-www-form-urlencoded`,
@@ -20,6 +20,7 @@
 | POST `/api/login` | no | `password` |
 | POST `/api/logout` | yes | |
 | GET `/api/status` | yes | see below |
+| GET `/api/halfbridge` | yes | `half_bridge` as in the status, `subnet`, `addresses`, `lease_time`, `reconfigure`, `part`, `leases`, `prefixes` |
 | GET `/api/vlans` | yes | VLANs, their UNI and GEM ports, rules of the switch, result of the discovery |
 | GET `/api/mib` | yes | OMCI entities as `[class, id, [attributes], [[attribute, row], ...]]`, values in hex |
 | GET `/api/settings` | yes | table of the settings, ONT presets |
@@ -42,7 +43,7 @@ Each value is read. What is not there is `null`.
 | `ont` | `ip`, `mask`, `mac`, `serial` |
 | `ports` | bytes since the start: `pon_rx_bytes`, `pon_tx_bytes`, `host_rx_bytes`, `host_tx_bytes`. `chip_mc` |
 | `pon` | `state`, `state_seconds`, `onu_id`, `rx_dbm`, `tx_dbm`, `temperature_mc`, `bias_ua`, `supply_uv`, `bip_bits`, `fec_lost_words`, `alloc_ids`, `ds_frames`, `ds_gem_idle`, `ds_fec` |
-| `host` | `mode`, `set`, `state`, `sync`, `signal`, `link`, `pause`, `changed` (s), `reason` |
+| `host` | `mode`, `set`, `state`, `sync`, `signal`, `link`, `pause`, `eeprom`, `changed` (s), `reason` |
 | `omci` | `received`, `sent` |
 | `half_bridge` | `on`, `up`, `address`, `gateway`, `mtu`, `seconds`, `dns`, `prefix`, `dns6`, `router`, `hardware`, `hardware6` |
 
@@ -54,7 +55,10 @@ are for some ONU. With `ds_fec` 2448 bytes less are there.
 The table is in `src/nijika/settings.c`: key, kind, range, cost, help. A key that is not in it is refused. `cost` is
 `none`, `service`, `internet` or `reboot`. The PPPoE and the PLOAM password go in and never out.
 
-`HALF_BRIDGE` and `HOST_MODE` start a trial: without `/api/confirm` in 120 s, or after a restart, the settings before
+A MAC address is kept as `02:00:5e:00:53:01`, also when it comes with `-` or without separators, a mask as
+`255.255.255.0`, also when it comes as `24`.
+
+`HALF_BRIDGE`, `HOST_MODE`, `LAN_IP` and `LAN_MASK` start a trial: without `/api/confirm` in 120 s, or after a restart, the settings before
 it come back. The CLI has no trial.
 
 ## PPPoE discovery

@@ -11,7 +11,7 @@ const STATES = { O1: 'Initial', O2: 'Standby', O3: 'Serial Number', O4: 'Ranging
 export function time(s) {
   if (s == null) return '-';
   const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
-  return d ? `${d} d ${h} h ${m} min` : h ? `${h} h ${m} min` : `${m} min ${Math.floor(s) % 60} s`;
+  return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m` : m ? `${m}m` + (Math.floor(s) % 60 ? ` ${Math.floor(s) % 60}s` : '') : `${Math.floor(s)}s`;
 }
 
 const VERDICT = { rx: [-27, -8], tx: [0.5, 5] };	/* class B+, G.984.2 */
@@ -60,9 +60,9 @@ export async function overview(page) {
     el('div', { class: 'cards even' },
       card('SFP', list('d', [['host', 'Hostname'], ['board', 'Board'], ['cpu', 'Architecture'], ['fw', 'Firmware Version'], ['kernel', 'Kernel Version'], ['slot', 'Active Image'],
         ['up', 'Uptime'], ['load', 'Load Average'], ['mem', 'Memory Usage']]), el('div', { class: 'bar' }, memory)),
-      card('ONT', list('o', [['ip', 'IP Address'], ['mask', 'Subnet Mask'], ['mac', 'MAC Address'], ['lan', 'Interface Speed'], ['sn', 'SN'], ['model', 'ONT Preset'], ['olt', 'OLT']]),
+      card('ONT', list('o', [['ip', 'IP Address'], ['mask', 'Subnet Mask'], ['mac', 'MAC Address'], ['lan', 'Interface Speed'], ['sn', 'SN'], ['model', 'ONU Model'], ['olt', 'OLT']]),
         el('p', { class: 'ends' }, el('span', {}, 'VLAN'), el('span', {}, 'Provisioned by OLT')), vlans)),
-    card('PON', el('div', { class: 'pon' }, stick.s, el('div', { class: 'stats' }, stat('state', 'ONU State', 'State duration'), stat('rx', 'Rx Power', '1490 nm, downstream', light.el), stat('tx', 'Tx Power', '1310 nm, upstream'),
+    card('PON', el('div', { class: 'pon' }, stick.s, el('div', { class: 'stats' }, stat('state', 'ONU State', 'Up'), stat('rx', 'Rx Power', '1490 nm, downstream', light.el), stat('tx', 'Tx Power', '1310 nm, upstream'),
       stat('temp', 'Temperature', 'Module / SoC'), stat('traffic', 'Traffic', 'PON port counters'), stat('err', 'BIP / FEC Errors', 'BIP bits / uncorrected code words')))),
     card('Shared PON (All ONUs)', el('div', { class: 'bar big' }, shared), el('div', { class: 'ends' }, ['0%', '25%', '50%', '75%', '100%'].map(t => el('span', {}, t))), sharedText),
     card('PPPoE Half-Bridge', half));
@@ -78,14 +78,14 @@ export async function overview(page) {
     memory.style.width = percent + '%';
     set('oip', o.ip); set('omask', o.mask); set('omac', o.mac); set('olan', h.link ? MODES[h.mode] || h.mode : 'Link down', h.link ? '' : 'bad'); set('osn', o.serial); set('omodel', d.ont);
     const rx = verdict(p.rx_dbm, VERDICT.rx), down = rate(last, s, 'pon_rx_bytes', dt), up = rate(last, s, 'pon_tx_bytes', dt);
-    put('state', `${p.state || '-'} (${STATES[p.state] || '-'})`, p.state === 'O5' ? 'good' : 'bad', `State duration: ${time(p.state_seconds)}, ONU ID: ${p.onu_id ?? '-'}`);
+    put('state', `${p.state || '-'} (${STATES[p.state] || '-'})`, p.state === 'O5' ? 'good' : 'bad', `Up: ${time(p.state_seconds)}, ONU ID: ${p.onu_id ?? '-'}`);
     put('rx', p.rx_dbm == null ? 'LOS' : `${p.rx_dbm.toFixed(1)} dBm`, p.rx_dbm == null ? 'bad' : rx, '1490 nm, downstream' + ({ warn: ', near limit', bad: ', out of range' }[rx] || ''));
     light.set(p.rx_dbm, rx);
     put('tx', p.tx_dbm == null ? null : `${p.tx_dbm.toFixed(1)} dBm`, verdict(p.tx_dbm, VERDICT.tx), `1310 nm, upstream` + (p.bias_ua ? `, bias ${(p.bias_ua / 1000).toFixed(1)} mA` : ''));
     const c = v => v == null ? '-' : `${(v / 1000).toFixed(1)}\u00b0C`;
     put('temp', `${c(p.temperature_mc)} / ${c(s.ports.chip_mc)}`, p.temperature_mc == null ? 'none' : p.temperature_mc > 85000 || s.ports.chip_mc > 95000 ? 'warn' : 'good');
-    put('traffic', null, down == null ? 'none' : 'good');
-    cell.traffic.replaceChildren(el('span', { class: 'ds' }, `\u25bc ${bitrate(down)}`), ' ', el('span', { class: 'us' }, `\u25b2 ${bitrate(up)}`));
+    cell.traffic.className = 'flow';
+    cell.traffic.replaceChildren(...[['ds', '\u25bc', down], ['us', '\u25b2', up]].flatMap(([c, a, v]) => [el('span', { class: c }, a), el('span', { class: c }, bitrate(v))]));
     put('err', `${p.bip_bits ?? '-'} / ${p.fec_lost_words ?? '-'}`, p.fec_lost_words ? 'warn' : 'good');
     stick.set({ rx: p.rx_dbm, los: p.rx_dbm == null, laser: p.state !== 'O1' && p.state !== 'O7' && p.tx_dbm != null, down, up });
     const l = p.state === 'O5' ? ponLoad(last, s, dt) : null;

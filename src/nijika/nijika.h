@@ -33,7 +33,9 @@ long long uptime(void);			/* seconds */
 enum cost { COST_NONE, COST_SERVICE, COST_INTERNET, COST_REBOOT };
 struct setting {
 	const char *key;
-	char kind;		/* c choice, n number, t text, a IP addresses, s secret text */
+	/* c choice, n number, t text, s secret text, a IP addresses, i one IPv4 address, k netmask,
+	 * p IPv4 prefix, m MAC address, o ONT, g GPON serial number, v ONU-G vendor */
+	char kind;
 	const char *choices;	/* c: with | between them. The first one is the default */
 	int low, high;		/* n: the range. t, s: the length */
 	enum cost cost;
@@ -43,9 +45,13 @@ extern const struct setting settings[];
 const struct setting *setting_find(const char *key);
 bool setting_get(const char *key, char *to, size_t room);	/* false: not set, to has the default */
 const char *setting_error(const struct setting *s, const char *value);	/* NULL: good */
+/* The form in which a value is kept: a MAC address without separators, 24 as a netmask. Else as it is */
+void setting_normal(const struct setting *s, const char *value, char *to, size_t room);
 struct change { const struct setting *s; const char *value; };	/* value "" takes it out */
 const char *settings_save(const struct change *c, int n);	/* NULL: saved */
 void ont_print(void);
+void ont_name(char *to, size_t room);	/* the model that omcid reports */
+void half_bridge_json(struct out *o);	/* leases and prefixes of the router */
 void settings_json(struct out *o);
 extern const char *const cost_name[];
 void settings_apply(const struct change *c, int n);	/* starts the services again that need it */

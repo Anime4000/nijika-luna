@@ -128,6 +128,23 @@ web_apply() { # a change of the Half-Bridge: the servers start again, this sessi
 	[ $i -lt 15 ] && remote_retry true
 }
 check "services start again after a change, an SSH session stays" web_apply
+lan_change() { # another address in the same subnet and back. The unit itself writes down what it saw
+	local i
+	remote 'cat >/tmp/lan.sh <<"X"
+look() { ip -4 addr show dev eth0 | sed -n "s/^ *inet \([0-9./]*\) .*/\1/p"; netstat -tln | awk "\$4 ~ /:(22|80)\$/ { print \$4 }" | sort; }
+nijika set LAN_IP 192.168.1.9; sleep 7; look >/tmp/lan.new
+nijika set LAN_MASK 25; sleep 7; look >/tmp/lan.mask
+nijika set LAN_MASK; nijika set LAN_IP
+X
+	(sleep 1; sh /tmp/lan.sh) >/dev/null 2>&1 &' || return 1
+	sleep 18
+	remote_retry true || return 1
+	remote 'cat /tmp/lan.new /tmp/lan.mask; [ "$(cat /tmp/lan.new | tr "\n" " ")" = "192.168.1.9/24 192.168.1.9:22 192.168.1.9:80 " ] &&
+		[ "$(cat /tmp/lan.mask | tr "\n" " ")" = "192.168.1.9/25 192.168.1.9:22 192.168.1.9:80 " ]' || return 1
+	for ((i = 0; i < 15; i++)); do web /api/session 2>/dev/null | grep -q '"hostname":"nijika-luna"' && return 0; sleep 1; done
+	return 1
+}
+check "the management address changes and comes back, SSH and web follow" lan_change
 check "web listens on the management address only" remote '
 	[ "$(netstat -tln | grep -c ":80 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:80 "'
 check "nijika on the command line" remote 'nijika status | grep -q "^Firmware Version" && [ "$(nijika get OFFLOAD)" = off ]'

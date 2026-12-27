@@ -123,6 +123,29 @@ Values of the module: SFF-8472, address 0x51, big-endian, internal calibration.
 The two bytes of a value are two transactions, so the module can change it between them. Read the
 high byte once more. When it differs, read the value again.
 
+## EEPROM for the host
+
+Status `odi`: ODI OSS, commit `6aa82124`, `odi_sfp_mirror.h`, measured there on boards v06 and v08. Not checked on a
+unit with this firmware. The driver is `eeprom.c`.
+
+The SoC has an I2C slave for the edge pins of the module. It answers the host at 0x50 (A0h) and 0x51 (A2h) from a memory
+of 512 bytes: A0h at 0 to 255, A2h at 256 to 511. A board v08 has the pins there. On a board v06 the host reads a
+fixed EEPROM, and the slave has no effect.
+
+| Offset | Register |
+|---|---|
+| 0x268 - 0x2a4 | write protection against the host, one bit for each byte |
+| 0x2a8 | one byte of the memory: bit 26 start and busy, bit 25 write, bits 24:16 address, 15:8 byte to write, 7:0 byte that was read |
+| 0x2ac | bit 0: the slave answers. Bits 1 and 2 are set after a reset and stay |
+| 0x23018 | bit 23: the I2C pins of the edge go to the slave |
+| 0x48 | bit 27 clear: pin 27 is no GPIO. The start of the PON sets it, so the driver clears it again |
+
+Order: write all 512 bytes, read them back, protect them, then 0x2ac, 0x23018 and 0x48. Off in the other order.
+The driver copies A2h 96 to 119 each second. The host can write A2h 128 to 247, which nothing reads. A0h byte 93
+offers no control by the host.
+
+`/sys/module/nijika_eeprom/parameters/state`: `off`, `waiting`, `on`, `failed`.
+
 ## GPON MAC
 
 ### Interrupt

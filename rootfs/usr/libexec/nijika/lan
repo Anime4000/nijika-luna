@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Prints the management address of the settings, <address>/<length>. The default is 192.168.1.1/24.
+value() { sed -n "s/^$1=//p" /etc/config/nijika/settings 2>/dev/null | head -n 1; }
+ip=$(value LAN_IP)
+mask=$(value LAN_MASK)
+echo "${mask:-255.255.255.0}" | awk -F. -v ip="${ip:-192.168.1.1}" '{
+	for (i = 1; i <= NF; i++) for (x = $i; x > 0; x = int(x / 2)) n += x % 2
+	print ip "/" n
+}'

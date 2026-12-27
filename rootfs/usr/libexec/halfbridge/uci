@@ -12,5 +12,9 @@ halfbridge.main.backend) echo c ;;
 halfbridge.main.ipv6) [ "$(value HALF_BRIDGE_IPV6)" = off ] && echo 0 || echo 1 ;;
 halfbridge.main.table) echo 270 ;; # busybox ip takes tables up to 1023
 halfbridge.main.dns) value HALF_BRIDGE_DNS ;;
+halfbridge.main.subnet) value HALF_BRIDGE_SUBNET ;;
+halfbridge.main.lease_time) value HALF_BRIDGE_LEASE ;;
+halfbridge.main.use_reconfigure) [ "$(value HALF_BRIDGE_RECONF)" = on ] && echo 1 ;;
+halfbridge.main.management) /usr/libexec/nijika/lan ;;
 *) exit 1 ;;
 esac

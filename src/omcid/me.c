@@ -4,11 +4,12 @@
  * then what the OLT may do: r read, w read and write, c also in a Create, s read and in a
  * Create but no Set, t a table with rows of this size.
  *
- * Extended format only, private classes and the VoIP classes are not here.
+ * The private classes of the vendors are in presets/vendor-me.tsv.
  */
+#include <string.h>
 #include "omcid.h"
 
-struct class classes[] = {
+static struct class classes[] = {
 	{ 2, BY_ONU, "ONU data", "1w" },
 	{ 5, BY_ONU, "Cardholder", "1r 1w 1w 20w 20r 1r 1w 1w 1w" },
 	{ 6, BY_ONU, "Circuit pack", "1r 1r 8r 14r 4r 1w 1r 1w 20r 1w 1r 1r 1r 4w" },
@@ -23,6 +24,8 @@ struct class classes[] = {
 	{ 50, BY_PARENT, "MAC bridge port table", "8rt" },
 	{ 51, BY_OLT, "MAC bridge PM", "1r 2c 4r" },
 	{ 52, BY_OLT, "MAC bridge port PM", "1r 2c 4r 4r 4r 4r 4r" },
+	{ 53, BY_ONU, "PPTP POTS UNI", "1w 2w 1w 1w 1w 1w 1w 1w 1r 1r 2w" },
+	{ 58, BY_OLT, "Voice service profile", "1c 2c 2c 1c 2c 2c 2c 2c 2c 20wt 7wt 5wt 7wt 2c" },
 	{ 78, BY_OLT, "VLAN tagging operation", "1c 2c 1c 1c 2c" },
 	{ 79, BY_PARENT, "MAC bridge port filter preassign",
 	  "1w 1w 1w 1w 1w 1w 1w 1w 1w 1w" },
@@ -35,7 +38,22 @@ struct class classes[] = {
 	{ 135, BY_OLT, "IP host PM", "1r 2c 4r 4r 2r 2r 2r 2r" },
 	{ 136, BY_OLT, "TCP/UDP configuration", "2c 1c 1c 2c" },
 	{ 137, BY_OLT, "Network address", "2c 2c" },
+	{ 138, BY_ONU, "VoIP configuration", "1r 1w 4r 1w 2w 1r 1w 25r" },
+	{ 139, BY_OLT, "VoIP voice CTP", "2c 2c 2c 1c" },
+	{ 140, BY_OLT, "Call control PM", "1r 2c 4r 4r 4r 4r 4r" },
+	{ 141, BY_ONU, "VoIP line status", "2r 1r 1r 2r 2r 25r 25r" },
+	{ 142, BY_OLT, "VoIP media profile", "1c 2c 1c 1c 1c 1c 1c 1c 1c 1c 1c 1c 1c 1c 1c 2c" },
+	{ 143, BY_OLT, "RTP profile", "2c 2c 1c 1c 1c 1c 1c" },
+	{ 144, BY_OLT, "RTP PM", "1r 2c 4r 4r 4r 4r 4r 4r" },
+	{ 145, BY_OLT, "Network dial plan", "2r 2s 2c 2c 1c 30wt" },
+	{ 146, BY_OLT, "VoIP application profile", "1c 1c 2c 2c 1c 2c 2c 2c" },
+	{ 147, BY_OLT, "VoIP feature codes", "5w 5w 5w 5w 5w 5w 5w 5w 5w 5w 5w 5w" },
 	{ 148, BY_OLT, "Authentication method", "1w 25w 25w 25w 25w" },
+	{ 150, BY_OLT, "SIP agent", "2c 2c 4c 4c 2w 4w 4w 2c 1r 2c 4c 5wt 1c 1c 2c" },
+	{ 151, BY_OLT, "SIP agent PM", "1r 2c 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r" },
+	{ 152, BY_OLT, "SIP call PM", "1r 2c 4r 4r 4r 4r 4r" },
+	{ 153, BY_OLT, "SIP user", "2c 2c 25w 2c 2c 4c 2c 2c 2c 2c 1w 1w" },
+	{ 155, BY_OLT, "MGC configuration", "2c 2c 2c 1c 1c 2w 2c 2w 25w 4c 2c" },
 	{ 157, BY_OLT, "Large string",
 	  "1w 25w 25w 25w 25w 25w 25w 25w 25w 25w 25w 25w 25w 25w 25w 25w" },
 	{ 171, BY_OLT, "Extended VLAN", "1c 2r 2w 2w 1w 16wt 2c 24w" },
@@ -71,14 +89,15 @@ struct class classes[] = {
 	  "1r 16c 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r" },
 	{ 340, BY_ONU, "TR-069 management server", "1w 2w 2w" },
 	{ 341, BY_OLT, "GEM port PM", "1r 2c 4r 4r 8r 8r 4r" },
-	{ 0 }
+#include "vendor_me.h"
 };
+#define CLASSES (sizeof(classes) / sizeof(classes[0]))
 
 void classes_init(void)
 {
 	struct class *c;
 
-	for (c = classes; c->id; c++) {
+	for (c = classes; c < classes + CLASSES; c++) {
 		const char *t = c->text;
 		u16 at = 0;
 		int a = 0;
@@ -110,11 +129,21 @@ void classes_init(void)
 	}
 }
 
+struct class *class_next(const struct class *c)
+{
+	size_t i = c ? (size_t)(c - classes) + 1 : 0;
+
+	for (; i < CLASSES; i++)
+		if (!classes[i].vendor || !strcmp(classes[i].vendor, ont->vendor))
+			return &classes[i];
+	return NULL;
+}
+
 struct class *class_find(u16 id)
 {
-	struct class *c;
+	struct class *c = NULL;
 
-	for (c = classes; c->id; c++)
+	while ((c = class_next(c)))
 		if (c->id == id)
 			return c;
 	return NULL;

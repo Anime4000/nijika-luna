@@ -5,6 +5,7 @@
 import * as status from './status.js';
 import * as service from './service.js';
 import * as config from './config.js';
+import * as halfbridge from './halfbridge.js';
 import * as about from './about.js';
 
 export const $ = id => document.getElementById(id);
@@ -22,6 +23,18 @@ export function el(tag, attrs, ...kids) {
 
 export const card = (title, ...kids) => el('section', { class: 'card' }, title && el('h2', {}, title), kids);
 export const rows = list => el('dl', {}, list.filter(Boolean).map(([k, v, c]) => [el('dt', {}, k), el('dd', { class: c }, v ?? '-')]));
+/* One part of a page at a time: [[name, node], ...]. The chosen one stays while the page is open */
+export function tabs(list) {
+  const bar = el('div', { class: 'tabs', role: 'tablist' }), box = el('div');
+  const show = at => {
+    [...bar.children].forEach((b, i) => { b.setAttribute('aria-selected', String(i === at)); b.setAttribute('aria-pressed', String(i === at)); });
+    list.forEach(([, node], i) => { node.hidden = i !== at; });
+  };
+  bar.append(...list.map(([name], i) => el('button', { type: 'button', role: 'tab', onclick: () => show(i) }, name)));
+  box.append(...list.map(([, node]) => node));
+  show(0);
+  return [bar, box];
+}
 export const head = (title, text) => [el('h1', {}, title), el('p', {}, text)];
 
 export class Refused extends Error {}
@@ -36,10 +49,10 @@ export async function api(name, form) {
 
 const PAGES = {
   Status: { overview: ['Device Status', status.overview], vlan: ['VLAN Status', service.vlans], topology: ['OMCI Topology', service.topology],
-    qos: ['QoS Mapper', service.qos] },
-  Network: { halfbridge: ['PPPoE Half-Bridge', config.halfBridge], host: ['LAN Port', config.host] },
-  GPON: { ont: ['ONT Identity', config.ont] },
-  System: { password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License', about.license] },
+    qos: ['QoS Mapper', service.qos], session: ['PPPoE Half-Bridge', halfbridge.status] },
+  Network: { host: ['LAN Port', config.host], halfbridge: ['PPPoE Half-Bridge', config.halfBridge] },
+  GPON: { auth: ['ONT Authentication', config.auth], ont: ['ONT Identity', config.ont] },
+  System: { password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License / Notice', about.license] },
 };
 
 /* ---- notes above the page */
@@ -80,10 +93,12 @@ async function save() {
   $('save').disabled = true;
   try {
     const r = await api('settings', Object.fromEntries(Object.entries(changed).map(([k, c]) => [k, c.value])));
+    const ip = changed.LAN_IP?.value;
     forget();
     note('saved', 'Configuration applied. ' + COST[r.cost], 'good');
+    if (ip) note('address', `Management IP address: ${ip}. Login there and confirm within ${r.confirm_seconds} s.`, 'warn', el('a', { href: `http://${ip}/` }, 'Open'));
     if (r.confirm_seconds) trial(r.confirm_seconds);
-    open();
+    if (!ip) open();
   } catch (e) { note('saved', 'Apply failed: ' + e.message, 'bad'); }
   $('save').disabled = false;
 }
@@ -123,6 +138,7 @@ export async function open() {
   stop = null;
   forget();
   closeMenus();
+  document.querySelectorAll('dialog').forEach(d => d.close());
   $('menu').classList.remove('open');
   $('burger').setAttribute('aria-expanded', 'false');
   document.querySelectorAll('nav > div').forEach(d => d.classList.toggle('here', d.dataset.group === group));

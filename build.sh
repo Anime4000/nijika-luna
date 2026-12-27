@@ -373,7 +373,7 @@ do_halfbridge() {
 do_omcid() {
 	local d=build/omcid f
 	mkdir -p $d
-	python3 tools/presets.py presets/ont.tsv $d/presets.h
+	python3 tools/presets.py presets/ont.tsv $d/presets.h presets/vendor-me.tsv $d/vendor_me.h
 	read -ra f < <(target_flags)
 	run omcid "${CROSS}gcc" -std=gnu11 "${f[@]}" -Os -static -s -Wall -Wextra -Werror \
 		-Wno-missing-field-initializers -ffunction-sections -fdata-sections \
@@ -542,7 +542,7 @@ in_root() {
 	halfbridge) if fresh halfbridge sources.conf; then
 			do_halfbridge; finished halfbridge
 		fi ;;
-	omcid) if fresh omcid src/omcid/*.[ch] kernel/overlay/include/uapi/linux/nijika_bridge.h presets/ont.tsv tools/presets.py; then
+	omcid) if fresh omcid src/omcid/*.[ch] kernel/overlay/include/uapi/linux/nijika_bridge.h presets/*.tsv tools/presets.py; then
 			do_omcid; finished omcid
 		fi ;;
 	cli) if fresh cli src/nijika/*.[ch] presets/ont.tsv tools/presets.py; then

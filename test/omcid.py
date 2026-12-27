@@ -58,6 +58,9 @@ def run(messages, settings=''):
         sys.exit(f'exit {p.returncode}: {p.stderr[-2000:]}')
     answers = [bytes.fromhex(l) for l in p.stdout.split()]
     for a in answers:
+        if a[3] == 11:
+            assert len(a) == 14 + n16(a, 8) and int.from_bytes(a[-4:], 'big') == crc(a[:-4])
+            continue
         assert len(a) == 48 and a[40:44] == b'\0\0\0\x28'
         assert int.from_bytes(a[44:], 'big') == crc(a[:44])
     run.log = p.stderr
@@ -102,14 +105,41 @@ a = run([message(GET, 256, 0, b16(0x2000), tci=0x1234), message(GET, 256, 0, b16
 check('answer: header', len(a) == 1 and a[0][:8] == bytes.fromhex('1234290a01000000'))
 check('ONU-G: serial number of the PON', body(a[0])[:11] == b'\0\x20\0TEST\x12\x34\x56\x78')
 bad = bytearray(message(GET)); bad[3] = 0x0b
-check('extended format: no answer', run([bytes(bad)]) == [])
+check('extended format: no answer from an ONT that reports the baseline', run([bytes(bad)], 'ONT_PRESET=gn630e\n') == [])
 check('an answer is not answered', run([message(GET, ar=0x60)]) == [])
 
 # ---- identity and shape
 mib = upload()
 get = lambda m, c, i=0: b''.join(m[c, i][k] for k in sorted(m[c, i], reverse=True))
-check('default: HG8240H, HWTC', get(mib, 257).startswith(b'HG8240H\0') and
-      get(mib, 256).startswith(b'HWTC'))
+check('default: HG8240H5, HWTC, OMCC 0xb0', get(mib, 257).startswith(b'HG8240H5\0') and
+      get(mib, 256).startswith(b'HWTC') and get(mib, 257)[20] == 0xb0)
+check('two phones: card, ports, VoIP', get(mib, 5, 0x102)[:3] == b'\x20\x20\2' and
+      [i for c, i in mib if c == 53] == [0x201, 0x202] and (138, 0) in mib)
+check('Huawei: private classes with their values', get(mib, 350)[:4] == b'\0\2\1\2' and
+      [i for c, i in mib if c == 370] == [0x101, 0x102, 0x103, 0x104] and
+      get(mib, 373)[8:16].hex() == 'ff808000e000c000' and get(mib, 353, 1)[14:17] == b'\0\0\0' and
+      get(mib, 353, 2)[14:17] == b'\1\1\1' and not any(c == 65530 for c, _ in mib))
+own_mib = lambda s: {c for c, _ in upload(s) if 240 <= c < 256 or 350 <= c < 400 or c >= 65280}
+check('no private class of another vendor', own_mib('ONT_PRESET=dpn-fx3060v\n') == set() and
+      247 in own_mib('ONT_PRESET=f670l\n') and 370 not in own_mib('ONT_PRESET=f670l\n'))
+count = lambda first: n16(body(run([message(RESET), *first, message(RESET), message(UPLOAD)])[-1]))
+tcont, own350 = message(SET, 262, 0x8000, b16(0x8000, 300)), message(SET, 350, 0, b16(0x8000) + b'\1')
+nokia, huawei = (message(SET, 131, 0, b16(0x8000) + v) for v in (b'ALCL', b'HWTC'))
+check('another OLT gets class 350 only', count([tcont]) == count([nokia]) == count([own350, nokia]) <
+      count([own350, tcont]) == count([huawei]) == count([]))
+check('a private table: accepted, not stored', [body(x)[0] for x in run([
+      message(SET, 65411, 0x101, b16(0x4000) + b'\1' * 7), message(GET, 65411, 0x101, b16(0x4000))])] == [0, 0])
+mib = upload('ONT_PRESET=custom\nONT_VENDOR=TEST\nONT_MODEL=Model 1\nONT_HWVER=H1\nONT_SWVER1=S1\nONT_OMCC=160\n'
+             'ONT_TRAFFIC=1\nONT_LAN=2\nONT_POTS=0\nONT_VEIP=off\nLOID=loid-1\nLOID_PASSWD=pw-1\n')
+check('custom: each value', get(mib, 256).startswith(b'TESTH1\0') and get(mib, 256)[26] == 1 and
+      get(mib, 257).startswith(b'Model 1\0') and get(mib, 257)[20] == 160 and
+      get(mib, 7, 0).startswith(b'S1\0') and get(mib, 7, 1).startswith(b'S1\0') and
+      [i for c, i in mib if c == 11] == [0x101, 0x102] and not {53, 329} & {c for c, _ in mib})
+check('LOID in the ONU-G', b'loid-1\0' in get(mib, 256) and b'pw-1\0' in get(mib, 256))
+mib = upload('ONT_PRESET=custom\nONT_SWVER2=S2\nONT_OMCC=77\nONT_LAN=9\n')
+check('custom: the rest is the default', get(mib, 257).startswith(b'HG8240H5\0') and get(mib, 257)[20] == 0xb0 and
+      get(mib, 7, 1).startswith(b'S2\0') and (11, 0x104) in mib)
+mib = upload('ONT_PRESET=dpn-fx3060v\n')
 check('HGU: 4 LAN, VEIP, TR-069', all((11, 0x101 + i) in mib for i in range(4)) and
       (329, 0x601) in mib and (340, 0x601) in mib)
 check('16 T-CONTs, 8 queues each', sum(c == 262 for c, _ in mib) == 16 and
@@ -160,8 +190,57 @@ a = run([message(SET, 2, 0, b16(0x8000) + b'\xfe'), sync,
 check('data sync goes from 255 to 1', body(a[1])[3] == 255 and body(a[3])[3] == 1)
 check('set', body(a[4])[3] == 1)
 
+# ---- the extended format
+def extended(kind, cls=2, inst=0, content=b''):
+    m = bytearray(message(kind, cls, inst)[:8])
+    m[3] = 11
+    return bytes(m) + len(content).to_bytes(2, 'big') + content
+
+
+more = lambda x: x[10:-4]
+a = run([extended(RESET), extended(UPLOAD)])
+check('extended: header', a[0][2:4] == b'\x2f\x0b' and more(a[0]) == b'\0' and len(more(a[1])) == 2)
+count = n16(more(a[1]))
+a = run([extended(RESET), extended(UPLOAD)] + [extended(NEXT, content=b16(i)) for i in range(count + 1)])
+ext, twice = {}, 0
+for x in a[2:-1]:
+    c = more(x)
+    while c:
+        twice += (n16(c, 2), n16(c, 4)) in ext
+        ext[n16(c, 2), n16(c, 4)] = c[8:8 + n16(c)]
+        c = c[8 + n16(c):]
+mib = upload()
+check('extended: the same entities', more(a[-1]) == b'' and not twice and count < 20 and ext.keys() == mib.keys())
+check('extended: values', ext[257, 0].startswith(b'HG8240H5\0') and
+      all(get(mib, *k).startswith(v[:4]) for k, v in ext.items()))
+new = extended(CREATE, 268, 0x101, b16(0x101, 0x8001) + b'\3' + b16(0, 0) + b16(0, 0) + b'\0')
+rows = b''.join((8 << 28 | v << 15).to_bytes(4, 'big') + b'\1' * 4 + (8 << 28 | v << 15).to_bytes(4, 'big') + b'\0' * 4 for v in (5, 7))
+a = run([new, new, extended(GET, 268, 0x101, b16(0xe001)), extended(GET, 256, 0, b16(0xffff)), extended(DELETE, 268, 0x101),
+         message(CREATE, 171, 1, b'\2' + b16(1)), extended(29, 171, 1, b16(0x0400) + rows), extended(GET, 171, 1, b16(0x0400)),
+         extended(GET_NEXT, 171, 1, b16(0x0400, 0)), extended(SET, 256, 0, b16(0x8000) + b'ABCD'), extended(11, content=b'\0'),
+         extended(12, content=b16(0)), message(GET, 2, 0, b16(0x8000))])
+check('extended: create, the same again', more(a[0]) == b'\0\0\0' and a[1] == a[0])
+check('extended: get', more(a[2]) == b'\x09\xe0\0' + b16(1, 0) + b16(0x101, 0x8001) + b'\3')
+check('extended: a whole entity in one answer', n16(more(a[3]), 1) == 0xfff8 and len(more(a[3])) == 7 + 71)
+check('extended: rows of a table', more(a[6]) == b'\0' and int.from_bytes(more(a[7])[7:], 'big') == 80 and
+      rows[:16] in more(a[8]) and rows[16:] in more(a[8]) and len(more(a[8])) == 83)
+check('extended: set of a read-only attribute', more(a[9]) == b'\x09' + b16(0, 0x8000))
+check('extended: no alarms', more(a[10]) == b'\0\0' and more(a[11]) == b'')
+check('extended: both count for the data sync', body(a[12])[3] == 4)
+a = run([extended(18, 263, 0x8001)])
+check('extended: test', len(a) == 2 and more(a[1])[:3] == body(run([message(18, 263, 0x8001)])[1])[:3] and len(more(a[1])) == 17)
+check('extended: a short or wrong length', run([extended(GET, 256), extended(GET, 256, 0, b'\1'), extended(20, 7, 1)]) == [] and
+      '' == ''.join(x.hex() for x in run([extended(GET_NEXT, 171, 1, b'\0\0')])))
+data = bytes(range(251)) * 9
+size = len(data).to_bytes(4, 'big')
+parts = [data[i:i + 1000] for i in range(0, len(data), 1000)]
+a = run([extended(19, 7, 1, b'\2' + size + b'\1' + b16(1))] + [extended(20, 7, 1, bytes([i]) + x) for i, x in enumerate(parts)] +
+        [extended(21, 7, 1, crc(data).to_bytes(4, 'big') + size + b'\1' + b16(1))])
+check('extended: an image is checked and not written', more(a[0]) == b'\0\2\1\0\1\0' and
+      [more(x) for x in a[1:-1]] == [bytes([0, i]) for i in range(len(parts))] and more(a[-1]) == b'\0\1\0\1\0')
+
 # ---- errors
-a = run([message(GET, 351), message(CREATE, 256), message(DELETE, 256), message(CREATE, 46, 1),
+a = run([message(GET, 65500), message(CREATE, 256), message(DELETE, 256), message(CREATE, 46, 1),
          message(SET, 256, 0, b16(0x8000) + b'ABCD'), message(GET, 262, 0x8000, b16(0xf000)),
          message(SET, 6, 0x10e, b16(0x0400) + b'\0'), message(GET, 6, 0x10e, b16(0x8000)),
          message(25, 256), message(16, 256), message(GET, 257, 0, b16(0xffff))])
@@ -228,9 +307,9 @@ a = run(steps(crc(data) ^ 1))
 check('image: wrong CRC', body(a[3])[0] == 1 and body(a[4])[3:6] == b'\0\0\0' and body(a[5])[0] == 3)
 check('image: never over the running one', body(run([message(19, 7, 0, b'\x1f' + total)])[0])[0] == 3)
 
-# ---- recorded sessions. The lab OLT asks for a private class and goes on without it
+# ---- recorded sessions. The lab OLT asks for the private class 65530
 here = os.path.dirname(os.path.abspath(__file__))
-for name, private in ('unifi', ()), ('lab', (65530,)):
+for name, private in ('unifi', ()), ('lab', ()):
     with open(f'{here}/fixtures/omci-{name}.txt') as f:
         session = [bytes.fromhex(l.strip())[:40] for l in f if l[0] != '#']
     a = run(session + [sync, message(GET, 171, 0x0e01 if name == 'unifi' else 1, b16(0x0400))])

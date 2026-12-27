@@ -83,14 +83,14 @@ static void traced(const char *way, const u8 *p, size_t n)
 	}
 }
 
-static void send_msg(const u8 *msg)
+static void send_msg(const u8 *msg, size_t len)
 {
 	if (replay) {
-		hex(stdout, "", msg, OMCI_LEN);
+		hex(stdout, "", msg, len);
 		return;
 	}
-	traced("> ", msg, OMCI_LEN);
-	if (write(device, msg, OMCI_LEN) != OMCI_LEN)
+	traced("> ", msg, len);
+	if (write(device, msg, len) != (ssize_t)len)
 		note("an answer was not sent: %s", strerror(errno));
 }
 
@@ -162,20 +162,23 @@ static int replay_all(void)
 	char line[4096];
 
 	while (fgets(line, sizeof(line), stdin)) {
-		u8 msg[OMCI_LEN] = { 0 };
-		size_t n = 0;
+		u8 msg[OMCI_MAX] = { 0 };
+		size_t n = 0, len = OMCI_LEN;
 		unsigned int v;
 
 		if (line[0] == '#' || line[0] == '\n')
 			continue;
-		while (n < OMCI_LEN && sscanf(line + 2 * n, "%2x", &v) == 1)
+		while (n < OMCI_MAX - 4 && sscanf(line + 2 * n, "%2x", &v) == 1)
 			msg[n++] = (u8)v;
-		if (n < 40) {
+		if (n < 10 || (msg[3] != 0x0b && n < 40)) {
 			fprintf(stderr, "short line\n");
 			return 1;
 		}
-		omci_finish(msg);
-		omci_input(msg, OMCI_LEN, send_msg);
+		if (msg[3] == 0x0b)	/* header with a length, content */
+			len = omci_finish_ext(msg, n - 10);
+		else
+			omci_finish(msg);
+		omci_input(msg, len, send_msg);
 	}
 	if (print_bridge) {
 		plan_make(&bridge);
@@ -227,8 +230,9 @@ static void bridge_update(void)
 static const char *inject_file;
 static volatile sig_atomic_t want_inject;
 
-static void inject_answer(const u8 *msg)
+static void inject_answer(const u8 *msg, size_t len)
 {
+	(void)len;
 	note("inject: %u/0x%04x result %u", get16(msg + 4), get16(msg + 6), msg[8]);
 }
 

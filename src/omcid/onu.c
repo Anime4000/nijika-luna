@@ -13,12 +13,16 @@ const struct ont onts[] = {
 #include "presets.h"
 	{ 0 }
 };
+static char loid[25], loid_password[13];
+static enum { OLT_NEW, OLT_HUAWEI, OLT_OTHER } olt;
+static bool olt_seen;		/* by its messages, not from the last start */
+#define OLT_FILE "/etc/config/nijika/olt"
 const struct ont *ont = onts;
 const char *proc_dir = "/proc";
 bool reboot_allowed;
 
 /* Numbers of entities: slot in the high byte, port in the low one */
-enum { SLOT_LAN = 0x0100, VEIP = 0x0601, ANI = 0x8001, TCONTS = 16, QUEUES = 8 };
+enum { SLOT_LAN = 0x0100, SLOT_POTS = 0x0200, VEIP = 0x0601, ANI = 0x8001, TCONTS = 16, QUEUES = 8 };
 
 /* The value of a key in a file of lines "key<separator>value" */
 static bool look_up(const char *file, const char *key, char separator, char *value, size_t room)
@@ -63,10 +67,50 @@ void onu_pppoe_vlan(const char *settings)
 	pppoe_vlan = n > 0 && n < 4095 ? (u16)n : 0;
 }
 
+/* ONT_PRESET=custom: each value from the settings, one that is not there from the default ONT */
+static const struct ont *custom(const char *settings)
+{
+	static char text[5][21];
+	static struct ont o;
+	static const struct { const char *key; const char **to; size_t room; } texts[] = {
+		{ "ONT_VENDOR", &o.vendor, 5 }, { "ONT_MODEL", &o.model, 21 }, { "ONT_HWVER", &o.hw, 15 },
+		{ "ONT_SWVER1", &o.sw1, 15 }, { "ONT_SWVER2", &o.sw2, 15 },
+	};
+	static const struct { const char *key; u8 *to; int low, high; } numbers[] = {
+		{ "ONT_OMCC", &o.omcc, 128, 191 }, { "ONT_TRAFFIC", &o.traffic, 0, 2 },
+		{ "ONT_LAN", &o.lan, 1, 4 }, { "ONT_POTS", &o.phones, 0, 2 },
+	};
+	char v[64];
+	int i;
+
+	o = onts[0];
+	o.name = "custom";
+	for (i = 0; i < 5; i++)
+		if (look_up(settings, texts[i].key, '=', v, sizeof(v)) && v[0]) {
+			v[texts[i].room - 1] = 0;
+			memcpy(text[i], v, texts[i].room);
+			*texts[i].to = text[i];
+			if (i == 3)	/* the second image too, when it has no version of its own */
+				o.sw2 = o.sw1;
+		}
+	for (i = 0; i < 4; i++)
+		if (look_up(settings, numbers[i].key, '=', v, sizeof(v)) && v[0] &&
+		    atoi(v) >= numbers[i].low && atoi(v) <= numbers[i].high)
+			*numbers[i].to = (u8)atoi(v);
+	if (look_up(settings, "ONT_VEIP", '=', v, sizeof(v)))
+		o.hgu = strcmp(v, "off") != 0;
+	return &o;
+}
+
 bool onu_setup(const char *settings)
 {
 	const struct ont *o;
 	char v[64];
+
+	look_up(settings, "LOID", '=', loid, sizeof(loid));
+	look_up(settings, "LOID_PASSWD", '=', loid_password, sizeof(loid_password));
+	if (!strcmp(proc_dir, "/proc") && look_up(OLT_FILE, "olt", '=', v, sizeof(v)))
+		olt = !strcmp(v, "HWTC") ? OLT_HUAWEI : OLT_OTHER;
 
 	reboot_allowed = look_up(settings, "OMCI_REBOOT", '=', v, sizeof(v)) && !strcmp(v, "on");
 	onu_pppoe_vlan(settings);
@@ -74,6 +118,10 @@ bool onu_setup(const char *settings)
 	ont = onts;
 	if (!look_up(settings, "ONT_PRESET", '=', v, sizeof(v)) || !v[0])
 		return true;
+	if (!strcmp(v, "custom")) {
+		ont = custom(settings);
+		return true;
+	}
 	for (o = onts; o->name; o++) {
 		char number[8];
 
@@ -245,6 +293,86 @@ static void uni(u16 id, u8 management)
 	mib_num(m, 3, management);
 }
 
+/* As the ONT itself does it: a Set of its class 350 is from a Huawei OLT, one of a T-CONT before
+ * that from another one. The OLT-G has the vendor when the OLT writes it. */
+void onu_olt_set(const struct me *me)
+{
+	static const char huawei[] = "HWTC";
+	int now = olt;
+	FILE *f;
+
+	if (me->class->id == 131)
+		now = memcmp(me->val, huawei, 4) ? me->val[0] ? OLT_OTHER : (int)olt : OLT_HUAWEI;
+	else if (me->class->id == 350 && !strcmp(ont->vendor, huawei))
+		now = OLT_HUAWEI;
+	else if (me->class->id == 262 && !olt_seen)
+		now = OLT_OTHER;
+	else
+		return;
+	olt_seen = olt_seen || now != OLT_NEW;
+	if (now == (int)olt)
+		return;
+	olt = now;
+	/* For the first upload after the next start. Not in a test */
+	f = strcmp(proc_dir, "/proc") ? NULL : fopen(OLT_FILE ".new", "w");
+	if (f) {
+		fprintf(f, "olt=%s\n", now == OLT_HUAWEI ? huawei : "other");
+		if (!fclose(f))
+			rename(OLT_FILE ".new", OLT_FILE);
+	}
+}
+
+bool onu_hidden(const struct class *c)
+{
+	if (!c->vendor || strcmp(c->vendor, "HWTC"))
+		return false;
+	return c->id == 65530 || (olt == OLT_OTHER && c->id != 350);
+}
+
+/* The private classes of the vendor: instances and values of presets/vendor-me.tsv */
+static void private_build(void)
+{
+	const struct class *c = NULL;
+
+	while ((c = class_next(c))) {
+		const char *p = c->ids, *v;
+		char *end;
+
+		while (c->vendor && *p) {
+			unsigned long id = strtoul(p, &end, 10);
+			struct me *m;
+
+			p = *end ? end + 1 : end;
+			if (id > SLOT_LAN && id <= SLOT_LAN + 4 && id > (unsigned long)(SLOT_LAN + ont->lan))
+				continue;
+			m = own(c->id, (u16)id);
+			/* <attribute>=<hex>, or with <instance>: before it */
+			for (v = c->values; *v; v += *v == ' ') {
+				unsigned long a = strtoul(v, &end, 10), only = id;
+				unsigned int x;
+				int i;
+
+				if (*end == ':') {
+					only = a;
+					a = strtoul(end + 1, &end, 10);
+				}
+				v = end + 1;
+				for (i = 0; i < c->size[a] && sscanf(v, "%2x", &x) == 1; i++, v += 2)
+					if (only == id)
+						mib_val(m, (int)a)[i] = (u8)x;
+			}
+		}
+	}
+	if (loid[0]) {
+		struct me *m = mib_find(65530, 0);
+
+		if (m && m->class->attrs == 4) {
+			mib_text(m, 2, loid);
+			mib_text(m, 3, loid_password);
+		}
+	}
+}
+
 void onu_build(void)
 {
 	struct me *m;
@@ -257,8 +385,10 @@ void onu_build(void)
 	own(133, 0);
 	own(287, 0);
 
-	/* 47: 10/100/1000BASE-T. 48: VEIP. 248: GPON 2488/1244 */
+	/* 47: 10/100/1000BASE-T. 32: phone. 48: VEIP. 248: GPON 2488/1244 */
 	slot(1, 47, ont->lan, ont->lan * QUEUES, false);
+	if (ont->phones)
+		slot(2, 32, ont->phones, 0, false);
 	if (ont->hgu)
 		slot(6, 48, 1, QUEUES, false);
 	slot(0x80, 248, 1, TCONTS * QUEUES, true);
@@ -284,6 +414,22 @@ void onu_build(void)
 		for (j = 0; j < QUEUES; j++)
 			queue(q++, id, j);
 	}
+	for (i = 1; i <= ont->phones; i++) {	/* no socket: never off hook, not registered */
+		u16 id = (u16)(SLOT_POTS | i);
+
+		m = own(53, id);
+		mib_num(m, 10, 1);
+		uni(id, 0);
+		own(141, id);
+	}
+	if (ont->phones) {
+		m = own(138, 0);
+		mib_num(m, 1, 1);	/* SIP */
+		mib_num(m, 2, 1);
+		mib_num(m, 3, 1);	/* set up by OMCI */
+		mib_num(m, 4, 1);
+		mib_num(m, 5, 0xffff);
+	}
 	if (ont->hgu) {
 		m = own(329, VEIP);
 		mib_num(m, 1, 1);	/* locked until the OLT opens it */
@@ -304,6 +450,8 @@ void onu_build(void)
 	if (serial(sn))
 		mib_set(m, 3, sn);
 	mib_num(m, 4, ont->traffic);
+	mib_text(m, 10, loid);
+	mib_text(m, 11, loid_password);
 
 	m = own(257, 0);
 	mib_text(m, 1, ont->model);
@@ -343,4 +491,5 @@ void onu_build(void)
 		for (j = 0; j < QUEUES; j++)
 			queue((u16)(0x8000 | (i * QUEUES + j)), id, j);
 	}
+	private_build();
 }

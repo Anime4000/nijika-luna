@@ -30,13 +30,26 @@ of the messages is ITU-T G.988, annex A.
 |---|---|
 | 0 - 1 | transaction number |
 | 2 | bit 6 answer wanted, bit 5 is an answer, bits 4:0 type |
-| 3 | 0x0a baseline. 0x0b, extended, is not supported: no answer, so the OLT uses baseline |
+| 3 | 0x0a baseline, 0x0b extended. Extended gets an answer only when the ONT reports OMCC version 150 or from 176 on. Else no answer, so the OLT uses baseline |
 | 4 - 7 | class and instance |
 | 8 - 39 | content |
 | 40 - 43 | 0x00000028 |
 | 44 - 47 | CRC-32 over bytes 0 to 43, polynomial 0x04c11db7, first bit is the highest, start 0xffffffff, inverted |
 
 The CRC is made and checked by the software.
+
+Extended: bytes 8 - 9 length of the content, then the content, then the CRC-32 over all before it. An answer of
+`omcid` has at most 1400 bytes of content. Tested on the PC with messages made from G.988, not with an OLT.
+
+## Private classes
+
+`presets/vendor-me.tsv` has the classes 240 - 255, 350 - 399 and 65280 - 65535 of Huawei (HG8240H), ZTE (F601) and
+Skyworth (SK-G7220), from Peter-PON. `omcid` has them while the ONU-G reports that vendor. An attribute without a
+known value reads 0. A Set of a private table gets "success" and is not stored.
+
+A Huawei ONT shows its private classes to a Huawei OLT and only class 350 to another one. `omcid` does the same: a Set
+of class 350 or the vendor in the OLT-G tells the OLT, a Set of a T-CONT before that means another OLT. The result is
+in `/etc/config/nijika/olt` for the first upload after the next start. No file: as for a Huawei OLT.
 
 ## `/dev/nijika_omci`
 
@@ -71,7 +84,8 @@ In `/etc/config/nijika/settings`, read at the start of `omcid`:
 
 | Key | Meaning |
 |---|---|
-| `ONT_PRESET` | number or name of a row of `presets/ont.tsv`. Default: the row with `default` 1. The GPON serial number does not change |
+| `ONT_PRESET` | number or name of a row of `presets/ont.tsv`. Default: the row with `default` 1, the HG8240H5. `custom`: the keys `ONT_VENDOR`, `ONT_MODEL`, `ONT_SWVER1`, `ONT_SWVER2`, `ONT_HWVER`, `ONT_OMCC`, `ONT_TRAFFIC`, `ONT_LAN`, `ONT_POTS`, `ONT_VEIP`. The GPON serial number does not change |
+| `LOID`, `LOID_PASSWD` | ONU-G attributes 10 and 11, and class 65530 where the vendor has it |
 | `UNI_FIRST` | `pptp`: a rule of the PPTP comes before one of the VEIP. Default: the VEIP first |
 | `OMCI_REBOOT` | `on`: the OLT can reboot the ONU. Else it gets "not supported" |
 | `OMCI_TRACE` | `on`: all messages with their content go to `/var/log/omci.trace`, at most 512 KB in RAM. They can have passwords |
@@ -99,4 +113,5 @@ upstream queue of OMCI (`gpon.md`, "Upstream queues") started from the RAM. Logs
 
 | Question | How |
 |---|---|
+| The extended format, the private classes and the phone ports | a session with the lab OLT, then with a Huawei OLT |
 | A session with another OLT | the messages of the Unifi OLT are tested from a recording only |

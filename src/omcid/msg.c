@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* The messages of the baseline format: G.988, 11.2 and annex A. */
+/* The messages: G.988, 11.2 and annex A. The baseline format has 32 bytes of content. The extended
+ * one, device identifier 0x0b, has its length in the header and up to EXT_BODY bytes here. An OLT
+ * uses it only when the ONU2-G of the ONT says so. */
 #include <stdlib.h>
 #include <string.h>
 #include "omcid.h"
@@ -8,7 +10,7 @@ enum {	/* types */
 	CREATE = 4, DELETE = 6, SET = 8, GET = 9, ALARMS = 11, ALARMS_NEXT = 12, UPLOAD = 13,
 	UPLOAD_NEXT = 14, RESET = 15, TEST = 18, SW_START = 19, SW_SECTION = 20, SW_END = 21,
 	SW_ACTIVATE = 22, SW_COMMIT = 23, TIME = 24, REBOOT = 25, GET_NEXT = 26, TEST_RESULT = 27,
-	GET_CURRENT = 28,
+	GET_CURRENT = 28, SET_TABLE = 29,
 	WANT_ANSWER = 0x40, IS_ANSWER = 0x20,
 };
 enum {	/* results */
@@ -16,11 +18,15 @@ enum {	/* results */
 	UNKNOWN_ENTITY = 5, BUSY = 6, EXISTS = 7, ATTRIBUTES_FAILED = 9,
 };
 enum { BODY = 8, BODY_LEN = 32, VALUES = 25, UPLOAD_VALUES = 26, CHUNK = 29 };
+enum { BASELINE = 0x0a, EXTENDED = 0x0b, EXT_BODY = 10, EXT_LEN = 1400 };
+
+/* The content of one message and of its answer. room: for the answer, len: used of it, extended only */
+struct call { bool ext; const u8 *in; size_t in_len; u8 *out; size_t room, len; };
 
 u32 omci_dropped, mib_changes;
 
 /* What an upload told the OLT it will give, as it was then */
-static struct record { u8 body[BODY_LEN]; } *records;
+static struct record { u8 *body; u16 len; } *records;
 static unsigned int record_count, record_room;
 
 /* The table that a Get asked for last */
@@ -28,7 +34,7 @@ static struct { u16 class, id, mask; size_t len; u8 data[8192]; } table;
 
 /* The last answers. An OLT that did not get one sends the same message again, and that must
  * not count as a second change. */
-static struct { u8 req[OMCI_LEN], rsp[OMCI_LEN]; bool used; } last[4];
+static struct { u8 req[OMCI_MAX], rsp[OMCI_MAX]; size_t req_len, rsp_len; } last[4];
 static unsigned int last_at;
 
 /* An image of the OLT: checked and thrown away. It never gets near the flash. */
@@ -58,6 +64,13 @@ void omci_finish(u8 *msg)
 	put32(msg + 44, ~crc32_be(0xffffffff, msg, 44));
 }
 
+size_t omci_finish_ext(u8 *msg, size_t content)
+{
+	put16(msg + 8, (u16)content);
+	put32(msg + EXT_BODY + content, ~crc32_be(0xffffffff, msg, EXT_BODY + content));
+	return EXT_BODY + content + 4;
+}
+
 static struct me *data_sync(void)
 {
 	return mib_find(2, 0);
@@ -76,49 +89,71 @@ static void changed(void)
 
 /* ---- upload ---- */
 
-static bool record_add(const struct me *m, u16 mask, const u8 *values, size_t n)
+static void records_drop(void)
 {
-	struct record *r;
+	while (record_count)
+		free(records[--record_count].body);
+}
 
-	if (record_count == record_room) {
-		unsigned int room = record_room + 256;
+/* An entity, or a part of it. Extended: more than one in a message, each with the size of its values */
+static bool record_add(const struct me *m, u16 mask, const u8 *values, size_t n, bool ext)
+{
+	struct record *r = record_count ? &records[record_count - 1] : NULL;
+	size_t head = ext ? 8 : 6;
+	u8 *p;
 
-		r = realloc(records, room * sizeof(*records));
-		if (!r)
+	if (!ext || !r || r->len + head + n > EXT_LEN) {
+		if (record_count == record_room) {
+			unsigned int room = record_room + 256;
+
+			r = realloc(records, room * sizeof(*records));
+			if (!r)
+				return false;
+			records = r;
+			record_room = room;
+		}
+		r = &records[record_count];
+		r->len = 0;
+		r->body = calloc(1, ext ? EXT_LEN : BODY_LEN);
+		if (!r->body)
 			return false;
-		records = r;
-		record_room = room;
+		record_count++;
 	}
-	r = &records[record_count++];
-	memset(r, 0, sizeof(*r));
-	put16(r->body, m->class->id);
-	put16(r->body + 2, m->id);
-	put16(r->body + 4, mask);
-	memcpy(r->body + 6, values, n);
+	p = r->body + r->len;
+	if (ext) {
+		put16(p, (u16)n);
+		p += 2;
+	}
+	put16(p, m->class->id);
+	put16(p + 2, m->id);
+	put16(p + 4, mask);
+	memcpy(p + 6, values, n);
+	r->len = (u16)(r->len + head + n);
 	return true;
 }
 
-static void upload(void)
+static void upload(bool ext)
 {
+	size_t most = ext ? ATTRS * 25 : UPLOAD_VALUES;
 	struct me *m;
 	int a;
 
-	record_count = 0;
+	records_drop();
 	for (m = mib; m; m = m->next) {
 		const struct class *c = m->class;
-		u8 values[UPLOAD_VALUES];
+		u8 values[ATTRS * 25];
 		bool any = false;
 		size_t n = 0;
 		u16 mask = 0;
 
-		if (c->id == 287)	/* G.988, 9.12.8: not in an upload */
+		if (c->id == 287 || onu_hidden(c))	/* 287: G.988, 9.12.8 */
 			continue;
 		onu_refresh(m);
 		for (a = 1; a <= c->attrs; a++) {
 			if (c->flags[a] & A_TABLE)
 				continue;
-			if (n + c->size[a] > UPLOAD_VALUES) {
-				if (!record_add(m, mask, values, n))
+			if (n + c->size[a] > most) {
+				if (!record_add(m, mask, values, n, ext))
 					return;
 				any = true;
 				n = 0;
@@ -128,18 +163,19 @@ static void upload(void)
 			n += c->size[a];
 			mask |= ATTR_BIT(a);
 		}
-		if ((mask || !any) && !record_add(m, mask, values, n))
+		if ((mask || !any) && !record_add(m, mask, values, n, ext))
 			return;
 	}
 }
 
 /* ---- the messages. Each fills the body of the answer ---- */
 
-static void do_get(struct me *m, const u8 *in, u8 *out)
+static void do_get(struct me *m, struct call *k)
 {
 	const struct class *c = m->class;
-	u16 want = get16(in), got = 0, unknown = 0, failed = 0;
-	size_t n = 0;
+	u8 *out = k->out, *values = out + (k->ext ? 7 : 3);
+	u16 want = get16(k->in), got = 0, unknown = 0, failed = 0;
+	size_t n = 0, most = k->ext ? k->room - 7 : VALUES;
 	int a;
 
 	for (a = 1; a <= c->attrs; a++)	/* a table takes the whole answer: its size */
@@ -151,7 +187,8 @@ static void do_get(struct me *m, const u8 *in, u8 *out)
 			table.mask = ATTR_BIT(a);
 			table.len = len < sizeof(table.data) ? len : sizeof(table.data);
 			put16(out + 1, ATTR_BIT(a));
-			put32(out + 3, (u32)table.len);
+			put32(values, (u32)table.len);
+			k->len = 7 + 4;
 			return;
 		}
 	onu_refresh(m);
@@ -160,41 +197,47 @@ static void do_get(struct me *m, const u8 *in, u8 *out)
 			continue;
 		if (a > c->attrs) {
 			unknown |= ATTR_BIT(a);
-		} else if (failed || n + c->size[a] > VALUES) {
+		} else if (failed || n + c->size[a] > most) {
 			failed |= ATTR_BIT(a);	/* no room: the OLT asks again for these */
 		} else {
-			memcpy(out + 3 + n, mib_val(m, a), c->size[a]);
+			memcpy(values + n, mib_val(m, a), c->size[a]);
 			n += c->size[a];
 			got |= ATTR_BIT(a);
 		}
 	}
 	put16(out + 1, got);
+	k->len = 7 + n;
 	if (unknown || failed) {
 		out[0] = ATTRIBUTES_FAILED;
-		put16(out + 28, unknown);
-		put16(out + 30, failed);
+		put16(out + (k->ext ? 3 : 28), unknown);
+		put16(out + (k->ext ? 5 : 30), failed);
 	}
 }
 
-static void do_get_next(const u8 *msg, const u8 *in, u8 *out)
+static void do_get_next(const u8 *msg, struct call *k)
 {
-	size_t at = (size_t)get16(in + 2) * CHUNK, n;
+	const u8 *in = k->in;
+	u8 *out = k->out;
+	size_t chunk = k->ext ? k->room - 3 : CHUNK, at = (size_t)get16(in + 2) * chunk, n;
 
+	k->len = 3;
 	if (!table.mask || get16(msg + 4) != table.class || get16(msg + 6) != table.id ||
 	    get16(in) != table.mask || at >= table.len) {
 		out[0] = BAD_PARAMETER;
 		return;
 	}
-	n = table.len - at;
+	n = table.len - at < chunk ? table.len - at : chunk;
 	put16(out + 1, table.mask);
-	memcpy(out + 3, table.data + at, n < CHUNK ? n : CHUNK);
+	memcpy(out + 3, table.data + at, n);
+	k->len = 3 + n;
 }
 
-static void do_set(struct me *m, const u8 *in, u8 *out)
+static void do_set(struct me *m, struct call *k)
 {
 	const struct class *c = m->class;
-	u16 want = get16(in), unknown = 0, failed = 0, done = 0;
-	const u8 *p = in + 2, *end = in + BODY_LEN;
+	u8 *out = k->out;
+	u16 want = get16(k->in), unknown = 0, failed = 0, done = 0;
+	const u8 *p = k->in + 2, *end = k->in + k->in_len;
 	int a;
 
 	for (a = 1; a <= ATTRS; a++) {
@@ -221,18 +264,45 @@ static void do_set(struct me *m, const u8 *in, u8 *out)
 			failed |= ATTR_BIT(a);
 		p += c->size[a];
 	}
-	if (done)
+	if (done) {
 		changed();
+		onu_olt_set(m);
+	}
 	if (unknown || failed) {
 		out[0] = ATTRIBUTES_FAILED;
 		put16(out + 1, unknown);
 		put16(out + 3, failed);
+		k->len = 5;
 	}
 }
 
-static void do_create(const struct class *c, u16 id, const u8 *in, u8 *out)
+/* Extended only: the rows of one table */
+static void do_set_table(struct me *m, struct call *k)
 {
-	const u8 *p = in, *end = in + BODY_LEN;
+	const struct class *c = m->class;
+	const u8 *p = k->in + 2, *end = k->in + k->in_len;
+	u16 want = get16(k->in);
+	int a, done = 0;
+
+	for (a = 1; a <= c->attrs && want != ATTR_BIT(a); a++)
+		;
+	if (a > c->attrs || !(c->flags[a] & A_TABLE) || !(c->flags[a] & A_WRITE)) {
+		k->out[0] = BAD_PARAMETER;
+		return;
+	}
+	for (; p + c->size[a] <= end; p += c->size[a])
+		if (mib_row_set(m, a, p))
+			done++;
+		else
+			k->out[0] = BAD_PARAMETER;
+	if (done)
+		changed();
+}
+
+static void do_create(const struct class *c, u16 id, struct call *k)
+{
+	const u8 *p = k->in, *end = k->in + k->in_len;
+	u8 *out = k->out;
 	struct me *m;
 	int a;
 
@@ -259,18 +329,19 @@ static void do_create(const struct class *c, u16 id, const u8 *in, u8 *out)
 }
 
 /* The values of the module. The result comes as a message of its own: G.988, A.3.40 */
-static bool do_test(const u8 *msg, u8 *out, u8 *r)
+static size_t do_test(const u8 *msg, u8 *out, u8 *r)
 {
-	u8 *b = r + BODY;
+	bool ext = msg[3] == EXTENDED;
+	u8 *b = r + (ext ? EXT_BODY : BODY);
 	struct optics o;
 
 	if (get16(msg + 4) != 263) {
 		out[0] = NOT_SUPPORTED;
-		return false;
+		return 0;
 	}
 	if (!onu_optics(&o)) {
 		out[0] = FAILED;
-		return false;
+		return 0;
 	}
 	memcpy(r, msg, BODY);
 	r[2] = TEST_RESULT;
@@ -279,14 +350,31 @@ static bool do_test(const u8 *msg, u8 *out, u8 *r)
 	b[6] = 5;  put16(b + 7, (u16)(db500((u32)o.tx_nw) - 15000));
 	b[9] = 9;  put16(b + 10, (u16)(o.bias_ua / 2));	/* 2 uA */
 	b[12] = 12; put16(b + 13, (u16)(o.temp_mc * 32 / 125));	/* 1/256 degree */
+	if (ext)
+		return omci_finish_ext(r, 17);	/* and no general purpose buffer */
 	omci_finish(r);
-	return true;
+	return OMCI_LEN;
 }
 
-static void do_image(int type, u16 id, const u8 *in, u8 *out)
+static void do_image(int type, u16 id, struct call *k)
 {
 	struct me *m = mib_find(7, id), *other;
-	u32 n;
+	const u8 *in = k->in;
+	u8 *out = k->out;
+	u32 n, part = k->ext ? k->in_len ? (u32)k->in_len - 1 : 0 : 31;
+
+	/* Extended: start and end name the image again, with a result of its own */
+	if (k->ext && type == SW_START) {
+		out[2] = 1;
+		put16(out + 3, id);
+		k->len = 6;
+	} else if (k->ext && type == SW_END) {
+		out[1] = 1;
+		put16(out + 2, id);
+		k->len = 5;
+	} else if (type == SW_SECTION) {
+		k->len = 2;
+	}
 
 	if (!m) {
 		out[0] = UNKNOWN_ENTITY;
@@ -308,12 +396,12 @@ static void do_image(int type, u16 id, const u8 *in, u8 *out)
 		mib_num(m, 4, 0);
 		note("image of the OLT: %u bytes. It is checked and not written", image.size);
 		break;
-	case SW_SECTION:	/* number, 31 bytes. The last one is filled up */
+	case SW_SECTION:	/* number, data. In the baseline format the last one is filled up */
 		if (!image.on || image.id != id) {
 			out[0] = FAILED;
 			break;
 		}
-		n = image.size - image.got < 31 ? image.size - image.got : 31;
+		n = image.size - image.got < part ? image.size - image.got : part;
 		image.crc = crc32_be(image.crc, in + 1, n);
 		image.got += n;
 		out[1] = in[0];
@@ -359,7 +447,7 @@ static const char *type_name(int type)
 		[UPLOAD_NEXT] = "upload-next", [RESET] = "reset", [TEST] = "test",
 		[SW_START] = "image-start", [SW_SECTION] = "image-section", [SW_END] = "image-end",
 		[SW_ACTIVATE] = "image-activate", [SW_COMMIT] = "image-commit", [TIME] = "time",
-		[REBOOT] = "reboot", [GET_NEXT] = "get-next", [GET_CURRENT] = "get-current",
+		[REBOOT] = "reboot", [GET_NEXT] = "get-next", [GET_CURRENT] = "get-current", [SET_TABLE] = "set-table",
 	};
 
 	return type < (int)(sizeof(names) / sizeof(names[0])) && names[type] ? names[type] : "type";
@@ -367,34 +455,65 @@ static const char *type_name(int type)
 
 void omci_input(const u8 *msg, size_t len, send_fn *send)
 {
-	u8 result[OMCI_LEN] = { 0 }, rsp[OMCI_LEN] = { 0 }, *out = rsp + BODY;
-	const u8 *in = msg + BODY;
+	static u8 rsp[OMCI_MAX];
+	u8 result[OMCI_LEN] = { 0 }, *out;
+	const u8 *in;
 	const struct class *c;
-	bool entity = false, reboot = false, tested = false, absent = false;
+	bool entity = false, reboot = false, absent = false;
 	struct me *m = NULL;
+	struct call k = { 0 };
+	size_t rsp_len, tested = 0;
 	unsigned int i;
 	u16 id;
 	int type;
 
-	if (len < OMCI_LEN || msg[3] != 0x0a || (msg[2] & IS_ANSWER) ||
-	    get32(msg + 44) != ~crc32_be(0xffffffff, msg, 44)) {
+	k.ext = len > 3 && msg[3] == EXTENDED && (ont->omcc == 150 || ont->omcc >= 176);
+	if (k.ext && len >= EXT_BODY + 4) {
+		k.in_len = get16(msg + 8);
+		if (EXT_BODY + k.in_len + 4 > len || k.in_len > OMCI_MAX - EXT_BODY - 4)
+			k.ext = false;
+		else
+			len = EXT_BODY + k.in_len + 4;
+	}
+	if (len < (k.ext ? EXT_BODY + 4 : OMCI_LEN) || (!k.ext && msg[3] != BASELINE) || (msg[2] & IS_ANSWER)) {
 		omci_dropped++;
 		return;
 	}
+	if (!k.ext) {
+		len = OMCI_LEN;
+		k.in_len = BODY_LEN;
+	}
+	if (get32(msg + len - 4) != ~crc32_be(0xffffffff, msg, len - 4)) {
+		omci_dropped++;
+		return;
+	}
+	memset(rsp, 0, sizeof(rsp));
+	k.in = in = msg + (k.ext ? EXT_BODY : BODY);
+	k.out = out = rsp + (k.ext ? EXT_BODY : BODY);
+	k.room = k.ext ? EXT_LEN : BODY_LEN;
+	k.len = 1;
 	type = msg[2] & 31;
 	id = get16(msg + 6);
 
-	if (type == CREATE || type == DELETE || type == SET)
+	/* The shortest content of a type in the extended format. The baseline has always 32 bytes */
+	if (k.ext && k.in_len < (type == SET || type == GET || type == GET_CURRENT || type == UPLOAD_NEXT ||
+				 type == SET_TABLE ? 2U : type == GET_NEXT ? 4U : type == SW_START ? 5U :
+				 type == SW_SECTION ? 1U : type == SW_END ? 8U : 0U)) {
+		omci_dropped++;
+		return;
+	}
+
+	if (type == CREATE || type == DELETE || type == SET || type == SET_TABLE)
 		for (i = 0; i < 4; i++)
-			if (last[i].used && !memcmp(last[i].req, msg, OMCI_LEN)) {
+			if (last[i].req_len == len && !memcmp(last[i].req, msg, len)) {
 				if (msg[2] & WANT_ANSWER)
-					send(last[i].rsp);
+					send(last[i].rsp, last[i].rsp_len);
 				return;
 			}
 
 	c = class_find(get16(msg + 4));
 	switch (type) {
-	case CREATE: case DELETE: case SET: case GET: case GET_CURRENT: case TEST:
+	case CREATE: case DELETE: case SET: case GET: case GET_CURRENT: case TEST: case SET_TABLE:
 		entity = true;
 	}
 	if (entity) {
@@ -412,30 +531,40 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 	case RESET:
 		mib_clear();
 		onu_build();
-		record_count = 0;
+		records_drop();
 		table.mask = 0;
 		image.on = false;
 		memset(last, 0, sizeof(last));
 		mib_changes++;
 		break;
 	case UPLOAD:
-		upload();
+		upload(k.ext);
 		put16(out, (u16)record_count);
+		k.len = 2;
 		break;
 	case UPLOAD_NEXT:
-		if (get16(in) < record_count)
-			memcpy(out, records[get16(in)].body, BODY_LEN);
-		else
+		k.len = 0;	/* extended: no content after the last one */
+		if (get16(in) < record_count) {
+			struct record *r = &records[get16(in)];
+
+			k.len = r->len;
+			memcpy(out, r->body, r->len);
+		} else if (!k.ext) {
 			out[0] = BAD_PARAMETER;
+		}
 		break;
 	case ALARMS:	/* none: this ONU finds no alarm yet */
+		k.len = 2;
 		break;
 	case ALARMS_NEXT:
-		out[0] = BAD_PARAMETER;
+		k.len = 0;
+		if (!k.ext)
+			out[0] = BAD_PARAMETER;
 		break;
 	case CREATE:
+		k.len = 3;
 		if (c)
-			do_create(c, id, in, out);
+			do_create(c, id, &k);
 		break;
 	case DELETE:
 		if (m && c->by != BY_OLT) {
@@ -450,17 +579,24 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 		 * example. G.988 wants "unknown entity", but the recorded Unifi session goes on
 		 * after a success. So: success, and nothing is stored. */
 		if (m)
-			do_set(m, in, out);
+			do_set(m, &k);
 		else if (absent)
 			changed();
 		break;
+	case SET_TABLE:
+		if (!k.ext)
+			out[0] = NOT_SUPPORTED;
+		else if (m)
+			do_set_table(m, &k);
+		break;
 	case GET:
 	case GET_CURRENT:
+		k.len = 7;
 		if (m)
-			do_get(m, in, out);
+			do_get(m, &k);
 		break;
 	case GET_NEXT:
-		do_get_next(msg, in, out);
+		do_get_next(msg, &k);
 		break;
 	case TEST:
 		if (m)
@@ -468,7 +604,7 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 		break;
 	case SW_START: case SW_SECTION: case SW_END: case SW_ACTIVATE: case SW_COMMIT:
 		if (c && c->id == 7)
-			do_image(type, id, in, out);
+			do_image(type, id, &k);
 		else
 			out[0] = NOT_SUPPORTED;
 		break;
@@ -485,26 +621,31 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 	/* The content never goes to the log: it can be a password or an address */
 	if (type == RESET || type == UPLOAD)
 		note("%s, %u records", type_name(type), record_count);
-	else if (type == CREATE || type == DELETE || type == SET || type == TEST || type == REBOOT ||
+	else if (type == CREATE || type == DELETE || type == SET || type == SET_TABLE || type == TEST || type == REBOOT ||
 		 (out[0] && type != ALARMS_NEXT && type != UPLOAD_NEXT && type != SW_SECTION))
 		note("%s %u/0x%04x%s%s mask 0x%04x result %u%s", type_name(type), get16(msg + 4),
 		     id, c ? " " : "", c ? c->name : "",
-		     type == SET || type == GET ? get16(in) : 0, out[0],
+		     type == SET || type == GET || type == SET_TABLE ? get16(in) : 0, out[0],
 		     absent ? ", not here" : "");
 
 	memcpy(rsp, msg, BODY);
 	rsp[2] = (u8)(type | IS_ANSWER);
-	omci_finish(rsp);
-	if (type == CREATE || type == DELETE || type == SET) {
+	rsp_len = OMCI_LEN;
+	if (k.ext)
+		rsp_len = omci_finish_ext(rsp, k.len);
+	else
+		omci_finish(rsp);
+	if (type == CREATE || type == DELETE || type == SET || type == SET_TABLE) {
 		i = last_at++ % 4;
-		memcpy(last[i].req, msg, OMCI_LEN);
-		memcpy(last[i].rsp, rsp, OMCI_LEN);
-		last[i].used = true;
+		memcpy(last[i].req, msg, len);
+		memcpy(last[i].rsp, rsp, rsp_len);
+		last[i].req_len = len;
+		last[i].rsp_len = rsp_len;
 	}
 	if (msg[2] & WANT_ANSWER)
-		send(rsp);
+		send(rsp, rsp_len);
 	if (tested)	/* after the answer */
-		send(result);
+		send(result, tested);
 	if (reboot)
 		onu_reboot();
 }

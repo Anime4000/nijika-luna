@@ -26,8 +26,9 @@ iptables -w 10 -C INPUT -i ppp+ -j DROP 2>/dev/null || iptables -w 10 -A INPUT -
 	stop "no firewall, so no session"
 # The rules of pppoe-half-bridge let all from the PPPoE side to the host port. The management
 # subnet is there too, so this one comes before them.
-iptables -w 10 -t mangle -C FORWARD -i ppp+ -d 192.168.1.0/24 -j DROP 2>/dev/null ||
-	iptables -w 10 -t mangle -A FORWARD -i ppp+ -d 192.168.1.0/24 -j DROP ||
+lan=$(/usr/libexec/nijika/lan)
+iptables -w 10 -t mangle -C FORWARD -i ppp+ -d "$lan" -j DROP 2>/dev/null ||
+	iptables -w 10 -t mangle -A FORWARD -i ppp+ -d "$lan" -j DROP ||
 	stop "no firewall, so no session"
 echo 1 >/proc/sys/net/ipv4/ip_forward
 

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Web UI: text of 13 px as in the OpenWrt theme Footstrap, the light both ways on VLAN Status, OMCI Topology without
+  a scroll bar of its own, tabs on the notice page. New pages: Status > PPPoE Half-Bridge with the leases and
+  prefixes, GPON > ONT Authentication. None of this list is tested on a unit yet.
+- ONT identity: 68 ONTs, 58 of them from Peter-PON, or `custom` with own values. **The default is the
+  HG8240H5 now, before the HG8240H.** A unit without `ONT_PRESET` reports another model after the update.
+- `omcid`: the private OMCI classes of Huawei, ZTE and Skyworth, from Peter-PON. Phone ports with their VoIP classes.
+  The extended message format for an ONT that reports it, such as the HG8240H5 with OMCC 0xb0. LOID.
+- Settings `LAN_MAC`, `LAN_IP`, `LAN_MASK`. A new address is a trial of 120 s on the web pages.
+- Settings `HALF_BRIDGE_SUBNET`, `HALF_BRIDGE_LEASE`, `HALF_BRIDGE_RECONF`: routed IPv4 prefix, lease time, and a new
+  address to the router at once. With a routed prefix the CPU forwards, not the switch.
+- Kernel: the host reads the EEPROM and the diagnostics of the module from the SoC, `HOST_EEPROM`, on by default.
 - Web UI: Device Status with the drawing of the stick, traffic, SoC temperature and the load of the shared PON. VLAN
   Status with a lane for each VLAN from the OLT over the SFP to the host, and which UNI is in use. OMCI Topology
   with details on hover, zoom and drag.

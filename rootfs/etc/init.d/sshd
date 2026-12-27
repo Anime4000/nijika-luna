@@ -5,7 +5,8 @@
 # address, where the firewall lets in the router only. init starts it again when it ends.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 dir=/etc/config/nijika/ssh
-addr=192.168.1.1
+addr=$(/usr/libexec/nijika/lan)
+addr=${addr%/*}
 
 until ip addr show | grep -q "inet $addr/"; do sleep 5; done
 

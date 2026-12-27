@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* System > About, and the notice that the GPL asks for */
-import { api, card, el, head, rows } from './app.js';
+import { api, card, el, head, rows, tabs } from './app.js';
 
 const PARTS = [
   ['Linux', 'GPL-2.0-only', 'https://www.kernel.org/', 'Kernel'],
@@ -21,7 +21,7 @@ export async function about(page) {
         el('p', { class: 'mute' }, 'Not affiliated with or supported by the device vendor, Realtek or any ISP.')),
       card('Credits', rows([
         ['ODI OSS', 'Andre Ziviani. Switch and GPON initialization, platform port'],
-        ['Open PON Foundation', 'PPPoE Half-Bridge, Peter-PON'],
+        ['Open PON Foundation', 'PPPoE Half-Bridge, Peter-PON (ONT database, vendor OMCI classes)'],
         ['openwrt-rtl960xc', 'alphaonex86. L34 engine reference'],
         ['luci-theme-footstrap', 'VizzleTF. UI design reference, no code included'],
         ['Nijika', 'Anime4000. ONT presets, tools, web UI']]))),
@@ -31,12 +31,19 @@ export async function about(page) {
 }
 
 export async function license(page) {
-  const r = await fetch('gpl-2.0.txt'), n = await fetch('notice.txt');
-  page.append(...head('License', 'Nijika Luna is licensed under the GNU General Public License, version 2 only.'),
-    card('Terms', el('p', {}, 'Use, modification and redistribution are permitted under GPL-2.0. Redistribution requires these notices, the license text and the complete corresponding source code.'),
+  const text = async (name) => { const r = await fetch(name); return r.ok ? r.text() : name + ' not found'; };
+  const [gpl, all] = await Promise.all([text('gpl-2.0.txt'), text('notice.txt')]);
+  /* notice.txt: the notices of this firmware, then "======== <file>" and the text of each component */
+  const [own, ...parts] = all.split(/^======== (?=\S)/m).map(p => p.trim());
+  const files = parts.map(p => [p.slice(0, p.indexOf('\n')), p.slice(p.indexOf('\n')).trim()]);
+  const pre = (t) => el('pre', { class: 'mono tall', tabindex: 0 }, t), shown = pre(files[0]?.[1] || '-');
+  const pick = el('select', { 'aria-label': 'Component', onchange: () => { shown.textContent = files[pick.value][1]; shown.scrollTop = 0; } }, files.map(([n], i) => el('option', { value: i }, n)));
+  page.append(...head('License / Notice', 'Nijika Luna is licensed under the GNU General Public License, version 2 only.'), ...tabs([
+    ['License', el('div', {}, card('Terms', el('p', {}, 'Use, modification and redistribution are permitted under GPL-2.0. Redistribution requires these notices, the license text and the complete corresponding source code.'),
       el('p', {}, 'This program is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.')),
     card('Source Code', el('p', {}, 'The distributor of this image must supply the complete corresponding source code of all GPL and LGPL components, including patches and build scripts, or a written offer valid for three years (GPL-2.0 section 3).'),
-      el('p', {}, 'Component versions: ', el('code', {}, '/etc/nijika-release'), '.')),
-    card('Notices', el('pre', { class: 'mono' }, n.ok ? await n.text() : 'notice.txt not found')),
-    card('GNU General Public License, version 2', el('pre', { class: 'mono tall', tabindex: 0 }, r.ok ? await r.text() : 'gpl-2.0.txt not found')));
+      el('p', {}, 'Component versions: ', el('code', {}, '/etc/nijika-release'), '.')))],
+    ['Notices', card(null, pre(own))],
+    ['Component Licenses', card(null, el('p', {}, pick), shown)],
+    ['GPL-2.0', card(null, pre(gpl))]]));
 }

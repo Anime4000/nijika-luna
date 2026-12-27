@@ -162,9 +162,14 @@ export async function vlans(page) {
     const lanes = lanesOf(j, mib), rate = st.host.link ? RATE[st.host.mode] : null;
     const light = st.pon.rx_dbm == null ? 'LOS' : `${st.pon.rx_dbm.toFixed(1)} dBm`, speed = rate ? `${rate} Mbit/s` : 'Link down';
     const node = (k, name, sub) => el('span', { class: 'nj-end-node' }, el('span', { class: 'nj-end-icon' }, icon(ICONS[k])), el('strong', {}, name), el('span', {}, sub));
-    const wire = (text, ok) => el('span', { class: 'wire ' + (ok ? 'good' : 'bad') }, '\u25c0 ', text, ' \u25b6');
-    const ends = el('div', { class: 'nj-lane-track nj-ends' }, node('olt', 'OLT', vendor(j.olt)), node('sfp', 'SFP', st.device.ont || '-'), node('host', 'Host', st.half_bridge.on ? 'IPoE' : 'Bridge'),
-      el('span', { class: 'nj-wires' }, wire(light, st.pon.state === 'O5'), wire(speed, rate)));
+    const up5 = st.pon.state === 'O5', tx = up5 && st.pon.tx_dbm != null ? `${st.pon.tx_dbm.toFixed(1)} dBm` : null;
+    const wire = (ok, below, above) => el('span', { class: 'wire ' + (ok ? 'good' : 'bad') }, above && el('span', { class: 'above', title: 'Tx Power, upstream' }, above), el('span', { class: 'below' }, below));
+    const fibre = () => wire(up5, st.pon.rx_dbm == null ? light : `${light} \u25b6`, tx && `\u25c0 ${tx}`);
+    /* What the host gets: the VLAN IDs with a tag, and the Half-Bridge without one */
+    const inUse = lanes.filter(l => l.state === 'active' || l.state === 'halfbridge');
+    const hostSide = [...new Set(inUse.map(l => l.state === 'halfbridge' ? 'IPoE' : l.host === 'untagged' ? 'Untagged' : l.host ?? 'Any'))].sort((a, b) => (typeof a === 'string') - (typeof b === 'string') || a - b).join(', ');
+    const ends = el('div', { class: 'nj-lane-track nj-ends' }, node('olt', 'OLT', vendor(j.olt)), node('sfp', 'SFP', st.device.ont || '-'), node('host', 'Host', hostSide || '-'),
+      el('span', { class: 'nj-wires' }, fibre(), wire(rate, speed)));
     const go = el('button', { disabled: scan.running || !!scan.refused || !j.vlans.length, onclick: async () => {
       try { await api('scan', {}); note('scan'); wait = setTimeout(read, 1500); go.disabled = true; } catch (e) { note('scan', e.message, 'bad'); }
     } }, scan.running ? 'Discovery running' : 'PPPoE Discovery');
@@ -173,7 +178,7 @@ export async function vlans(page) {
     const table = (title, up) => card(title, el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, el('th', {}, 'Match'), el('th', {}, 'Action')),
       rules.filter(r => r.up === up).map(r => el('tr', {}, el('td', {}, r.match), el('td', {}, r.what))))));
     box.replaceChildren(...[
-      el('section', { class: 'card lanes' }, ends, el('p', { class: 'chain' }, el('strong', {}, 'OLT'), wire(light, st.pon.state === 'O5'), el('strong', {}, 'SFP'), wire(speed, rate), el('strong', {}, 'Host')), lanes.length ? lanes.map((l, i) => lane(l, j, st, i)) :
+      el('section', { class: 'card lanes' }, ends, el('p', { class: 'chain' }, el('strong', {}, 'OLT'), el('span', { class: up5 ? 'good' : 'bad' }, tx && ['\u25c0 ', tx, el('br')], light, st.pon.rx_dbm != null && ' \u25b6'), el('strong', {}, 'SFP'), el('span', { class: rate ? 'good' : 'bad' }, speed), el('strong', {}, 'Host')), lanes.length ? lanes.map((l, i) => lane(l, j, st, i)) :
         el('p', {}, j.have ? 'No VLAN configured by OLT.' : 'No OMCI data. ONU state O5 required.')),
       card('PPPoE Discovery', j.vlans.length ? el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, el('th', {}, 'VLAN ID'), el('th', {}, 'AC-Name')), j.vlans.map(v => el('tr', {}, el('td', {}, v.vid), el('td', {}, found(v.vid)))))) : null,
         el('p', {}, go, ' ', el('span', { class: 'mute' }, scan.refused ? `Not available: ${scan.refused}.` : scan.seconds_ago != null && scan.results.length ? `Last run: ${time(scan.seconds_ago)} ago.` : 'Sends PADI on each VLAN. No session is created.'))),

@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Private OMCI classes of ONT vendors: classes 240-255, 350-399 and 65280-65535. From Peter-PON,
+# https://github.com/metal-stress/peter-pon-openwrt-falcon, commit 01df2a2, GPL-2.0-only:
+# omci-utils-ng, presets/oem_tables and presets/models. HWTC is the HG8240H, ZTEG the F601, CWTC the
+# SK-G7220. Changed: one line for a class, only what omcid needs. Not tested with an OLT of the vendor.
+#
+# omcid has these classes while it reports an ONT of the vendor. attributes: as in src/omcid/me.c.
+# instances: those that exist after a MIB reset. 257 to 260 are LAN ports, only as many as the ONT has.
+# values: <attribute>=<hex> or <instance>:<attribute>=<hex>. An attribute without a value is 0.
+vendor	class	by	attributes	instances	values
+CWTC	250	olt	1c 1w 1w 2w 25w 25w 1w 1w 2c 2w 2w	-	-
+CWTC	255	olt	1r 2c 1c 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r	-	-
+CWTC	351	olt	1r 2c 1r 1r 1r 1r 1r 1r 1r 1r 1r 1r 1r 1r 1r 1r	-	-
+CWTC	65427	olt	1w 2w 2w 2w 4w 4w 4w 4w 4w	65408	-
+CWTC	65528	onu	4r 2w 2w 2w 2w 7wt	0	1=43544300 2=0001 3=0001
+CWTC	65529	onu	4r 1r 1r 1r	0	1=43544300 3=01
+CWTC	65530	onu	4r 24r 12r 1w	0	1=43544300
+CWTC	65531	olt	1c 1c 1c 2c 1c 4c 30wt 30wt 16rt 1c 16w 4c 4c 4w 1w 3c	-	-
+HWTC	350	onu	1w 1r 1w 1w 2r 4w 1r 4w 4w 2r 2r 1r 2r 4r 6w 1r	0	2=02 3=01 4=02 6=00000258 7=01 14=01080108 15=053977053977
+HWTC	351	olt	1r 2c 4r 4r 4r 4r 4r 4r 8r 8r 8r 8r 1r	-	-
+HWTC	352	olt	2c 2c 2c 1c 4c 4c 1c	-	-
+HWTC	353	onu	14r 1r 1r 1r 4w 4r 25r 1rt	0 1 2	0:2=01 0:3=01 0:4=01 2:2=01 2:3=01 2:4=01
+HWTC	367	onu	1w 2w 2w 2w	0	1=01 2=0fe4 3=0001
+HWTC	370	onu	1w 1w 8r	257 258 259 260	2=01
+HWTC	373	onu	1r 1r 1r 1r 1r 1r 1r 1r 2r 2r 2r 2r 1r	0	1=01 2=01 5=01 6=01 7=01 8=01 9=ff80 10=8000 11=e000 12=c000 13=01
+HWTC	375	olt	2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c	-	-
+HWTC	376	onu	1rt	0	-
+HWTC	377	onu	1r 25r 25r 25r 25r 25r 25r 25r 25r 25r 25r 25r 25r 25r 25r 25r	0	-
+HWTC	65408	onu	1w 1w 1r 1r 2r 4w 16r 1w	0	-
+HWTC	65409	onu	1r 1r 1r 21rt 1r 1rt	513 514	-
+HWTC	65410	onu	1r	0	-
+HWTC	65411	onu	1w 7wt	257 258 259 260	1=01
+HWTC	65414	onu	1r 1r 1r 1r 1r 16r 2r 2r 4r 4r 2r 2r	0	-
+HWTC	65415	onu	1w 1rt	0	-
+HWTC	65417	onu	1w 25w 25w 25w 25w 25w 25w 1w	0 1 2 3	8=02
+HWTC	65418	olt	1c 1c 2c 2c 16c 1c 1c 4c 1c	-	-
+HWTC	65419	olt	2c	-	-
+HWTC	65420	olt	1c 2c 2c	-	-
+HWTC	65421	olt	2c 2c	-	-
+HWTC	65422	onu	1r	513 514	-
+HWTC	65423	onu	1r 1r 1r 1r	0	1=01 2=01 4=01
+HWTC	65424	onu	1r 4r 4r 4r 24rt 32rt	-	-
+HWTC	65425	onu	1w 4r 4r 4w 4w 2w 1w	0	1=01
+HWTC	65426	onu	2w 2w	1	2=ffff
+HWTC	65427	onu	2r 16r 1rt 1rt	50 53 130 256 350 351 352 353 367 370 373 375 376 377 65408 65409 65410 65411 65414 65415 65417 65418 65419 65420 65421 65423 65425 65426 65431 65440 65422	-
+HWTC	65431	onu	4w	0	1=ffffffff
+HWTC	65435	onu	1w	-	-
+HWTC	65436	olt	2s 4s 6c 1c 1c 1c 1w 1w 6c	-	-
+HWTC	65438	olt	1c	-	-
+HWTC	65439	olt	1c	-	-
+HWTC	65440	onu	16r 4r 16r 16r 6r	0	-
+HWTC	65528	onu	4r 2w 2w 2w 2w 7w	0	-
+HWTC	65529	onu	4r 1r 1r 1r	0	1=43544300 2=01 4=02
+HWTC	65530	onu	4r 24r 12r 1w	0	-
+HWTC	65531	olt	1c 1c 1c 2c 1c 4c 30wt 30wt 16rt 1c 16w 4c 4c 4w 1w 3c	-	-
+ZTEG	240	onu	2w 2w 2w 2w 2w 2w 2w 2w	-	-
+ZTEG	241	olt	1r 2c 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r	-	-
+ZTEG	242	onu	1w 2w	257	1=ff
+ZTEG	243	olt	1c 8c 8c	-	-
+ZTEG	244	onu	1s 2s 4s 2s 4s 2s 4s 2s 4s 5s 5s 5s 5s 5s 5s	-	-
+ZTEG	245	olt	2c 2c 1c 1c 1w 4w 1w 1w	-	-
+ZTEG	247	onu	1w 1w 14r 4w 1w 4r 4r 4w 4w 10w 4w 4w 1w 1w 2w 1w	0	1=64 2=64 12=00000064
+ZTEG	249	onu	24w 1w 1w	-	-
+ZTEG	250	olt	1c 1c 1c 2c 25w 25w 1r 4r 2w 2w	-	-
+ZTEG	251	onu	2w 7wt	0	-
+ZTEG	252	onu	6w 1w 2r 2r 2r	257	-
+ZTEG	253	onu	4w 1w 2w 1w	257	1=00000200
+ZTEG	254	olt	1c 2r 2w 2w 1w 24wt 2c 24w	-	-
+ZTEG	350	olt	1w 1r 1w 1w 2r 4w 1r 4w 4w 1w 1w 1w 1w 1w 8w 1r	-	-
+ZTEG	351	olt	1r 2c 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r	-	-
+ZTEG	65282	olt	1c 1c 24c	-	-
+ZTEG	65283	olt	1c 1c	-	-
+ZTEG	65284	olt	1c 1c 1c 4w 4w 4w 4w 2w 2w 2w 2w 1c 2c 1c 2c	-	-
+ZTEG	65285	olt	1c 1c 2c 1c 4c 6c 2c 2c 2c 2c 4w 4w	-	-
+ZTEG	65286	olt	1c 1c 9wt	-	-
+ZTEG	65294	onu	2w 4w 4w 4w 1w 1w	0	4=00015180
+ZTEG	65295	olt	1r 1w 1r 4r 4r 4r 4r	0	-
+ZTEG	65296	olt	1w 25w 25w 1c 2c 1r 1r	-	-
+ZTEG	65297	olt	2c 4w 2w 2w 2w 2w 2w 30rt 4w 2r 5w	-	-
+ZTEG	65298	olt	1r 2c 2r 2r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r	-	-
+ZTEG	65299	olt	1r 2c 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r	-	-
+ZTEG	65300	onu	1w	0	-
+ZTEG	65301	olt	1r 2c 2r 2r 4r 4r 4r 4r 4r 4r 4r 4r	-	-
+ZTEG	65302	olt	1c 1c 6c 2c 1c 2c 8c	-	-
+ZTEG	65303	olt	1r 2c 4r 4r 4r 4r	-	-
+ZTEG	65305	olt	1c 1c 1c 1c 2c 4w 4w	-	-
+ZTEG	65306	onu	24w 24w	0	-
+ZTEG	65317	olt	1w 1c 2w 16w 6w 2w 2w 1w 2w 2w	-	-
+ZTEG	65318	onu	1r 1r 1r 4r 4r 2r 1r 2r 1r 1r 2r 2r 2r	-	-
+ZTEG	65319	olt	16w 1r 25r 1w 25r 2r	0	-
+ZTEG	65320	onu	1r 16r 3r 16r 4r 16r 8r 1r	32769	-
+ZTEG	65322	olt	1w 2c 2c 1c 16c 6c	-	-
+ZTEG	65323	onu	1r 1r 4r 4r 4r 4r 4r 4r 4r 4r 4r 4r	-	-
+ZTEG	65324	olt	1r 2c 4r 4r 2r 2r 2r 4r 4r 4r 4r 2r	-	-
+ZTEG	65325	olt	1r 2c 4r 4r 4r 4r 4r 4r	-	-
+ZTEG	65326	onu	24w	0	-
+ZTEG	65528	olt	4r 2w 2w 2w 2w 7wt	-	-
+ZTEG	65529	onu	4r 1r 1r 1r	0	1=43544300 4=01
+ZTEG	65530	onu	4r 24r 12r 1w	0	-
+ZTEG	65531	olt	1c 1c 1c 2c 1c 4c 30wt 30wt 16r 1c 16w 4c 4c 4w 1w 3c	-	-
