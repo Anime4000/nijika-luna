@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Web UI: cards side by side have the same height. Credits on the About page by project.
 - Web UI: System > Flash Layout with the partitions, both slots, "Switch to Slot N and Reboot" (one trial boot) and commit
   of the running slot. System > Firmware Update: upload, check, write to the slot that does not run. `nijika flash`,
   `nijika flash update | switch | commit`, and `nv getenv`, `nv setenv sw_tryactive` as on the stock firmware. Checked

@@ -20,11 +20,10 @@ export async function about(page) {
       card('Nijika Luna', rows([['Firmware', s.device.version], ['Kernel', s.device.kernel], ['Board', s.device.board?.toUpperCase()], ['License', el('a', { href: '#license' }, 'GPL-2.0-only')]]),
         el('p', { class: 'mute' }, 'Not affiliated with or supported by the device vendor, Realtek or any ISP.')),
       card('Credits', rows([
+        ['Open PON Foundation', 'Anime4000. ONT presets, tools, web UI, years of RTL960x research, PPPoE Half-Bridge, Peter-PON (ONT database, vendor OMCI classes)'],
         ['ODI OSS', 'Andre Ziviani. Switch and GPON initialization, platform port'],
-        ['Open PON Foundation', 'PPPoE Half-Bridge, Peter-PON (ONT database, vendor OMCI classes)'],
         ['openwrt-rtl960xc', 'alphaonex86. L34 engine reference'],
-        ['luci-theme-footstrap', 'VizzleTF. UI design reference, no code included'],
-        ['Nijika', 'Anime4000. ONT presets, tools, web UI']]))),
+        ['luci-theme-footstrap', 'VizzleTF. UI design reference']]))),
     card('Third-Party Components', el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, ['Component', 'License', 'Function'].map(t => el('th', {}, t))),
       PARTS.map(([name, lic, url, what]) => el('tr', {}, el('td', {}, link(url, name)), el('td', {}, lic), el('td', {}, what)))))),
     '');
