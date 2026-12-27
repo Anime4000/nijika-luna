@@ -125,6 +125,12 @@ pon_settings() {
 }
 check "PON: starts by itself, not with PON=off, with the values of the unit" pon_settings
 pon_last() { # the management address comes before it
+	# After the host port has its own, before the PON and each service can turn pon0 on
+	[ "$(grep -n 'ip link set eth0 up' rootfs/etc/init.d/rcS | cut -d: -f1)" -lt \
+		"$(grep -n 'ip link set pon0 address' rootfs/etc/init.d/rcS | cut -d: -f1)" ] || return 1
+	! grep -rq 'pon0 address' rootfs/etc/init.d/pppoe || return 1
+	[ "$(grep -n 'ip link set pon0 address' rootfs/etc/init.d/rcS | cut -d: -f1)" -lt \
+		"$(grep -n '>$param/on' rootfs/etc/init.d/rcS | tail -n 1 | cut -d: -f1)" ] || return 1
 	[ "$(grep -n 'ip link set eth0 up' rootfs/etc/init.d/rcS | cut -d: -f1)" -lt \
 		"$(grep -n '>$param/on' rootfs/etc/init.d/rcS | tail -n 1 | cut -d: -f1)" ]
 }

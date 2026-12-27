@@ -44,6 +44,13 @@ check() { # check <text> <command...>
 		echo "FAIL  $what"; sed 's/^/      /' "$t/out" | tail -n 5; bad=$((bad + 1)); fi
 }
 no() { ! "$@"; }
+# The CPU of the unit alone gives about 90 Mbit/s, so a lower rate than this is a routing engine
+# that is not on. For a unit with OFFLOAD=off: sudo MIN_RATE=0 tools/router-test.sh ...
+min=${MIN_RATE:-300}
+rate() { # rate <output of iperf3>: the receiver got that much
+	awk -v min="$min" '/^\[SUM\].*receiver/ { r = $6; if ($7 ~ /^G/) r *= 1000; if ($7 ~ /^K/) r /= 1000; got = 1 }
+		END { printf "%d Mbit/s, at least %d\n", r, min; exit !(got && r >= min) }' "$1"
+}
 
 cat >"$t/lease" <<'X'
 #!/bin/sh
@@ -180,6 +187,8 @@ if [ -n "$peer" ]; then
 		# shellcheck disable=SC2086 # the time, and -R or nothing
 		check "TCP $way s" n timeout $((up + 20)) iperf3 -c "$peer" -p 5299 -P 4 -t ${way#*:}
 		grep -E '^\[SUM\].*(sender|receiver)' "$t/out"
+		cp "$t/out" "$t/rate"
+		check "TCP $way s: the switch routes, at least $min Mbit/s" rate "$t/rate"
 	done
 fi
 
@@ -310,6 +319,8 @@ if [ -n "$peer6" ]; then
 		# shellcheck disable=SC2086 # the time, and -R or nothing
 		check "IPv6: TCP $way s" n timeout 20 iperf3 -6 -c "$peer6" -B "$own6" -p 5296 -P 4 -t ${way#*:}
 		grep -E '^\[SUM\].*receiver' "$t/out"
+		cp "$t/out" "$t/rate"
+		check "IPv6: TCP $way s: the switch routes, at least $min Mbit/s" rate "$t/rate"
 	done
 	n iperf3 -6 -c "$peer6" -B "$own6" -p 5296 -P 4 -t 8 >"$t/six" 2>&1 &
 	six=$!

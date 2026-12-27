@@ -69,7 +69,6 @@ for d in /sys/class/net/pon0.*; do
 	[ ! -e "$d" ] || [ "${d##*/}" = "pon0.$vlan" ] || ip link del "${d##*/}"
 done
 if [ ! -e "/sys/class/net/pon0.$vlan" ]; then
-	ip link set pon0 address "$(cat /sys/class/net/eth0/address)"
 	ip link set pon0 up
 	ip link add link pon0 name "pon0.$vlan" type vlan id "$vlan"
 fi

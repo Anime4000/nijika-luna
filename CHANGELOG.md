@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **PPPoE Half-Bridge turned on after a PPPoE discovery had a random MAC address at the server, and the CPU forwarded at
+  about 90 Mbit/s, not the switch.** `pon0` gets the MAC address of the unit at the start now, before a program turns it
+  on. Seen on the M110 with image `eab07fe`. The start script is not checked on a unit yet.
+- `tools/router-test.sh`: less than 300 Mbit/s is a failure, `MIN_RATE=` changes that. Before, the fault above passed.
 - PPPoE discovery on an OLT that lets all VLANs pass and names none: `PPPOE_VLAN`, then 500, 400 and 209. CLI and web
   pages say that all VLANs pass. Checked on the M110: `nijika scan` and the web page from RAM, and by itself
   after a boot from slot 0, image `eab07fe`, 24 s after the start.

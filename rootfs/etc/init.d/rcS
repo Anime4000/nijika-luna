@@ -109,6 +109,10 @@ if [ -e /sys/class/net/eth0 ]; then
 	fi
 	ip link set eth0 up
 	log "management address ${addr%/*} on eth0"
+	# The device of the PON has the same MAC address: the PPPoE server and the routing engine get
+	# that of the unit. Here, since the kernel takes no other one after a program turned it on.
+	[ ! -e /sys/class/net/pon0 ] || ip link set pon0 address "$(cat /sys/class/net/eth0/address)" ||
+		log "pon0 did not take the MAC address"
 else
 	log "no host port"
 fi
