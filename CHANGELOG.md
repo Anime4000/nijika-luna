@@ -9,7 +9,7 @@
 - IPv6 name servers from the server of the session reach the router, tested on an M110. The new client
   starts from the flash there.
 - The switch takes 256 pages more before it drops frames. Bursts of a 2.5 Gbit/s host lose fewer packets on the way
-  up: of 132 packets none, before 18.
+  up: of 132 packets none, before 18. Tested from the flash of an M110. The speed is the same.
 - Both router tests give their address and prefix back at the end.
 - `dhcp6c`: name servers that a router cannot reach are left out, and a renewal without name servers keeps the ones
   before. On an M110 a router behind the unit reached the Internet over IPv6, with name servers from

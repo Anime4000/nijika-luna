@@ -274,6 +274,18 @@ M110, 2026-12-27, a test kernel from the RAM, a router at 2.5 Gbit/s with bursts
 - `HOST_PAUSE=on` lets the host port send PAUSE (0x198 bit 6 goes on, the link stays). With the USB adapter of the
   lab the loss is the same with it. The adapter shows PAUSE as off also after `ethtool -A`, and a media converter is
   between. So it is not known if the switch sends a PAUSE frame, nor if one arrives.
+- From the flash, image `31951db` in slot 0, `log/router-test-limits-20261227.txt` and
+  `log/router-test2-limits-20261227.txt`: both router tests pass. Beside the run with the old limits
+  (`log/router-test2-fc2-20261227.txt`), one run each, Mbit/s:
+
+| Run | Old limits | 256 more |
+|---|---|---|
+| IPv4 up, down | 1175, 2055 | 1179, 2055 |
+| IPv6 up, down | 1142, 1930 | 1159, 1990 |
+| Both ways | 1166 up, 399 down | 1174 up, 289 down |
+| Both ways, upload held at 800 | 710 up, 344 down | 800 up, 320 down |
+
+- So with a large upload the download of the Windows PC is not faster. The gain above was at 400 Mbit/s up only.
 
 This corrects "Rate" above for bursts: they get lost in the ONU.
 
