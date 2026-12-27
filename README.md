@@ -7,7 +7,7 @@
 Open source firmware for HSGQ GPON ONU SFP modules based on Realtek RTL9602C (RTL9601D). Linux 6.18, OMCI daemon, web UI and CLI.
 No vendor binaries.
 
-> **Test release.** Verified on one M110 with a lab OLT. Not verified on an ISP line. Keep the stock firmware in the other slot.
+> **Test release.** Verified on one M110 with a lab OLT and on one Unifi line (Nokia OLT). Long-term operation is not verified. Keep the stock firmware in the other slot.
 
 ## Supported Devices
 
@@ -49,8 +49,9 @@ Test setup: M110, lab OLT, PPPoE Half-Bridge, MTU 1500, hardware forwarding.
 
 Not tested:
 
-- ISP lines: Unifi, Maxis, TIME. OMCI data is verified by simulation only.
-- Huawei OLT, multiple T-CONT, GEM encryption, multicast (IGMP).
+- ISP lines: Maxis, TIME. OMCI data is verified by simulation only.
+- Unifi: VoIP registration (VLAN 400), IPTV.
+- Huawei OLT, multicast (IGMP).
 - Reading of the module EEPROM by the host.
 
 Not implemented:
