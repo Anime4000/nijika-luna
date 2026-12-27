@@ -140,6 +140,21 @@ static void ont_json(struct out *o)
 	free(c);
 }
 
+/* Why the switch does not forward, from the service offload. False: it does, or it is not known */
+static bool cpu_reason(const char *engine, char *to, size_t room)
+{
+	static const char *const known[] = { "disabled", "subnet", "router", "refused" };
+	char *t = engine && engine[0] && strncmp(engine, "off", 3) ? NULL : read_file("/var/run/nijika/offload", 32);
+	size_t i;
+
+	to[0] = 0;
+	for (i = 0; t && i < sizeof(known) / sizeof(known[0]); i++)
+		if (!strncmp(t, known[i], strlen(known[i])))
+			snprintf(to, room, "%s", known[i]);
+	free(t);
+	return to[0];
+}
+
 /* The files of pppoe-half-bridge and of ip-up */
 static void session_json(struct out *o)
 {
@@ -161,6 +176,8 @@ static void session_json(struct out *o)
 	put_key(o, "prefix", up && line_value(x, "PD", '=', v, sizeof(v)) ? v : NULL);
 	put(o, ",");
 	put_key(o, "dns6", up && line_value(x, "DNS", '=', v, sizeof(v)) && v[0] ? v : NULL);
+	put(o, ",");
+	put_key(o, "cpu_reason", up && cpu_reason(e, v, sizeof(v)) ? v : NULL);
 	put(o, ",\"router\":%s,\"hardware\":%s,\"hardware6\":%s}", l && l[0] ? "true" : "false",
 	    e && strncmp(e, "off", 3) && e[0] ? "true" : "false", e && strchr(e, '/') ? "true" : "false");
 	free(s);
@@ -358,8 +375,10 @@ void status_print(void)
 	if (!on)
 		printf("Half-Bridge      : disabled\n");
 	else if (line_value(s, "ST", '=', v, sizeof(v)) && !strcmp(v, "up"))
-		printf("Half-Bridge      : connected, MTU %s, %s forwarding\n", line_value(s, "MTU", '=', v, sizeof(v)) ? v : "-",
-		       e && e[0] && strncmp(e, "off", 3) ? "hardware" : "CPU");
+		printf("Half-Bridge      : connected, MTU %s, %s forwarding%s\n", line_value(s, "MTU", '=', v, sizeof(v)) ? v : "-",
+		       e && e[0] && strncmp(e, "off", 3) ? "hardware" : "CPU",
+		       !cpu_reason(e, d, sizeof(d)) ? "" : !strcmp(d, "router") ? ", hardware waits for a router" : !strcmp(d, "refused") ?
+		       ", refused by the switch" : !strcmp(d, "subnet") ? ", routed IPv4 prefix" : ", hardware forwarding disabled");
 	else
 		printf("Half-Bridge      : disconnected\n");
 	free(p);

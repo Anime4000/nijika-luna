@@ -55,7 +55,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -237,6 +237,42 @@ offload() { # the line for the engine, from made-up state files
 		is off'
 }
 check "offload: which session goes to the switch" offload
+
+offload_loop() { # the service itself, 1 s for each round. The engine is a program that can refuse
+	shell 'mount -t tmpfs none /var && mkdir -p /var/x /var/run/nijika && cd /var/x
+		sed -e "s#^state=.*#state=/var/x/state#; s#^leases=.*#leases=/var/x/leases#; s#^engine=.*#engine=/var/x/engine#" \
+			-e "s#^conf=.*#conf=/var/x/conf#; s#/proc/net/pppoe#/var/x/pppoe#; /^until/d; s/^log() .*/log() { echo \"\$*\" >>log; }/" \
+			-e "s/if echo \"\$want\" >\$engine 2>.dev.null; then/if take \"\$want\"; then/; s/sleep 2 &/sleep 0 \&/; s/% 15/% 3/" \
+			-e "s/^while :; do/while [ -e go ]; do/; s/exec sleep 3600/exit 0/" /etc/init.d/offload >f
+		grep -q "if take" f && grep -q "e go" f || { echo "not the lines of offload"; exit 1; }
+		take() { echo "try $1" >>log; { [ ! -e refuse ] || [ "$1" = off ]; } && echo "$1" >engine; }
+		round() { rm -f go; : >go; (. ./f) & sleep 1; rm -f go; wait $!; }
+		why() { cat /var/run/nijika/offload; }
+		is() { [ "$(why)" = "$1" ] || { echo "reason $(why), not $1"; cat log; exit 1; }; }
+		echo off >engine; : >log
+		echo HALF_BRIDGE=off >conf; round; is disabled
+		printf "HALF_BRIDGE=on\nHALF_BRIDGE_SUBNET=192.0.2.0/29\n" >conf; round; is subnet
+		printf "HALF_BRIDGE=on\n" >conf
+		printf "Id  Address  Device\n0000001A 02:00:00:00:00:09  pon0.500\n" >pppoe
+		printf "ST=up\nWANIP=100.64.0.2\nMTU=1500\n" >state
+		round; is router
+		echo "300 02:00:00:00:00:55 100.64.0.2 0 -" >leases
+		: >refuse; : >log; round; is refused
+		[ "$(grep -c "^try" log)" -ge 2 ] && [ "$(grep -c "did not take" log)" = 1 ] || { echo "no second try"; tail -5 log; exit 1; }
+		rm refuse; round; is ""
+		grep -q "^0000001A" engine'
+}
+check "offload: the reason for the CPU, and a new try after a refusal" offload_loop
+
+line_up() { # no search for a server without a line
+	shell 'mount -t tmpfs none /var && mkdir /var/x && cd /var/x
+		eval "$(grep "^line_up()" /etc/init.d/pppoe | sed "s#/proc/#/var/x/#g")"
+		line_up || { echo "no driver: goes on"; exit 1; }
+		echo "state O5" >nijika_pon; echo "queue 0" >nijika_bridge; line_up && { echo "no way yet"; exit 1; }
+		echo "up 0 gem 257 queue 0" >>nijika_bridge; line_up || { echo "all there"; exit 1; }
+		echo "state O1" >nijika_pon; ! line_up'
+}
+check "PPPoE: waits for O5 and the way of the OLT" line_up
 
 # The same test as on the PC: byte order and libc
 check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid

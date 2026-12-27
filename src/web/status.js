@@ -45,6 +45,13 @@ export function ponLoad(a, b, seconds) {
   return used < 0 || used > all ? null : { percent: 100 * used / all, mbps: used * 0.064, of: all * 0.064 };
 }
 
+/* [text, kind]: a CPU that only waits for a router is no fault, a switch that refuses is one */
+const REASON = { router: ', hardware waits for router', refused: ', refused by switch', disabled: ', hardware disabled', subnet: ', routed prefix' };
+export function forwarding(b) {
+  const by = on => on ? 'Hardware' : 'CPU';
+  return [`IPv4: ${by(b.hardware)}` + (b.prefix ? `, IPv6: ${by(b.hardware6)}` : '') + (b.hardware ? '' : REASON[b.cpu_reason] || ''), b.hardware ? 'good' : b.cpu_reason === 'refused' ? 'bad' : ''];
+}
+
 export async function overview(page) {
   const cell = {}, list = (name, rows_) => el('dl', {}, rows_.map(([k, t]) => [el('dt', {}, t), cell[name + k] = el('dd', {}, '-')]));
   const set = (k, v, c) => { cell[k].textContent = v ?? '-'; cell[k].className = c || ''; };
@@ -92,10 +99,9 @@ export async function overview(page) {
     shared.style.width = l ? Math.max(0.4, l.percent) + '%' : '0';
     shared.className = l && l.percent >= 80 ? 'bad' : l && l.percent >= 50 ? 'warn' : '';
     sharedText.textContent = p.state !== 'O5' ? 'ONU state O5 required.' : l ? `Downstream utilization: ${l.percent.toFixed(1)}%, ${l.mbps.toFixed(l.mbps < 100 ? 1 : 0)} of ${l.of.toFixed(0)} Mbit/s.` : p.ds_frames == null ? 'Not available.' : 'Measuring...';
-    const by = on => on ? 'Hardware' : 'CPU';
     half.replaceChildren(b.on ? rows([['Session', b.up ? 'Connected' : 'Disconnected', b.up ? 'good' : 'bad'], b.up && ['Session Time', time(b.seconds)], b.up && ['IP Address', b.address], b.up && ['Gateway', b.gateway],
       b.up && ['MTU', b.mtu], b.up && ['DNS', b.dns], b.up && b.prefix && ['IPv6 Prefix', b.prefix], b.up && b.dns6 && ['IPv6 DNS', b.dns6], b.up && ['DHCP Lease', b.router ? 'Bound' : 'None', b.router ? '' : 'warn'],
-      b.up && ['Forwarding', `IPv4: ${by(b.hardware)}` + (b.prefix ? `, IPv6: ${by(b.hardware6)}` : '')]]) : el('p', { class: 'mute' }, 'Disabled. Bridge mode. ', el('a', { href: '#halfbridge' }, 'Configure')));
+      b.up && ['Forwarding', ...forwarding(b)]]) : el('p', { class: 'mute' }, 'Disabled. Bridge mode. ', el('a', { href: '#halfbridge' }, 'Configure')));
     last = s;
     lastAt = at;
     if (p.state !== 'O5') lined = false;

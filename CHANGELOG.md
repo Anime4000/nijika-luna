@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Half-Bridge: the pages and `nijika status` tell why the CPU forwards: no router yet, refused by the switch, disabled, or a
+  routed prefix. After a refusal the service tries again each 30 s.
+- PPPoE: no search for the server before O5 and the way of the OLT. After a fibre pull the session came 28 s after the light,
+  since a search from before was still waiting.
 - GPON > PON Logger, after the one of Peter-PON: capture with its standard times (complete 20 min after light with O5, 5 min
   without), the steps of the registration with what fails, all events in one list, and a report for download with the personal
   data masked. `nijika log`, `nijika report`. Checked on the M110 from RAM: the whole activation, a stop and start of the PON,

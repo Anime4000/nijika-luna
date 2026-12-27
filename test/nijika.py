@@ -74,6 +74,18 @@ check('the prefix of the router', [(l['prefix'], l['router']) for l in h['prefix
 check('identity', s['ont'] == {'ip': '192.168.1.1', 'mask': '255.255.255.0', 'mac': '02:00:00:00:00:01', 'serial': 'TEST12345678'}, s['ont'])
 check('counters beyond 32 bits', s['ports']['pon_rx_bytes'] == 987654321012 and s['pon']['ds_gem_idle'] == 11290000000000 and s['ports']['chip_mc'] == 65000)
 check('the flow of the Half-Bridge', j['up_gems'][j['cpu_flow']] == 264 and j['olt'] == 'ALCL')
+for word, text in (('router', 'waits for a router'), ('refused', 'refused by the switch'), ('x', None), ('', None)):
+    with open(R + '/proc/nijika_l34_route', encoding='ascii') as f:
+        engine = f.read()
+    with open(R + '/proc/nijika_l34_route', 'w', encoding='ascii') as f:
+        f.write('off\n')
+    with open(R + '/var/run/nijika/offload', 'w', encoding='ascii') as f:
+        f.write(word + '\n')
+    b = json.loads(cli('json', 'status'))['half_bridge']
+    check(f'why the CPU routes: {word}', b['cpu_reason'] == (word if text else None) and not b['hardware'] and (text or 'CPU forwarding\n') in cli('status'), cli('status'))
+    with open(R + '/proc/nijika_l34_route', 'w', encoding='ascii') as f:
+        f.write(engine)
+check('the switch routes: no reason', json.loads(cli('json', 'status'))['half_bridge']['cpu_reason'] is None)
 check('status as text', 'Rx Power         : -18.51 dBm\n' in cli('status'))
 check('no scan while the Half-Bridge is on', cli('scan', code=1) is not None)
 for key, value in (('HALF_BRIDGE', 'yes'), ('PPPOE_VLAN', '0'), ('PPPOE_VLAN', '4095'), ('PPPOE_VLAN', '5x'), ('PPPOE_VLAN', '007'),

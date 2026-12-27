@@ -17,6 +17,7 @@ conf=/etc/config/nijika/settings
 engine=/proc/nijika_l34_route
 state=/var/run/halfbridge/state
 leases=/var/run/halfbridge/leases
+reason=/var/run/nijika/offload	# why the CPU routes: disabled, subnet, router, refused. Empty: the switch does
 log() { logger -t offload "$*"; }
 value() { sed -n "s/^$1=//p" $conf 2>/dev/null | head -n 1; }
 
@@ -51,33 +52,47 @@ X
 	echo "$sid $server $WANIP $mac $MTU${P6:+ $P6}"
 }
 
+# For the pages. Only a change is written
+because() { [ "$1" = "$why" ] || { why=$1; echo "$1" >$reason; }; }
+
 until [ -S /dev/log ]; do sleep 1; done
+mkdir -p "${reason%/*}"
+why=none
 mode=$(value OFFLOAD)
 if [ "$(value HALF_BRIDGE)" != on ] || [ "$mode" = off ] || [ ! -e $engine ] ||
    [ -n "$(value HALF_BRIDGE_SUBNET)" ]; then
 	[ ! -e $engine ] || echo off >$engine
+	[ -n "$(value HALF_BRIDGE_SUBNET)" ] && because subnet || because disabled
 	exec sleep 3600
 fi
 trap 'echo off >$engine; exit 0' TERM INT
-failed="" failed6="" via6="" mac6=""
+failed="" failed6="" via6="" mac6="" said="" round=0
 while :; do
+	# A refusal can pass, as one while the VLAN of the PON is not set up yet: again each 30 s, but not
+	# with IPv4 in the switch: a try with IPv6 would stop that for a moment
+	round=$((round + 1))
+	[ $((round % 15)) != 0 ] || [ "$(cat $engine)" != off ] || failed="" failed6=""
 	router6
 	want=$(wanted)
 	# Refused with IPv6: then IPv4 alone
 	[ "$want" != "$failed6" ] || want=${want% *}
 	if [ "$want" != "$(cat $engine)" ] && [ "$want" != "$failed" ]; then
-		# After an error the same line is not tried again
 		if echo "$want" >$engine 2>/dev/null; then
 			case $want in
-				off) failed="" failed6=""; log "the CPU routes" ;;
+				off) failed="" failed6="" said=""; log "the CPU routes" ;;
 				*/*) log "the switch routes, IPv6 too" ;;
 				*) log "the switch routes, MTU ${want##* }" ;;
 			esac
 		else
 			case $want in */*) failed6=$want ;; *) failed=$want ;; esac
-			log "the switch did not take this, the CPU routes: ${want##* }"
+			[ "$said" = "$want" ] || log "the switch did not take this, the CPU routes: ${want##* }"
+			said=$want
 		fi
 	fi
+	case $(cat $engine) in
+	off) if [ "$want" = off ]; then because router; else because refused; fi ;;
+	*) because "" ;;
+	esac
 	sleep 2 &
 	wait $!
 done
