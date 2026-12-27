@@ -323,9 +323,30 @@ A second run with it, `log/router-test2-fc2-20261227.txt`, with IPv6:
 
 The highest core of the server was at 81 percent, with IPv6 down. The switch lost 57 packets in the whole run.
 
-**Open: both ways at once.** Down falls to about 400 Mbit/s beside an upload, also when the upload leaves room on the
-fibre. So a full upload is not the reason, and neither is the module. The PON side of the unit counts no loss. The
-unit, the media converter and the USB adapter of the router are not told apart yet.
+**Both ways at once.** Beside an upload of only 100 Mbit/s the download of the Windows PC fell to 1062, beside 400 to
+416. That is mostly its TCP. With a Linux PC as the far end, which has 1 Gbit/s and other traffic:
+
+| Upload wanted | Up | Down |
+|---|---|---|
+| none | - | 785 Mbit/s |
+| 100 | 100 | 757 |
+| 400 | 396 | 740 |
+| 700 | 623 | 713 |
+
+So the unit carries both ways at once. What the uploads have is loss, with 4 connections about 1 percent also at 100
+Mbit/s, with one connection none. Numbered packets in bursts at 2.5 Gbit/s show it: 88 packets of 1500 bytes pass,
+of 132 there are 18 lost, of 352 there are 121. That is a buffer of about 44 packets, 66 kB, in front of something
+that takes 0.53 of the rate. Nothing comes late or out of order.
+
+| Point, one burst of 352 | Frames, with some others |
+|---|---|
+| Sent by the router | 371 |
+| Received by the host port of the unit | 371 |
+| Behind the OLT, at the switch | 231 |
+
+Nothing gets lost after that switch port. So the loss is in the unit or in the OLT stick, most likely where 2.5
+Gbit/s go into the fibre. The buffer for the fibre has 1 MB (`hw/bridge.md`), so it is not that one that is full.
+**Open:** which buffer it is. `hw/bridge.md` puts the loss of an earlier test behind the OLT, which does not fit this.
 
 Both router tests give the prefix back at the end, with `tools/release6.py`. One run had no IPv6 because the test
 before it still had the prefix.
