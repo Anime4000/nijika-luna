@@ -533,6 +533,15 @@ int main(void)
 	CHECK(tx_n == before + 3 && sent(0, 2) && tx[(tx_n - 1) % 256].w[1] == ('s' << 8 | 'e'));
 	seq[0] = 0; show_ploam(NULL, NULL);
 	CHECK(strstr(seq, "type 0x02 xx xx xx") && !strstr(seq, "73 65 63"));
+	/* What the OLT repeats is counted, so the messages of the activation stay in the list */
+	before = ploams_in;
+	for (i = 0; i < 200; i++) {
+		OLT(0xff, 1, 3, 0x20, 0, 0, 0xaa, 0xab, 0x59, 0x83, 0x20, 0, 0);
+		OLT(0xff, 0x14, 3, 0x60, 0x38);
+	}
+	CHECK(ploams_in <= before + 2 && fsm.state == 5);
+	seq[0] = 0; show_ploam(NULL, NULL);
+	CHECK(strstr(seq, "type 0x04 ") && strstr(seq, "count 600 last "));
 
 	/* REI: each 10 s, with the errors since the last one */
 	r[0x701180 / 4] = 7; before = rei_count;

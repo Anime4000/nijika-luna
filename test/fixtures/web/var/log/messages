@@ -1,0 +1,5 @@
+Jan  1 00:00:04 nijika-luna daemon.info omcid: create 171/0x0008 Extended VLAN mask 0x0000 result 0
+Jan  1 00:00:05 nijika-luna authpriv.info dropbear[532]: Child connection from 192.0.2.7:53442
+Jan  1 00:00:08 nijika-luna daemon.notice pppd[349]: local  IP address 203.0.113.9
+Jan  1 00:00:08 nijika-luna user.notice pppoe: session up on ppp0, MTU 1500
+Jan  1 00:00:08 nijika-luna daemon.info omcid: bad \x1b[31m text

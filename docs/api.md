@@ -61,6 +61,21 @@ A MAC address is kept as `02:00:5e:00:53:01`, also when it comes with `-` or wit
 `HALF_BRIDGE`, `HOST_MODE`, `LAN_IP` and `LAN_MASK` start a trial: without `/api/confirm` in 120 s, or after a restart, the settings before
 it come back. The CLI has no trial.
 
+## PON Logger
+
+| Request | Content |
+|---|---|
+| GET `/api/capture` | `phase`, `attempt`, `light`, `o5`, `dark` (ms since the start, null: none), `lost`, `highest`, `baseline`, `ready_in` (ms, null: complete), `now` |
+| GET `/api/ponlog/<n>` | text, the events after number n, 0 for all: `<number> <seconds>.<ms> <kind> <text>` |
+| GET `/api/report` | text, everything for troubleshooting, personal data masked |
+
+- `phase`: `baseline`, `wait_fibre`, `ranging`, `o5_settling`, `ready` (20 min after light with O5), `no_o5` (5 min after light without
+  O5). Light after 5 min without it starts a new attempt. These are the times of the PON Logger of Peter-PON.
+- The service `nijika logger` writes the events, 288 KB of RAM at most. It only reads. Events of the start stay, the others are the
+  newest. They are lost at a reboot.
+- Masked in the report: serial number, PLOAM password, LOID, PPPoE account, last half of MAC addresses, public IPv4 and all IPv6
+  addresses. The page shows the serial number in the PLOAM messages, for the user who is signed in.
+
 ## Flash
 
 | Request | Content |

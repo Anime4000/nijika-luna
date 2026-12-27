@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Records the events of the PON in RAM, at most 288 KB. It only reads. It starts before omcid has
+# messages.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+until [ -S /dev/log ]; do sleep 1; done
+exec nijika logger

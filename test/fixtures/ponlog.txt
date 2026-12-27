@@ -1,0 +1,28 @@
+1 1.902 logger started
+2 2.004 alarm LOS
+3 2.010 optics Rx no light, Tx off, bias 0.0 mA, 28.0 C
+4 3.081 pon O1 to O2, los_cleared, ONU-ID 0
+5 3.090 alarm LOS cleared
+6 3.100 logger attempt 1: light
+7 3.104 ploam Rx Upstream_Overhead ONU-ID 255: 20 00 00 aa ab 59 83 20 00 00
+8 3.110 pon O2 to O3, upstream_overhead, ONU-ID 0
+9 3.136 ploam Tx Serial_Number_ONU ONU-ID 255: 54 45 53 54 12 34 56 78 00 04
+10 3.216 ploam Rx Assign_ONU-ID ONU-ID 255: 07 54 45 53 54 12 34 56 78 00
+11 3.225 pon O3 to O4, assign_onu_id, ONU-ID 7
+12 3.264 ploam Rx Ranging_Time ONU-ID 7: 00 00 02 0d 30 00 00 00 00 00
+13 3.264 pon O4 to O5, ranging_time, ONU-ID 7
+14 3.336 ploam Rx Request_Password ONU-ID 7: 00 00 00 00 00 00 00 00 00 00
+15 3.337 ploam Tx Password ONU-ID 7: xx xx xx xx xx xx xx xx xx xx
+16 4.210 omci MIB upload, 214 records
+17 5.020 omci create 171/0x0008 Extended VLAN mask 0x0000 result 0
+18 5.040 omci set 171/0x0008 Extended VLAN mask 0x3800 result 0
+19 7.004 optics Rx -18.51 dBm, Tx 2.61 dBm, bias 10.3 mA, 41.0 C
+20 8.443 bridge 6 queues, 5 flows up, 7 GEM ports down, 24 rules, 0 wait
+21 8.900 pppoe pppd: Connect: ppp0 <--> pon0.500
+22 9.100 pppoe pppoe: session up on ppp0, MTU 1500
+23 11.202 lan stay in mode 4, host found
+24 212.003 errors BIP +12, FEC uncorrected +2
+25 214.120 pon O5 to O6, los, ONU-ID 7
+26 214.130 alarm LOS
+27 215.480 alarm LOS cleared
+28 215.520 pon O6 to O5, popup, ONU-ID 7

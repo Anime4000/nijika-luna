@@ -418,7 +418,7 @@ The same M110 and lab OLT, image `c8aa4f5`, 2026-12-26. Dark for 5 to 17 s each 
 | `/proc/nijika_pon` | state, laser, LOS, LOF, ONU-ID, delay, Alloc-IDs, number of messages |
 | `/proc/nijika_optics` | values of the module |
 | `/proc/nijika_pon_counters` | sums of the counters |
-| `/proc/nijika_pon_ploam` | the last 32 messages. The key and the password are not shown |
+| `/proc/nijika_pon_ploam` | the last 64 messages. The same one again in the same stay in a state is counted. The key and the password are not shown |
 
 Keys in `/etc/config/nijika/settings`: `PON` (`on`, default off), `GPON_SN`, `GPON_PLOAM_PASSWD`.
 Without the last two, the values of the stock firmware on the unit are used. The files in `/proc`

@@ -8,6 +8,7 @@ ttyS0::askfirst:/bin/login
 ::respawn:/etc/init.d/watchdog
 ::respawn:/sbin/syslogd -n -C64
 ::respawn:/etc/init.d/klogd
+::respawn:/etc/init.d/ponlogger
 ::respawn:/etc/init.d/hostport
 ::respawn:/etc/init.d/sshd
 ::respawn:/etc/init.d/omcid

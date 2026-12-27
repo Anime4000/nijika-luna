@@ -6,7 +6,8 @@
  * out.c       text that grows, and JSON     settings.c  the table of settings
  * status.c    what the unit does now        mib.c       the OMCI entities and the VLANs
  * scan.c      PPPoE servers of each VLAN    web.c       HTTP, sign-in, the API
- * flash.c     boot slots, firmware image       main.c      the commands
+ * flash.c     boot slots, firmware image       logger.c    PON Logger and report
+ * main.c      the commands
  */
 #ifndef NIJIKA_H
 #define NIJIKA_H
@@ -88,6 +89,15 @@ int flash_job(const char *file, bool write);	/* checks the file, or writes it to
 const char *flash_switch(void);		/* the other slot at the next start. NULL: done */
 const char *flash_commit(void);		/* the running slot at each start */
 int nv_main(int argc, char **argv);
+
+/* ---- logger.c ---- */
+int logger_main(bool once);
+void capture_json(struct out *o);
+int capture_test(void);
+void logger_fill(int n);
+void logger_lines(struct out *o, unsigned long after);
+void report(struct out *o);		/* all of it as text, personal data masked */
+void report_mask(struct out *o, const char *text, char *const secret[], int n);
 
 /* ---- web.c ---- */
 int web_main(int argc, char **argv);

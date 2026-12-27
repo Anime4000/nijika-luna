@@ -219,7 +219,7 @@ a = ask('/')
 check('the first page', a[0] == 200 and a[2] == TEST and 'Content-Encoding: gzip' in a[1] and "default-src 'none'" in a[1], a)
 for path in ('/../etc/shadow', '/%2e%2e/etc/shadow', '/etc/shadow', '/.html', '/index.html.gz', '/x.html', '//index.html', '/index.html/', '/api/', '/api/nothing'):
     check('no page ' + path, ask(path)[0] in (401, 404), ask(path)[:1])
-for path in ('status', 'halfbridge', 'settings', 'vlans', 'mib', 'log'):
+for path in ('capture', 'ponlog/0', 'report', 'status', 'halfbridge', 'settings', 'vlans', 'mib', 'log'):
     check(f'{path} needs a session', ask('/api/' + path)[0] == 401)
 check('a change needs a session', ask('/api/settings', {'HALF_BRIDGE': 'off'})[0] == 401 and ask('/api/reboot', {})[0] == 401)
 check('no password: not told before the sign-in', data(ask('/api/session'))['no_password'] is None)
@@ -227,6 +227,12 @@ check('no other user', ask('/api/login', {'username': 'admin', 'password': ''})[
 a = ask('/api/login', {'username': 'root', 'password': ''})
 cookie = a[1].split('Set-Cookie: ')[1].split(';')[0]
 check('the version before the sign-in, for the login page', data(ask('/api/session'))['version'] == 'nijika-r00-000000-preview')
+n = ask('/api/ponlog/26', cookie=cookie)[2].decode().splitlines()
+check('PON Logger: the lines after a number', [x.split()[0] for x in n] == ['27', '28'] and ask('/api/ponlog/28', cookie=cookie)[0] == 200, n)
+c = data(ask('/api/capture', cookie=cookie))
+check('capture', c['phase'] == 'o5_settling' and 700000 < c['ready_in'] <= 800000 and c['attempt'] == 1, c)
+r = ask('/api/report', cookie=cookie)
+check('report by the web', r[0] == 200 and 'attachment; filename=' in r[1] and b'not-a-real-one' not in r[2] and b'TEST12345678' not in r[2] and b'user@isp' not in r[2])
 check('signed in', a[0] == 200 and 'HttpOnly' in a[1] and 'SameSite=Strict' in a[1])
 check('no password: told after it', data(ask('/api/session', cookie=cookie))['no_password'] is True)
 check('a request in small pieces', ask('/api/status', cookie=cookie, slow=True)[0] == 200)

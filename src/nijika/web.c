@@ -731,6 +731,20 @@ static void api(struct out *o, struct request *r)
 	} else if (!strcmp(what, "mib")) {
 		mib_load();
 		mib_json(&j);
+	} else if (!strcmp(what, "report") || !strncmp(what, "ponlog/", 7)) {
+		if (what[0] == 'r')
+			report(&j);
+		else
+			logger_lines(&j, strtoul(what + 7, NULL, 10));
+		if (j.failed)
+			say(o, 500, "not enough memory");
+		else
+			answer(o, 200, "text/plain; charset=utf-8", what[0] == 'r' ? "Content-Disposition: attachment; filename=\"nijika-pon-report.txt\"\r\n" : NULL,
+			       j.p ? j.p : "", j.n);
+		free(j.p);
+		return;
+	} else if (!strcmp(what, "capture")) {
+		capture_json(&j);
 	} else if (!strcmp(what, "flash")) {
 		flash_json(&j);
 	} else if (!strcmp(what, "log")) {

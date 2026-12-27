@@ -90,7 +90,8 @@ nijika() {
 	cc -std=gnu11 -D_GNU_SOURCE -DNIJIKA_TEST -g -O1 -Wall -Wextra -Werror -Wno-missing-field-initializers \
 		-fsanitize=address,undefined -fno-sanitize-recover=all -I"$t" -o "$t/nijika" src/nijika/*.c -lcrypt -lm &&
 		NIJIKA_TEST=--test-build ASAN_OPTIONS=detect_leaks=0 python3 test/nijika.py setarch -R "$t/omcid" -- setarch -R "$t/nijika" &&
-		NIJIKA_TEST=--test-build ASAN_OPTIONS=detect_leaks=0 python3 test/flash.py setarch -R "$t/nijika"
+		NIJIKA_TEST=--test-build ASAN_OPTIONS=detect_leaks=0 python3 test/flash.py setarch -R "$t/nijika" &&
+		NIJIKA_TEST=--test-build ASAN_OPTIONS=detect_leaks=0 python3 test/logger.py setarch -R "$t/nijika"
 }
 if out=$(nijika 2>&1); then echo "$out"; pass "nijika and webd"
 else echo "$out"; bad "nijika and webd"; fi

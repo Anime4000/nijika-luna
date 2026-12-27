@@ -12,6 +12,8 @@ static int usage(void)
 	     "  status              Show device, PON, LAN port and Half-Bridge status\n"
 	     "  vlan                Show VLANs provisioned by the OLT\n"
 	     "  scan                PPPoE discovery on each VLAN (Half-Bridge disabled)\n"
+	     "  log                 Show the PON Logger\n"
+	     "  report              Show the PON report, personal data masked\n"
 	     "  ont [preset]        Show or set the ONT preset\n"
 	     "  serdes [mode]       Show or set the LAN SerDes mode: auto, 1, 4, 6, 8\n"
 	     "  settings            Show all parameters\n"
@@ -147,6 +149,19 @@ int main(int argc, char **argv)
 	}
 	c = argc > 1 ? argv[1] : "";
 #ifdef NIJIKA_TEST
+	if (!strcmp(c, "capture"))
+		return capture_test();
+	if (!strcmp(c, "fill") && argc == 3)
+		return logger_fill(atoi(argv[2])), 0;
+	if (!strcmp(c, "mask")) {
+		char b[4096] = "", *secret[] = { argc > 2 ? argv[2] : (char *)"" };
+		struct out o = { 0 };
+
+		b[fread(b, 1, sizeof(b) - 1, stdin)] = 0;
+		report_mask(&o, b, secret, 1);
+		fwrite(o.p ? o.p : "", 1, o.n, stdout);
+		return 0;
+	}
 	if (!strcmp(c, "pado") && argc == 4) {	/* mark and frame, both in hexadecimal */
 		unsigned char b[2][1600] = { { 0 } };
 		char ac[80], service[80];
@@ -170,6 +185,22 @@ int main(int argc, char **argv)
 		int rc = flash(argc, argv);
 
 		return rc < 0 ? usage() : rc;
+	}
+	if (!strcmp(c, "logger") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "once"))))
+		return logger_main(argc == 3);
+	if (!strcmp(c, "log") && argc == 2) {
+		struct out o = { 0 };
+
+		logger_lines(&o, 0);
+		fwrite(o.p ? o.p : "", 1, o.n, stdout);
+		return 0;
+	}
+	if (!strcmp(c, "report") && argc == 2) {
+		struct out o = { 0 };
+
+		report(&o);
+		fwrite(o.p ? o.p : "", 1, o.n, stdout);
+		return o.failed;
 	}
 	if (!strcmp(c, "status") && argc == 2)
 		return status_print(), 0;

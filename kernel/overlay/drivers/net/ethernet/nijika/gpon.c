@@ -121,12 +121,18 @@ struct event {
 static struct event events[16];
 static unsigned int events_in, events_out;
 
+/* An OLT sends each message three times, and some of them each second for ever. The same one again in the
+ * same stay in a state is counted, so the messages of an activation stay here.
+ */
 struct ploam_entry {
-	u32 ms;
+	u32 ms, last;
+	u32 count;
+	u32 stay;
 	u8 sent;
 	struct nj_gpon_ploam msg;
 };
-static struct ploam_entry ploams[32];
+static struct ploam_entry ploams[64];
+static u32 state_stay;		/* one more with each change of the state */
 static unsigned int ploams_in;
 
 static u32 now_ms(void)
@@ -166,6 +172,7 @@ static void note_change(enum nj_gpon_state from, const char *cause)
 {
 	if (fsm.state == from)
 		return;
+	state_stay++;
 	events[events_in++ % ARRAY_SIZE(events)] = (struct event){
 		.ms = now_ms(), .from = from, .to = fsm.state, .onu_id = fsm.onu_id,
 		.cause = cause,
@@ -176,8 +183,23 @@ static void note_change(enum nj_gpon_state from, const char *cause)
 
 void nj_gpon_note_ploam(unsigned int dir, const struct nj_gpon_ploam *msg)
 {
+	u32 now = now_ms();
+	unsigned int i;
+
+	for (i = 1; i <= 8 && i <= ploams_in; i++) {
+		struct ploam_entry *e = &ploams[(ploams_in - i) % ARRAY_SIZE(ploams)];
+
+		if (e->stay != state_stay)
+			break;
+		if (e->sent == dir && e->msg.onu_id == msg->onu_id && e->msg.type == msg->type &&
+		    !memcmp(e->msg.content, msg->content, sizeof(msg->content))) {
+			e->count++;
+			e->last = now;
+			return;
+		}
+	}
 	ploams[ploams_in++ % ARRAY_SIZE(ploams)] = (struct ploam_entry){
-		.ms = now_ms(), .sent = dir, .msg = *msg,
+		.ms = now, .last = now, .count = 1, .stay = state_stay, .sent = dir, .msg = *msg,
 	};
 }
 
@@ -926,8 +948,9 @@ static int show_ploam(struct seq_file *s, void *unused)
 		const struct ploam_entry *e = &copy[i % ARRAY_SIZE(copy)];
 
 		nj_gpon_ploam_ring_content(e->sent, e->msg.type, e->msg.content, text);
-		seq_printf(s, "%u.%03u %s id %u type 0x%02x %s\n", e->ms / 1000, e->ms % 1000,
-			   e->sent ? "sent" : "received", e->msg.onu_id, e->msg.type, text);
+		seq_printf(s, "%u.%03u %s id %u type 0x%02x %s count %u last %u.%03u number %u\n",
+			   e->ms / 1000, e->ms % 1000, e->sent ? "sent" : "received", e->msg.onu_id,
+			   e->msg.type, text, e->count, e->last / 1000, e->last % 1000, i);
 	}
 	mutex_unlock(&copy_lock);
 	return 0;
