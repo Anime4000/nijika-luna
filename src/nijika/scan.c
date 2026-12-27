@@ -196,14 +196,14 @@ static int ask(const char *dev, unsigned int vid, struct out *o)
 	return found;
 }
 
-/* The VLANs of the OLT, when they are the same twice: it sends them one after the other */
+/* The VLANs to try, when they are the same twice: it sends them one after the other */
 static int wait_vlans(uint16_t *v, int room)
 {
 	uint16_t before[64];
 	int n = 0, was = -1;
 
 	while (!stop) {
-		n = mib_load() ? mib_vlans(v, room) : 0;
+		n = mib_load() ? mib_scan_vlans(v, room) : 0;
 		if (n && n == was && !memcmp(before, v, (size_t)n * sizeof(*v)))
 			return n;
 		was = n;
@@ -233,7 +233,7 @@ int scan_run(bool once)
 		fprintf(stderr, "discovery already running\n");
 		return 1;
 	}
-	n = once ? wait_vlans(v, 64) : mib_load() ? mib_vlans(v, 64) : 0;
+	n = once ? wait_vlans(v, 64) : mib_load() ? mib_scan_vlans(v, 64) : 0;
 	if (!n) {
 		fprintf(stderr, "no VLAN configured by OLT\n");
 		return 1;

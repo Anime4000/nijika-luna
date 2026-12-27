@@ -62,6 +62,7 @@ way = {(v['vid'], w['uni']): [g['gem'] for g in w['gems'] if not g['down_only']]
 check('the GEM port of each VLAN and port', way == {(209, 'PPTP'): [284], (209, 'VEIP'): [285], (400, 'VEIP'): [283], (500, 'PPTP'): [263], (500, 'VEIP'): [264]}, way)
 check('the scan of the file', [(r['vid'], r['answer'], r['name']) for r in j['scan']['results']] ==
       [(209, 'none', None), (400, 'none', None), (500, 'server', 'BNG-EXAMPLE-1')] and j['scan']['refused'])
+check('discovery: the VLANs of the OLT only', j['scan_vlans'] == [209, 400, 500] and not j['all_pass'], j['scan_vlans'])
 mib = cli('json', 'mib')
 classes = {e[0] for e in json.loads(mib)['entities']}
 check('no identity in the entities', not classes & {256, 257, 131, 134, 148, 157, 340} and {262, 268, 171, 84} <= classes, classes)
@@ -102,7 +103,23 @@ check('back to the default', cli('set', 'PPPOE_VLAN') and 'PPPOE_VLAN' not in se
 check('odd characters stay as they are', cli('set', 'PPPOE_PASSWORD', 'a"$(x)`\\ =&%') and 'PPPOE_PASSWORD=a"$(x)`\\ =&%\n' in settings())
 check('no secret comes out', 'a"$(x)' not in cli('settings') + cli('get', 'PPPOE_PASSWORD') + cli('json', 'settings'))
 unit('lab')
-check('a line without VLANs', cli('vlan') == 'No VLAN configured by OLT\n' and json.loads(cli('json', 'vlans'))['have'])
+check('a line without VLANs', cli('vlan') == 'No VLAN configured by OLT, all VLANs pass\n' and json.loads(cli('json', 'vlans'))['have'])
+def tries():
+    a = json.loads(cli('json', 'vlans'))
+    return a['all_pass'], a['scan_vlans']
+
+
+check('discovery, all VLANs pass: the usual ones, 500 once', tries() == (True, [500, 400, 209]), tries())
+cli('set', 'PPPOE_VLAN', '621')
+check('discovery: the VLAN of the settings first', tries() == (True, [621, 500, 400, 209]), tries())
+cli('set', 'PPPOE_VLAN', '209')
+check('discovery: no VLAN twice', tries() == (True, [209, 500, 400]), tries())
+cli('set', 'PPPOE_VLAN')
+with open(R + '/var/run/omcid.bridge', encoding='ascii') as f:
+    bridge = f.read()
+with open(R + '/var/run/omcid.bridge', 'w', encoding='ascii') as f:
+    f.write(bridge.replace('rule up tag yes vid -1', 'rule up tag yes vid 7'))
+check('discovery: nothing to try when not all pass', tries() == (False, []) and cli('vlan') == 'No VLAN configured by OLT\n', tries())
 os.unlink(R + '/var/run/omcid.mib')
 check('no data yet', json.loads(cli('json', 'vlans')) and json.loads(cli('json', 'mib')) == {'entities': []})
 shutil.rmtree(R + '/proc')

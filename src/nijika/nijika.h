@@ -64,6 +64,7 @@ bool dbm(long nw, char *to, size_t room);
 /* ---- mib.c ---- */
 bool mib_load(void);			/* asks omcid for it. False: there is none */
 int mib_vlans(uint16_t *to, int room);	/* those of the OLT, in order */
+int mib_scan_vlans(uint16_t *to, int room);	/* those of the OLT, else the usual ones when all pass */
 void mib_json(struct out *o);		/* no identity, no password */
 void vlans_json(struct out *o);
 void vlans_print(void);

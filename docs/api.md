@@ -67,4 +67,7 @@ it come back. The CLI has no trial.
 it to the CPU, 3 PADI at most with 1 s each, no login. Only one VLAN of the PON can go to the CPU, so it does not run
 with the Half-Bridge enabled. Result: `/var/run/nijika/scan`.
 
+`scan_vlans` has the VLANs to try: those of the OLT. An OLT can let all VLANs pass and name none (`all_pass`): then
+`PPPOE_VLAN`, 500, 400 and 209.
+
 `/api/mib` has no serial number, password or account: `src/nijika/mib.c` has the list of classes.

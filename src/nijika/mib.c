@@ -211,6 +211,36 @@ int mib_vlans(uint16_t *to, int room)
 	return n;
 }
 
+/* The OLT names no VLAN and the bridge takes each frame with a tag */
+static bool all_pass(void)
+{
+	char *b = read_file("/var/run/omcid.bridge", 32768);
+	bool yes = b && strstr(b, "rule up tag yes vid -1 pri -1 keep flow ");
+	uint16_t v[1];
+
+	free(b);
+	return yes && !mib_vlans(v, 1);
+}
+
+int mib_scan_vlans(uint16_t *to, int room)
+{
+	static const uint16_t usual[] = { 500, 400, 209 };	/* Unifi: Internet, VoIP, TR-069 */
+	int i, k, n = mib_vlans(to, room);
+	char set[16];
+
+	if (n || !all_pass())
+		return n;
+	if (n < room && setting_get("PPPOE_VLAN", set, sizeof(set)) && atoi(set) > 0)
+		to[n++] = (uint16_t)atoi(set);
+	for (i = 0; i < 3 && n < room; i++) {
+		for (k = 0; k < n && to[k] != usual[i]; k++)
+			;
+		if (k == n)
+			to[n++] = usual[i];
+	}
+	return n;
+}
+
 static bool is_uni(const struct ent *port)
 {
 	return num(port, 3) == 1 || num(port, 3) == 11;
@@ -360,7 +390,12 @@ void vlans_json(struct out *o)
 		vendor[i] = (char)(olt >> (24 - 8 * i));
 	vendor[4] = 0;
 	put_key(o, "olt", olt ? vendor : NULL);
-	put(o, ",\"scan\":");
+	put(o, ",");
+	put(o, "\"all_pass\":%s,\"scan_vlans\":[", all_pass() ? "true" : "false");
+	n = mib_scan_vlans(v, 64);
+	for (i = 0; i < n; i++)
+		put(o, "%s%u", i ? "," : "", v[i]);
+	put(o, "],\"scan\":");
 	scan_json(o);
 	put(o, "}");
 	free(b);
@@ -372,7 +407,7 @@ void vlans_print(void)
 	int i, j, n = mib_vlans(v, 64);
 
 	if (!n)
-		puts("No VLAN configured by OLT");
+		puts(all_pass() ? "No VLAN configured by OLT, all VLANs pass" : "No VLAN configured by OLT");
 	for (i = 0; i < n; i++) {
 		bool pptp = false, veip = false;
 

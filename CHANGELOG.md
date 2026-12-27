@@ -2,12 +2,14 @@
 
 ## Unreleased
 
+- PPPoE discovery on an OLT that lets all VLANs pass and names none: `PPPOE_VLAN`, then 500, 400 and 209. CLI and web
+  pages say that all VLANs pass. Checked on the M110 from RAM: `nijika scan`, the web page, and the start script run by
+  hand, not in a boot.
 - PPPoE discovery: the VLAN of a Half-Bridge that was turned off was `closed`, since its device `pon0.<VLAN>` stayed. The
   service removes it now. Checked on the M110: the server of the lab answers on VLAN 500, none on 209 and 400.
 - Checked on the M110, `42c5c78` started from RAM: O5 and the OMCI of the lab OLT with the HG8240H5, session at MTU 1500,
   web pages with the values of the CLI, load of the shared PON against a known traffic. Not checked: whether a host
-  reads the EEPROM, an OLT of Huawei with the private classes, the extended messages. **Known gap:** with an OLT that lets
-  all VLANs pass there is no list of VLANs, and the discovery does not start.
+  reads the EEPROM, an OLT of Huawei with the private classes, the extended messages.
 - Web UI: text of 13 px as in the OpenWrt theme Footstrap, the light both ways on VLAN Status, OMCI Topology without
   a scroll bar of its own, tabs on the notice page. New pages: Status > PPPoE Half-Bridge with the leases and
   prefixes, GPON > ONT Authentication.

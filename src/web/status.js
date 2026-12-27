@@ -103,7 +103,7 @@ export async function overview(page) {
       const j = await api('vlans');
       lined = j.have && p.state === 'O5';
       set('oolt', j.olt ? VENDORS(j.olt) : null);
-      vlans.replaceChildren(...(j.vlans.length ? j.vlans.map(v => el('a', { class: 'vlan', href: '#vlan' }, el('strong', {}, v.vid), el('span', {}, [...new Set(v.ways.map(w => w.uni))].sort().map(u => el('span', { class: 'chip ' + (u === 'PPTP' ? 'on' : 'good') }, u))))) : [el('p', { class: 'mute' }, 'No VLAN configured by OLT.')]));
+      vlans.replaceChildren(...(j.vlans.length ? j.vlans.map(v => el('a', { class: 'vlan', href: '#vlan' }, el('strong', {}, v.vid), el('span', {}, [...new Set(v.ways.map(w => w.uni))].sort().map(u => el('span', { class: 'chip ' + (u === 'PPTP' ? 'on' : 'good') }, u))))) : [el('p', { class: 'mute' }, j.all_pass ? 'No VLAN configured by OLT. All VLANs pass.' : 'No VLAN configured by OLT.')]));
     }
   };
   await read();

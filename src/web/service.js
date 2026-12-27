@@ -170,7 +170,7 @@ export async function vlans(page) {
     const hostSide = [...new Set(inUse.map(l => l.state === 'halfbridge' ? 'IPoE' : l.host === 'untagged' ? 'Untagged' : l.host ?? 'Any'))].sort((a, b) => (typeof a === 'string') - (typeof b === 'string') || a - b).join(', ');
     const ends = el('div', { class: 'nj-lane-track nj-ends' }, node('olt', 'OLT', vendor(j.olt)), node('sfp', 'SFP', st.device.ont || '-'), node('host', 'Host', hostSide || '-'),
       el('span', { class: 'nj-wires' }, fibre(), wire(rate, speed)));
-    const go = el('button', { disabled: scan.running || !!scan.refused || !j.vlans.length, onclick: async () => {
+    const go = el('button', { disabled: scan.running || !!scan.refused || !j.scan_vlans.length, onclick: async () => {
       try { await api('scan', {}); note('scan'); wait = setTimeout(read, 1500); go.disabled = true; } catch (e) { note('scan', e.message, 'bad'); }
     } }, scan.running ? 'Discovery running' : 'PPPoE Discovery');
     const found = v => { const r = scan.results.filter(x => x.vid === v); return !r.length ? '-' : r[0].answer === 'server' ? r.map(x => x.name || 'AC-Name empty').join(', ') : r[0].answer === 'none' ? 'No PADO' : 'Not available'; };
@@ -179,8 +179,8 @@ export async function vlans(page) {
       rules.filter(r => r.up === up).map(r => el('tr', {}, el('td', {}, r.match), el('td', {}, r.what))))));
     box.replaceChildren(...[
       el('section', { class: 'card lanes' }, ends, el('p', { class: 'chain' }, el('strong', {}, 'OLT'), el('span', { class: up5 ? 'good' : 'bad' }, tx && ['\u25c0 ', tx, el('br')], light, st.pon.rx_dbm != null && ' \u25b6'), el('strong', {}, 'SFP'), el('span', { class: rate ? 'good' : 'bad' }, speed), el('strong', {}, 'Host')), lanes.length ? lanes.map((l, i) => lane(l, j, st, i)) :
-        el('p', {}, j.have ? 'No VLAN configured by OLT.' : 'No OMCI data. ONU state O5 required.')),
-      card('PPPoE Discovery', j.vlans.length ? el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, el('th', {}, 'VLAN ID'), el('th', {}, 'AC-Name')), j.vlans.map(v => el('tr', {}, el('td', {}, v.vid), el('td', {}, found(v.vid)))))) : null,
+        el('p', {}, j.all_pass ? 'No VLAN configured by OLT. All VLANs pass.' : j.have ? 'No VLAN configured by OLT.' : 'No OMCI data. ONU state O5 required.')),
+      card('PPPoE Discovery', j.scan_vlans.length ? el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, el('th', {}, 'VLAN ID'), el('th', {}, 'AC-Name')), j.scan_vlans.map(v => el('tr', {}, el('td', {}, v), el('td', {}, found(v)))))) : null,
         el('p', {}, go, ' ', el('span', { class: 'mute' }, scan.refused ? `Not available: ${scan.refused}.` : scan.seconds_ago != null && scan.results.length ? `Last run: ${time(scan.seconds_ago)} ago.` : 'Sends PADI on each VLAN. No session is created.'))),
       rules.length ? el('div', { class: 'cards' }, table('Upstream VLAN Rules', true), table('Downstream VLAN Rules', false)) : null].filter(Boolean));
     if (scan.running) wait = setTimeout(read, 1500);
