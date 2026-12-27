@@ -47,7 +47,7 @@ export function ponLoad(a, b, seconds) {
 }
 
 /* [text, kind]: a CPU that only waits for a router is no fault, a switch that refuses is one */
-const REASON = { router: ', hardware waits for router', refused: ', refused by switch', disabled: ', hardware disabled', subnet: ', routed prefix' };
+const REASON = { router: ', no router connected', refused: ', rejected by switch', disabled: ', hardware forwarding disabled', subnet: ', routed prefix' };
 export function forwarding(b) {
   const by = on => on ? 'Hardware' : 'CPU';
   return [`IPv4: ${by(b.hardware)}` + (b.prefix ? `, IPv6: ${by(b.hardware6)}` : '') + (b.hardware ? '' : REASON[b.cpu_reason] || ''), b.hardware ? 'good' : b.cpu_reason === 'refused' ? 'bad' : ''];
@@ -110,7 +110,7 @@ export async function overview(page) {
       const j = await api('vlans');
       lined = j.have && p.state === 'O5';
       set('oolt', j.olt ? VENDORS(j.olt) : null);
-      vlans.replaceChildren(...(j.vlans.length ? j.vlans.map(v => el('a', { class: 'vlan', href: '#vlan' }, el('strong', {}, v.vid), el('span', {}, [...new Set(v.ways.map(w => w.uni))].sort().map(u => el('span', { class: 'chip ' + (u === 'PPTP' ? 'on' : 'good') }, u))))) : [el('p', { class: 'mute' }, j.all_pass ? 'No VLAN configured by OLT. All VLANs pass.' : 'No VLAN configured by OLT.')]));
+      vlans.replaceChildren(...(j.vlans.length ? j.vlans.map(v => el('a', { class: 'vlan', href: '#vlan' }, el('strong', {}, v.vid), el('span', {}, [...new Set(v.ways.map(w => w.uni))].sort().map(u => el('span', { class: 'chip ' + (u === 'PPTP' ? 'on' : 'good') }, u))))) : [el('p', { class: 'mute' }, j.all_pass ? 'No VLAN configured by OLT. All VLANs are forwarded.' : 'No VLAN configured by OLT.')]));
     }
   };
   await read();
@@ -121,7 +121,7 @@ export async function overview(page) {
 export async function log(page) {
   const pre = el('pre', { class: 'mono tall', tabindex: 0 });
   const read = async () => { pre.textContent = (await api('log')).replace(/^<\d+>/gm, '') || '(empty)'; };
-  page.append(...head('System Log', 'Kernel log. Timestamp: seconds since boot.'), el('div', { class: 'card' }, pre), el('p', {}, el('button', { onclick: read }, 'Refresh')));
+  page.append(...head('System Log', 'This page shows the kernel log. Timestamp: seconds since boot.'), el('div', { class: 'card' }, pre), el('p', {}, el('button', { onclick: read }, 'Refresh')));
   await read();
   pre.scrollTop = pre.scrollHeight;
 }

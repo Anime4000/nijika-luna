@@ -378,8 +378,8 @@ void status_print(void)
 	else if (line_value(s, "ST", '=', v, sizeof(v)) && !strcmp(v, "up"))
 		printf("Half-Bridge      : connected, MTU %s, %s forwarding%s\n", line_value(s, "MTU", '=', v, sizeof(v)) ? v : "-",
 		       e && e[0] && strncmp(e, "off", 3) ? "hardware" : "CPU",
-		       !cpu_reason(e, d, sizeof(d)) ? "" : !strcmp(d, "router") ? ", hardware waits for a router" : !strcmp(d, "refused") ?
-		       ", refused by the switch" : !strcmp(d, "subnet") ? ", routed IPv4 prefix" : ", hardware forwarding disabled");
+		       !cpu_reason(e, d, sizeof(d)) ? "" : !strcmp(d, "router") ? ", no router connected" : !strcmp(d, "refused") ?
+		       ", rejected by switch" : !strcmp(d, "subnet") ? ", routed IPv4 prefix" : ", hardware forwarding disabled");
 	else
 		printf("Half-Bridge      : disconnected\n");
 	free(p);

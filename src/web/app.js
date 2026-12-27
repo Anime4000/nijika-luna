@@ -100,7 +100,7 @@ async function save() {
     const ip = changed.LAN_IP?.value;
     forget();
     note('saved', 'Configuration applied. ' + COST[r.cost], 'good');
-    if (ip) note('address', `Management IP address: ${ip}. Login there and confirm within ${r.confirm_seconds} s.`, 'warn', el('a', { href: `http://${ip}/` }, 'Open'));
+    if (ip) note('address', `Management IP address: ${ip}. Log in to the new address and confirm within ${r.confirm_seconds} s.`, 'warn', el('a', { href: `http://${ip}/` }, 'Open'));
     if (r.confirm_seconds) trial(r.confirm_seconds);
     if (!ip) open();
   } catch (e) { note('saved', 'Apply failed: ' + e.message, 'bad'); }

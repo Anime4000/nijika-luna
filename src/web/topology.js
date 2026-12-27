@@ -177,13 +177,13 @@ function topology(mib, queues = new Map(), lan = 1) {
     add({ id: `11/${me}`, col: 'uni', origin: 'onu', title: 'PPTP ' + hex4(me),
       sub: 'Ethernet \u00b7 ' + (ADMIN[v(u, 'AdminState')] || '\u2014'),
       /* The stick has one Ethernet port. omcid gives it the LAN port that has a service, or UNI_PORT. */
-      reaches: (me & 255) === lan, rules: mib.rules(1, me), tip: (me & 255) === lan ? `LAN${lan}: Ethernet port (UNI) to the router.`
-        : `LAN${me & 255}: not connected (the ONU has one port, UNI Port is LAN${lan}).` });
+      reaches: (me & 255) === lan, rules: mib.rules(1, me), tip: (me & 255) === lan ? `LAN${lan}: mapped to the LAN port.`
+        : `LAN${me & 255}: not mapped. UNI Port: LAN${lan}.` });
   }
   for (const u of L('329')) {
     add({ id: `329/${idOf(u)}`, col: 'uni', origin: 'onu', title: 'VEIP ' + hex4(idOf(u)),
       sub: 'virtual port \u00b7 ' + (ADMIN[v(u, 'AdminState')] || '\u2014'), reaches: true, rules: mib.rules(11, idOf(u)),
-      tip: 'Virtual port (VEIP), to the router through the same UNI.' });
+      tip: 'VEIP: mapped to the LAN port.' });
   }
 
   const NAMES = { 1: 'PPTP', 3: 'mapper', 5: 'GEM IW', 6: 'multicast IW', 11: 'VEIP' };

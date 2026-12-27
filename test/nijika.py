@@ -8,6 +8,7 @@ For the build of this PC with the sanitizers and -DNIJIKA_TEST, and for the MIPS
 import json
 import os
 import random
+import re
 import shutil
 import socket
 import subprocess
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import time
 import urllib.parse
+import xml.dom.minidom
 
 here = os.path.dirname(os.path.abspath(__file__))
 at = sys.argv.index('--')
@@ -56,6 +58,21 @@ TEST = b'the page'
 with open(R + '/www/index.html.gz', 'wb') as f:
     f.write(TEST)
 
+# ---- the files of the pages: each one can be read, and each name in them is there
+WEB = here + '/../src/web/'
+names = os.listdir(WEB)
+for n in names:
+    with open(WEB + n, encoding='utf-8') as f:
+        t = f.read()
+    if n.endswith('.svg'):
+        try:
+            xml.dom.minidom.parseString(t)
+            check(f'{n} is XML', True)
+        except xml.parsers.expat.ExpatError as e:
+            check(f'{n} is XML', False, e)
+    used = re.findall(r"""(?:from |import\(|import |src="|href="|src: )['"]?(?:\./)?([a-z0-9]+\.(?:js|css|svg))""", t)
+    check(f'{n}: what it names is there', all(u in names for u in used), used)
+
 # ---- the command line
 check('VLANs of the Unifi session', cli('vlan') == ' 209  PPTP VEIP\n 400  VEIP\n 500  PPTP VEIP\n', cli('vlan'))
 j = json.loads(cli('json', 'vlans'))
@@ -76,7 +93,7 @@ check('identity', s['ont'] == {'ip': '192.168.1.1', 'mask': '255.255.255.0', 'ma
 check('counters beyond 32 bits', s['ports']['pon_rx_bytes'] == 987654321012 and s['pon']['ds_gem_idle'] == 11290000000000 and s['ports']['chip_mc'] == 65000)
 check('the LAN port that is the host port', j['lan'] == 1)
 check('the flow of the Half-Bridge', j['up_gems'][j['cpu_flow']] == 264 and j['olt'] == 'ALCL')
-for word, text in (('router', 'waits for a router'), ('refused', 'refused by the switch'), ('x', None), ('', None)):
+for word, text in (('router', 'no router connected'), ('refused', 'rejected by switch'), ('x', None), ('', None)):
     with open(R + '/proc/nijika_l34_route', encoding='ascii') as f:
         engine = f.read()
     with open(R + '/proc/nijika_l34_route', 'w', encoding='ascii') as f:
@@ -117,7 +134,7 @@ check('back to the default', cli('set', 'PPPOE_VLAN') and 'PPPOE_VLAN' not in se
 check('odd characters stay as they are', cli('set', 'PPPOE_PASSWORD', 'a"$(x)`\\ =&%') and 'PPPOE_PASSWORD=a"$(x)`\\ =&%\n' in settings())
 check('no secret comes out', 'a"$(x)' not in cli('settings') + cli('get', 'PPPOE_PASSWORD') + cli('json', 'settings'))
 unit('lab')
-check('a line without VLANs', cli('vlan') == 'No VLAN configured by OLT, all VLANs pass\n' and json.loads(cli('json', 'vlans'))['have'])
+check('a line without VLANs', cli('vlan') == 'No VLAN configured by OLT, all VLANs are forwarded\n' and json.loads(cli('json', 'vlans'))['have'])
 def tries():
     a = json.loads(cli('json', 'vlans'))
     return a['all_pass'], a['scan_vlans']

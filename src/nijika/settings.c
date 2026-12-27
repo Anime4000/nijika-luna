@@ -35,7 +35,7 @@ const struct setting settings[] = {
 	{ "LAN_IP", 'i', "192.168.1.1", 0, 0, COST_INTERNET, "Management IP address" },
 	{ "LAN_MASK", 'k', "255.255.255.0", 8, 30, COST_INTERNET, "Subnet mask or prefix length, 8-30" },
 	{ "NEIGHBOR", 'c', "on|off", 0, 0, COST_NONE,
-	  "MNDP and LLDP on the LAN port: a router, a switch and WinBox show the IP address" },
+	  "Announce name and IP address by MNDP and LLDP on the LAN port" },
 	{ "HOST_EEPROM", 'c', "on|off", 0, 0, COST_NONE,
 	  "Serve module EEPROM and DDM (A0h, A2h) to the host" },
 	{ "HOST_MODE", 'c', "auto|1|4|6|8", 0, 0, COST_INTERNET,
@@ -56,13 +56,13 @@ const struct setting settings[] = {
 	{ "ONT_POTS", 'c', "2|1|0", 0, 0, COST_REBOOT, "POTS ports, reported only" },
 	{ "ONT_VEIP", 'c', "on|off", 0, 0, COST_REBOOT, "VEIP (HGU). Disable: PPTP only (SFU)" },
 	{ "UNI_PORT", 'c', "auto|1|2|3|4", 0, 0, COST_SERVICE,
-	  "PPTP LAN port connected to the host port. Auto: first LAN port with a service" },
+	  "PPTP UNI mapped to the LAN port. Auto: first UNI with a service" },
 	{ "UNI_FIRST", 'c', "veip|pptp", 0, 0, COST_SERVICE,
 	  "UNI used for a VLAN provisioned on both VEIP and PPTP" },
 	{ "OMCI_FAKE_OK", 'c', "on|off", 0, 0, COST_NONE,
-	  "Reply OK to a ME that is not supported. A supported ME gets its real reply" },
-	{ "OMCI_OLT", 'c', "auto|huawei|other", 0, 0, COST_REBOOT, "OLT type. Huawei: private ME of a Huawei ONT are reported" },
-	{ "OMCI_FWDOP", 'f', "", 0, 0, COST_SERVICE, "ME 84 forward operation used by the bridge in place of the one of the OLT" },
+	  "Reply OK to unsupported ME" },
+	{ "OMCI_OLT", 'c', "auto|huawei|other", 0, 0, COST_REBOOT, "OLT vendor. Huawei: report Huawei private ME" },
+	{ "OMCI_FWDOP", 'f', "", 0, 0, COST_SERVICE, "Override of the ME 84 forward operation in the bridge" },
 	{ "OMCI_REBOOT", 'c', "off|on", 0, 0, COST_NONE, "Accept reboot request from the OLT" },
 	{ "GPON_SN", 'g', "", 12, 12, COST_REBOOT,
 	  "4 letters and 8 hex digits. Empty: factory value" },
@@ -321,7 +321,7 @@ const char *setting_error(const struct setting *s, const char *v)
 	case 'p':
 		return prefix_error(s, v);
 	case 'f':	/* 0x1102:0x02,0xe104:0x00 */
-		return filter_ops_right(v) ? NULL : "0xIIII:0xOO, more with a comma, 12 at most, operation 0x00-0x21";
+		return filter_ops_right(v) ? NULL : "invalid format, 0xIIII:0xOO[,...] required, max. 12";
 	case 'v':
 		for (i = 0; i < n; i++)
 			if (!isupper((unsigned char)v[i]) && !isdigit((unsigned char)v[i]))

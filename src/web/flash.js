@@ -31,7 +31,7 @@ function sure(text, again, work, kind) {
 function restarted(slot) {
   const from = Date.now();
   let gone = false;
-  note('flash', `Rebooting into slot ${slot}. Reload this page after 60 s. A slot with other firmware can have another IP address.`, 'warn');
+  note('flash', `Device is rebooting to slot ${slot}. Wait 60 s. The IP address may differ with other firmware.`, 'warn');
   const t = setInterval(async () => {
     if (Date.now() - from > 180000) { clearInterval(t); return; }
     try {
@@ -45,7 +45,7 @@ const switchTo = (j) => {
   const other = 1 - j.running, s = j.slots[other];
   return s?.valid && sure(`Switch to Slot ${other} and Reboot`, 'Confirm: WAN interruption', async () => { await api('flash/switch', {}); restarted(other); }, 'main');
 };
-const commit = (j, done) => sure(`Commit Slot ${j.running}`, `Confirm: boot slot ${j.running} by default`, async () => { await api('flash/commit', {}); note('flash', `Slot ${j.running} is committed.`, 'good'); await done(); });
+const commit = (j, done) => sure(`Commit Slot ${j.running}`, `Confirm: boot slot ${j.running} by default`, async () => { await api('flash/commit', {}); note('flash', `Slot ${j.running} committed.`, 'good'); await done(); });
 const badge = (text, kind) => el('span', { class: 'chip ' + kind }, text);
 
 const bar = (used, room) => el('div', { class: 'meter', role: 'img', 'aria-label': `${size(used)} of ${size(room)}` }, el('i', { style: `width:${Math.min(100, 100 * used / room)}%` }));
@@ -59,7 +59,7 @@ function slotCard(j, s, done) {
     el('p', { class: 'actions' }, runs ? !committed && commit(j, done) : switchTo(j)));
 }
 
-const trialText = j => j.running !== j.committed && el('p', {}, `Slot ${j.running} runs as a trial. The next reboot starts slot ${j.committed}. `, 'Commit makes slot ', String(j.running), ' the default.');
+const trialText = j => j.running !== j.committed && el('p', {}, `Slot ${j.running}: trial boot. Slot ${j.committed} is booted on next reboot. Commit slot ${j.running} to set it as default.`);
 
 export async function layout(page) {
   const box = el('div');
@@ -72,9 +72,9 @@ export async function layout(page) {
       card('Flash Layout', el('div', { class: 'scroll' }, el('div', { class: 'flashmap' }, j.partitions.map(p => el('div', { class: kind(p.name), style: `flex-grow:${p.size / total * 100}`, title: `${LABEL[p.name]}: ${size(p.size)} at ${hex(p.offset)}` }, el('strong', {}, LABEL[p.name]), el('span', {}, size(p.size)))))),
         el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, ['Partition', 'Offset', 'Size', 'Content'].map(t => el('th', {}, t))),
           j.partitions.map(p => el('tr', {}, el('td', {}, LABEL[p.name]), el('td', {}, hex(p.offset)), el('td', {}, size(p.size)), el('td', {}, CONTENT[p.name] || `Slot ${p.name[1]}`)))))),
-      el('p', { class: 'mute' }, 'Switch boots the other slot one time with the watchdog enabled. The committed slot boots after the next reboot or a failed boot. ', el('a', { href: '#firmware' }, 'Firmware Update'))].filter(Boolean));
+      el('p', { class: 'mute' }, 'Switch: boot the other slot once, watchdog enabled. Committed slot: default slot, also booted after a failed trial boot. ', el('a', { href: '#firmware' }, 'Firmware Update'))].filter(Boolean));
   };
-  page.append(...head('Flash Layout', 'This page shows the flash partitions and the two firmware slots, and is used to select the slot to boot.'), box);
+  page.append(...head('Flash Layout', 'This page shows the flash partitions and firmware slots and is used to select the boot slot.'), box);
   await read();
 }
 const CONTENT = { boot: 'Boot loader, write-protected', env: 'Boot loader environment', env2: 'Boot loader environment, second copy', config: 'Configuration, shared by both slots' };
@@ -110,18 +110,18 @@ export async function firmware(page) {
       card('Slots', el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, ['Slot', 'Version', 'State'].map(t => el('th', {}, t))),
         j.slots.map(x => el('tr', {}, el('td', {}, x.slot), el('td', {}, title(x)), el('td', {}, x.slot === j.running && badge('Active', 'good'), x.slot === j.committed && badge('Committed', 'on'), x.slot === other && badge('Update Target', '')))))),
         el('p', { class: 'mute' }, el('a', { href: '#flash' }, 'Flash Layout'))),
-      j.running !== j.committed && card('Not Available', trialText(j), el('p', {}, `The update writes slot ${other}, the committed one. It is available after a commit of slot ${j.running}.`), commit(j, read)),
-      j.running === j.committed && card('Firmware Image', el('p', {}, `The image is written to slot ${other}. The running slot ${j.running} is not changed.`),
-        s?.valid && !s.version && el('p', { class: 'warntext' }, `Slot ${other} has other firmware. It is overwritten.`),
+      j.running !== j.committed && card('Not Available', trialText(j), el('p', {}, `Slot ${other} is committed and cannot be updated. Commit slot ${j.running} first.`), commit(j, read)),
+      j.running === j.committed && card('Firmware Image', el('p', {}, `Target: slot ${other}. The running slot ${j.running} is not changed.`),
+        s?.valid && !s.version && el('p', { class: 'warntext' }, `Slot ${other} contains other firmware, which will be overwritten.`),
         el('div', { class: 'field' }, el('label', { for: 'image' }, 'File'), file, el('small', {}, 'nijika-luna-...-m110.image')), up),
       (job.state !== 'none' || busy) && card(busy ? STATE.running : STATE[job.state], el('ul', { class: 'steps' }, job.lines.map(l => el('li', {}, l))),
         busy && el('p', { class: 'warntext' }, 'Do not power off the device.'),
         !busy && job.state === 'checked' && !j.refused && sure(`Write to Slot ${other}`, `Confirm: erase slot ${other}`, async () => { await api('flash/write', {}); follow(); }, 'danger'),
-        !busy && job.state === 'written' && el('p', {}, `Slot ${other} boots one time as a trial. Commit it after the check.`),
+        !busy && job.state === 'written' && el('p', {}, `Slot ${other} is booted once as trial. Commit the slot after verification.`),
         !busy && job.state === 'written' && switchTo(j))].filter(Boolean));
     if (busy) wait = setTimeout(read, 1000);
   };
-  page.append(...head('Firmware Update', 'This page is used to write a firmware image to the inactive slot.'), box);
+  page.append(...head('Firmware Update', 'This page is used to upgrade the firmware in the inactive slot.'), box);
   await read();
   return () => { closed = true; clearTimeout(wait); };
 }

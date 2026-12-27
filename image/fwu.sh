@@ -93,7 +93,7 @@ check uImage $KERNEL_SIZE
 check rootfs $ROOTFS_SIZE
 echo "fwu: version: $(member fwu_ver)"
 if [ "$only" = check ]; then
-	echo "fwu: the image is right for slot $slot"
+	echo "fwu: image valid for slot $slot"
 	exit 0
 fi
 

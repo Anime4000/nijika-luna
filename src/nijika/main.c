@@ -12,18 +12,18 @@ static int usage(void)
 	puts("Usage: nijika <command> [argument]\n\n"
 	     "  status              Show device, PON, LAN port and Half-Bridge status\n"
 	     "  vlan                Show VLANs provisioned by the OLT\n"
-	     "  scan                PPPoE discovery on each VLAN, the session stays up\n"
+	     "  scan                PPPoE discovery on each VLAN\n"
 	     "  log                 Show the PON Logger\n"
-	     "  report              Show the PON report, personal data masked\n"
+	     "  report              Show the PON report (personal data masked)\n"
 	     "  ont [preset]        Show or set the ONT preset\n"
 	     "  serdes [mode]       Show or set the LAN SerDes mode: auto, 1, 4, 6, 8\n"
 	     "  settings            Show all parameters\n"
 	     "  get <KEY>           Show a parameter\n"
 	     "  set <KEY> [value]   Set a parameter. No value: restore default\n"
 	     "  flash               Show firmware slots\n"
-	     "  flash update <file> Check an image and write it to the other slot\n"
-	     "  flash switch        Reboot into the other slot, one time\n"
-	     "  flash commit        Start the running slot at each boot\n"
+	     "  flash update <file> Verify an image and write it to the other slot\n"
+	     "  flash switch        Boot the other slot once\n"
+	     "  flash commit        Set the running slot as default\n"
 	     "  json <object>       JSON output: status, vlans, mib, settings, halfbridge, flash");
 	return 2;
 }

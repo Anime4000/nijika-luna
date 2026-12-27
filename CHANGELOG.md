@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Web UI and CLI: shorter texts, in the style of the Realtek web GUI.
 - For the first publication: README, `docs/install.md`, copyright lines, the address of the toolchain. The history was written again from
   `dd70a6d` on, without two MAC addresses in a test, so the hashes after it are new.
 - MNDP and LLDP four times in the first 10 s after the link came: a media converter lost the first one.

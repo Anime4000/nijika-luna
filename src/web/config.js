@@ -148,7 +148,7 @@ export async function system(page) {
       try { await api('password', { old: old.value, new: a.value }); note('pw', 'Password changed.', 'good'); note('password'); ev.target.reset(); }
       catch (e) { note('pw', e.message, 'bad'); }
     } }, el('h2', {}, 'Password'), entry('Old Password', old, 'Leave empty if not set.'), entry('New Password', a, '8-64 characters.'), entry('Confirm Password', b), el('button', { class: 'main' }, 'Apply Changes')),
-    card('Reboot', el('p', {}, 'WAN service is interrupted until ONU state O5.'), go));
+    card('Reboot', el('p', {}, 'WAN interruption until ONU state O5.'), go));
   return () => note('pw');
 }
 
@@ -172,7 +172,7 @@ function forwardOperation(s, mib) {
     p.value = set.has(id) ? String(set.get(id)) : '';
     return p;
   };
-  return card('VLAN Forward Operation (ME 84)', el('p', { class: 'mute' }, s.help + '. The OLT still reads its own value. Applied without a reboot.'),
+  return card('VLAN Forward Operation (ME 84)', el('p', { class: 'mute' }, s.help + '. The value reported to the OLT is not changed. No reboot required.'),
     list.length + rest.length ? el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, ['ME 84', 'VLAN ID', 'OLT', 'In use'].map(t => el('th', {}, t))),
       list.map(e => el('tr', {}, el('td', {}, hex4(e.id)), el('td', {}, filterVlans(mib, e.id).join(', ') || '-'), el('td', {}, hex2(Mib.num(e, 2))), el('td', {}, pick(e.id)))),
       rest.map(id => el('tr', {}, el('td', {}, hex4(id)), el('td', {}, 'Not provisioned'), el('td', {}, '-'), el('td', {}, pick(id)))))) : el('p', {}, 'No VLAN filter provisioned by the OLT.'));
@@ -180,7 +180,7 @@ function forwardOperation(s, mib) {
 
 export async function advanced(page) {
   const [{ by }, m] = await Promise.all([settings(), api('mib').catch(() => ({ entities: [] }))]);
-  page.append(...head('Advanced', 'This page is used to configure the OMCI compatibility and the discovery of the device on the LAN.'),
+  page.append(...head('Advanced', 'This page is used to configure the OMCI compatibility and the LAN discovery.'),
     card('OMCI', field(by.OMCI_FAKE_OK), field(by.OMCI_OLT), field(by.OMCI_REBOOT)),
     forwardOperation(by.OMCI_FWDOP, new Mib(m.entities)),
     card('LAN Discovery', field(by.NEIGHBOR)));

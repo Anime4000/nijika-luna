@@ -409,7 +409,7 @@ void vlans_print(void)
 	int i, j, n = mib_vlans(v, 64);
 
 	if (!n)
-		puts(all_pass() ? "No VLAN configured by OLT, all VLANs pass" : "No VLAN configured by OLT");
+		puts(all_pass() ? "No VLAN configured by OLT, all VLANs are forwarded" : "No VLAN configured by OLT");
 	for (i = 0; i < n; i++) {
 		bool pptp = false, veip = false;
 

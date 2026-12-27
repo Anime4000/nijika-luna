@@ -111,7 +111,7 @@ const speed = (bps) => (bps === null || bps === undefined ? 0.5
 export function drawStick(model) {
   const s = svg('svg', { viewBox: '0 0 320 128', class: 'nj-stick', role: 'img' });
   s.append(svg('title', {}, 'Downstream 1490 nm, upstream 1310 nm. '
-    + 'Colour and speed are for display only.'));
+    + 'Color and speed: illustration only.'));
   s.append(svg('line', { class: 'jacket', x1: -6, y1: FY, x2: 40, y2: FY }));
   s.append(svg('line', { class: 'core', x1: -6, y1: FY, x2: 66, y2: FY }));
   s.append(svg('rect', { class: 'conn', x: 32, y: FY - 14, width: 34, height: 28, rx: 4 }));
