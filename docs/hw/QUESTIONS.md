@@ -1,7 +1,6 @@
 # Open questions
 
-Questions of implementation sessions. A research session answers them, see CLAUDE.md,
-section 10. An answer goes to a page in `docs/hw/`, and the question gets a link to it.
+What is not known yet. An answer goes to a page in `docs/hw/`, and the question gets a link to it.
 
 | Nr | Question | Needed for | Already searched | Answer |
 |---|---|---|---|---|

@@ -165,7 +165,7 @@ Missing, the most important first:
 ## First frames on a unit
 
 M110 on the lab OLT, 2026-12-26, preset HG8240H. Kernel and `omcid` of the commit of this page, both
-started from the RAM, rootfs of image `ff72885`. A PC on the host port, a router behind the OLT. Logs:
+started from the RAM, rootfs of image `61d37d0`. A PC on the host port, a router behind the OLT. Logs:
 `log/bridge1-20261226*`.
 
 | Item | Result |
@@ -181,7 +181,7 @@ started from the RAM, rootfs of image `ff72885`. A PC on the host port, a router
 - `verified` with this: match, action and order of the rules for frames that stay as they are, the
   VLAN table, the queue and flow registers, the GEM port rows, the state before the first rule.
 
-The same from the flash, without a command: image `e7d9739` in slot 0, empty settings, one trial boot.
+The same from the flash, without a command: image `1f0e95b` in slot 0, empty settings, one trial boot.
 Log: `log/autostart-20261227.*`. Seconds from the start of the kernel: PON on 2.6, O5 3.4, bridge
 5.7, host link 11.0, first answer of the router 11.4 at the latest. 10000 pings of 1500 bytes without a
 loss. The host port needs most of the time: the kernel tries mode 1 for 10 s before the 2.5G host of
@@ -189,7 +189,7 @@ this test is found, because the last good mode is read only by `rcS`.
 
 ## Rules on a unit
 
-M110 on the lab OLT, 2026-12-27, kernel and `omcid` in the RAM, rootfs of image `e7d9739`. The lab OLT
+M110 on the lab OLT, 2026-12-27, kernel and `omcid` in the RAM, rootfs of image `1f0e95b`. The lab OLT
 gives one GEM port and no rule. A test build of `omcid` (`-DOMCID_INJECT`, never in an image) took more
 messages from a file as if the OLT had sent them. A PC sent pings without a tag and with the VLANs 7,
 400, 500 and 600 to a router behind the OLT, which answers without a tag and on 400, 500 and 600. Log:
@@ -217,7 +217,7 @@ messages from a file as if the OLT had sent them. A PC sent pings without a tag 
 
 ## Rate
 
-M110, image `e7d9739` and the same with a test kernel, 2026-12-27. A PC with a 10G USB adapter at 2.5G on
+M110, image `1f0e95b` and the same with a test kernel, 2026-12-27. A PC with a 10G USB adapter at 2.5G on
 the converter, iperf3 with TCP over IPv6 to a PC behind the lab OLT, 5 to 10 s for each value, Mbit/s
 as received. Between OLT and PC there is a switch, at first with a limit of 1244 Mbit/s for what comes
 from the OLT and 2488 Mbit/s to it. Logs: `log/iperf-20261227/`.
@@ -274,7 +274,7 @@ M110, 2026-12-27, a test kernel from the RAM, a router at 2.5 Gbit/s with bursts
 - `HOST_PAUSE=on` lets the host port send PAUSE (0x198 bit 6 goes on, the link stays). With the USB adapter of the
   lab the loss is the same with it. The adapter shows PAUSE as off also after `ethtool -A`, and a media converter is
   between. So it is not known if the switch sends a PAUSE frame, nor if one arrives.
-- From the flash, image `2bdce3a` in slot 0, `log/router-test-limits-20261227.txt` and
+- From the flash, image `d7d0eb2` in slot 0, `log/router-test-limits-20261227.txt` and
   `log/router-test2-limits-20261227.txt`: both router tests pass. Beside the run with the old limits
   (`log/router-test2-fc2-20261227.txt`), one run each, Mbit/s:
 

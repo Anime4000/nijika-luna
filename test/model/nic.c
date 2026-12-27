@@ -29,7 +29,7 @@ int main(void)
 	rx.opts1 &= ~NJ_RXD_FIRST; rx.opts3 = 0;
 	CHECK(!nj_nic_rx_from_pon(&rx) && !nj_nic_rx_whole(&rx));
 
-	/* 1530 bytes with one VLAN tag at MTU 1508, 1534 with two (CLAUDE.md, section 5) */
+	/* 1530 bytes with one VLAN tag at MTU 1508, 1534 with two */
 	CHECK(NJ_NIC_RX_BUF_SIZE >= 1534 && NJ_NIC_RX_ALLOC == NJ_NIC_RX_BUF_SIZE + 2);
 	return failures != 0;
 }

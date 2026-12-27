@@ -17,7 +17,7 @@ of the messages is ITU-T G.988, annex A.
 | Send descriptor | word 1: bit 25, no learning, ports from the descriptor. Word 2: tagged, bit 19. Word 3: port mask with the PON port, and the GEM stream. Port and stream are those of the last request |
 | Message | 48 bytes from the start of the frame, no Ethernet header. The receive buffer has 4 bytes of FCS after it |
 
-- `verified` in part: with image `c8aa4f5` on an M110 on a lab OLT the MAC counted 2388 OMCI messages
+- `verified` in part: with image `37e18a0` on an M110 on a lab OLT the MAC counted 2388 OMCI messages
   and the network device got 2298 frames of the PON port, read a few seconds before. They were
   dropped, because nothing took them. So the way in works without the sequence of the OMCI modules.
 - The isolation of the PON port (`switch.md`) does not stop these messages. No other frame of the
@@ -98,7 +98,7 @@ In `/etc/config/nijika/settings`, read at the start of `omcid`:
 
 ## First session with an OLT
 
-M110 on the lab OLT, 2026-12-26, preset HG8240H. Rootfs of image `ff72885` in slot 0, kernel with the
+M110 on the lab OLT, 2026-12-26, preset HG8240H. Rootfs of image `61d37d0` in slot 0, kernel with the
 upstream queue of OMCI (`gpon.md`, "Upstream queues") started from the RAM. Logs:
 `log/omci-ram1-20261226.*`, `log/omci-20261226/`.
 

@@ -1,7 +1,7 @@
 # Host SerDes: modes and detection
 
 The host port of the SFP targets (M110, M114): switch port 0, one SerDes lane to the
-SFP cage. Status words: see CLAUDE.md, section 3.
+SFP cage. Status words: see `README.md`.
 
 ## Modes
 
@@ -48,7 +48,7 @@ status `odi`. For the SGMII modes, status `image` (M110 230303 kernel, function 
   kernel does not do it. The stock detection does it with a separate write.
 
 - The M110 kernel accepts 8 and handles it as mode 7: SGMII, port forced at 1000 Mbit/s. The
-  mode 8 of `HOST_MODE` in CLAUDE.md is another thing: the registers of mode 4, locked.
+  mode 8 of `HOST_MODE` in this firmware is another thing: the registers of mode 4, locked.
 - Mode 4 already has the in-band negotiation off (0x21808 bit 8). A link that drops in mode
   4 is not caused by a negotiation, but by a new write of the sequence or by the host.
 
@@ -117,7 +117,7 @@ these images.
 
 ## Seen on a unit
 
-M110 of the user, image `f7cd61c`, 2026-12-25, host: a media converter at 2.5G. Status `verified`
+M110 of the user, image `b778b48`, 2026-12-25, host: a media converter at 2.5G. Status `verified`
 for mode 4 and for the two signals:
 
 | Time after the kernel start | State |
@@ -159,7 +159,7 @@ times while the unit ran, no reboot. Modes 1 and 4 have the status `verified` wi
 - Six writes of a mode in 604 s: two at the start, one for each change. None in the last 376 s.
 - At the start after a power cut, sync in mode 4 took 4.3 s.
 
-Tests of the host port table in CLAUDE.md, the same unit and converter at 2.5G, image `4ae8204`,
+Tests of the host port, the same unit and converter at 2.5G, image `86983ea`,
 2026-12-25. The write counter is in `/proc/nijika_host`:
 
 | Test | Result |
@@ -167,7 +167,7 @@ Tests of the host port table in CLAUDE.md, the same unit and converter at 2.5G, 
 | Fixed mode 1, which the host does not have | after 60 s mode 4 and the detection, no ping for 61 s. The setting stays 1 |
 | Mode 8 | one write of the mode. None after that in 33 s, with the same value again, a restart of syslogd, klogd and the watchdog service, and a save of settings. Change to auto: none |
 | Host at 2.5G that sends nothing: PC cable out of the converter for 16 min 14 s | no write, no mode change, ping at once after it |
-| Start value 0 to 7, one boot each. 2 and 6 with image `8396ecb` | mode 4 in each. 11 to 14 s with traffic, 21 s with a host that sends nothing |
+| Start value 0 to 7, one boot each. 2 and 6 with image `4aa7346` | mode 4 in each. 11 to 14 s with traffic, 21 s with a host that sends nothing |
 | The same setting again, restart of services, a save, in auto | no write |
 | Modes 3, 7 and values that do not exist | refused, no write |
 
@@ -180,7 +180,7 @@ stock key is tested without a unit (`test/user.sh`). The converter works in mode
 With the image before, the start value 6 led to mode 6, with sync and ping. Mode 6 is for a set
 mode only, so that was a fault of the driver.
 
-Mode 8 for 24 h, the same unit and converter at 2.5G, image `8396ecb`, 2026-12-25 16:56 to
+Mode 8 for 24 h, the same unit and converter at 2.5G, image `4aa7346`, 2026-12-25 16:56 to
 2026-12-26 16:56, with `tools/host-soak.sh`:
 
 | Item | Result |

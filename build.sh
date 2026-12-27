@@ -161,7 +161,7 @@ run() { # run <log name> <command...>: full log in a file, its end on an error
 }
 
 # The flags of the toolchain, and one more until its probe for a load after a
-# multiply or divide ran on a unit (CLAUDE.md, section 9).
+# multiply or divide ran on a unit.
 target_flags() {
 	# shellcheck disable=SC2016 # for make
 	make -s -f /opt/nijika/share/nijika/flags.mk \

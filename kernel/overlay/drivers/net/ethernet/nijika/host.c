@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * Host port: the SerDes to the SFP cage, and the detection of its mode. Facts and
- * register values: docs/hw/host-serdes.md. Rules: CLAUDE.md, "Host port".
+ * register values: docs/hw/host-serdes.md.
  *
  * Each write of a mode stops our transmitter, and the host sees a link loss. So a mode
  * that is in sync is never written again, and a short loss of the signal writes nothing.

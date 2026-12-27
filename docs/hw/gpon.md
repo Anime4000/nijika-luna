@@ -126,7 +126,7 @@ high byte once more. When it differs, read the value again.
 ## EEPROM for the host
 
 Status `odi`: ODI OSS, commit `6aa82124`, `odi_sfp_mirror.h`, measured there on boards v06 and v08. The driver is `eeprom.c`.
-On the M110, `42c5c78` from RAM, 2026-12-27, the memory kept all 512 bytes, and the driver turned the slave on again
+On the M110, `8499acd` from RAM, 2026-12-27, the memory kept all 512 bytes, and the driver turned the slave on again
 after the start of the PON. Not checked: whether a host reads it. The media converter of the lab shows no EEPROM.
 
 The SoC has an I2C slave for the edge pins of the module. It answers the host at 0x50 (A0h) and 0x51 (A2h) from a memory
@@ -189,7 +189,7 @@ time bit 15 of 0x225b0, in turn. The seventh try starts the whole MAC again, wit
 until it is ready. After six tries it waits 10 s between two. The log has the number of tries. **Not
 proven on a unit yet.**
 
-Without a pull the receiver is stable: the same M110 with image `c8aa4f5` ran for 100 minutes on the
+Without a pull the receiver is stable: the same M110 with image `37e18a0` ran for 100 minutes on the
 lab OLT, polled 697 times. LOS and LOF were 0 each time and no try was needed. The OLT deactivated
 the ONU 478 times, because OMCI has no answer yet. Each time after 12.0 s in O5, and each time the
 ONU was back in O5, after 0.27 s to 1.3 s. This says nothing about the fault after a pull.
@@ -283,7 +283,7 @@ with queue 64 and flow 64.
   OMCI modules has 534 writes to this block, and all but three give the value that is there
   already: 0xf023e4 = 0x10000, 0xf020e4 = 0x206, 0xf023e0 = 1. This firmware does these three before
   the start of the MAC.
-- `observed` without them, image `ff72885` on an M110: the OLT asks, `omcid` answers, the network
+- `observed` without them, image `61d37d0` on an M110: the OLT asks, `omcid` answers, the network
   device takes each answer, and the OLT asks the same again until it gives up after 12 s.
 
 ### Keys
@@ -313,7 +313,7 @@ second, and it keeps 64-bit sums.
 | 0x704064 number, 0x704068 value | downstream GEM, 0 to 6. 6 is OMCI |
 | 0x705140 number, 0x705148 value | upstream, 0 to 4: bursts and PLOAM, reports and GEM frames, PLOAM of the software, PLOAM of the MAC, bytes |
 
-Load of the PON, `verified` on the M110, `42c5c78` started from RAM, 2026-12-27: 200,888 UDP packets of 1428 bytes to the
+Load of the PON, `verified` on the M110, `8499acd` started from RAM, 2026-12-27: 200,888 UDP packets of 1428 bytes to the
 PPPoE address are 293.9 MB on the fibre with PPPoE, Ethernet, VLAN, FCS and GEM header. `38880 - 5 x idle / frames`
 gave the same 293.9 MB, after 40 bytes for each frame that an empty PON has too. No FEC on this PON, so the 2448 bytes
 for FEC are not checked.
@@ -348,7 +348,7 @@ As in G.984.3, table 10-1. What this chip or ODI OSS adds:
 
 ## First start on a unit
 
-M110 of the user in a media converter at 2.5G, image `38c4b49` in slot 0, no fibre, 2026-12-26.
+M110 of the user in a media converter at 2.5G, image `bf908fc` in slot 0, no fibre, 2026-12-26.
 Started and stopped by `/sys/module/nijika_gpon/parameters/on`.
 
 | Item | Result |
@@ -375,7 +375,7 @@ Started and stopped by `/sys/module/nijika_gpon/parameters/on`.
 
 ## First O5
 
-The same M110, image `38c4b49` in slot 0, started after a power cut, on a lab OLT with fibre and
+The same M110, image `bf908fc` in slot 0, started after a power cut, on a lab OLT with fibre and
 attenuator, 2026-12-26. The OLT software shows the ONU in the state "Omci".
 
 | Item | Result |
@@ -397,7 +397,7 @@ attenuator, 2026-12-26. The OLT software shows the ONU in the state "Omci".
 
 ## Nine pulls of the fibre
 
-The same M110 and lab OLT, image `c8aa4f5`, 2026-12-26. Dark for 5 to 17 s each time. Logs:
+The same M110 and lab OLT, image `37e18a0`, 2026-12-26. Dark for 5 to 17 s each time. Logs:
 `log/pulls2-20261226/`, `log/pulls2-all.txt`.
 
 | Item | Result |

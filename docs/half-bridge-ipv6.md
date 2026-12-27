@@ -57,7 +57,7 @@ gives none. A UDP socket on port
 
 ## Size
 
-Kernel of commit `f111eb1`, `tools/kernel-size.sh`, uImage in bytes, 1,359,872 can be used:
+Kernel of commit `efe8c41`, `tools/kernel-size.sh`, uImage in bytes, 1,359,872 can be used:
 
 | Kernel | uImage | More | Free |
 |---|---|---|---|
@@ -164,7 +164,7 @@ The same unit, 2026-12-27. The server got a profile of its own for the lab accou
 | The router then | takes the new prefix at its renewal, about 130 s after the new session. Until then it has no IPv6 |
 | Server without IPv6 | session and IPv4 as before, 5 of 5 pings of the router. No prefix, no DHCPv6 server and no default route for the router |
 | Start from the flash | session and prefix 10 s after the start of the kernel |
-| Power cut from the flash, image `0a0993d` in slot 0, router and offload on | session, address and prefix as before, 10 s after the start of the kernel, no command. A ping to the router from behind the server: IPv4 back after 36 s, IPv6 after 123 s, both from the last answer before the cut, about 3 s without power included |
+| Power cut from the flash, image `74af011` in slot 0, router and offload on | session, address and prefix as before, 10 s after the start of the kernel, no command. A ping to the router from behind the server: IPv4 back after 36 s, IPv6 after 123 s, both from the last answer before the cut, about 3 s without power included |
 
 - The DHCPv6 lease of the router is in the RAM, so it is gone after a power cut, and the router is without IPv6
   until it renews. The lab router renews only by its clock, and its client crashes at that and starts again. A
@@ -178,7 +178,7 @@ The same unit, 2026-12-27. The server got a profile of its own for the lab accou
 
 ## Results of step 6
 
-All of `tools/router-test.sh` passes on the M110, 2026-12-27, image `0a0993d` from slot 0, 1500 bytes, with its
+All of `tools/router-test.sh` passes on the M110, 2026-12-27, image `74af011` from slot 0, 1500 bytes, with its
 new part for IPv6. Log: `log/router-test-ipv6-flash-20261227.txt`.
 
 | | Up | Down |
@@ -206,7 +206,7 @@ IPv4 address. Rules:
   firewall drops a wrong source.
 - With less than 1500 bytes the TCP SYN of IPv6 go over the CPU, as those of IPv4.
 
-**All of `tools/router-test.sh` passes** on the M110, 2026-12-27, image `ce7cfcf` from slot 0, 1500 bytes. The
+**All of `tools/router-test.sh` passes** on the M110, 2026-12-27, image `00785db` from slot 0, 1500 bytes. The
 service took the router and its prefix into the engine by itself. Log: `log/router-test-ipv6hw-flash-20261227.txt`.
 
 | Case | IPv6 | IPv4 |
@@ -245,7 +245,7 @@ leaves out what a router cannot reach (link-local, multicast, `::`, `::1`) and w
 most. A renewal without name servers keeps the ones before. IPv6 addresses in `HALF_BRIDGE_DNS` replace those of the
 ISP; with IPv4 addresses only, the IPv6 ones of the ISP stay. Without any, the router uses those of IPv4.
 
-M110, 2026-12-27, image `ce7cfcf` from slot 0, the new client from the RAM, 1500 bytes, engine on. The lab server
+M110, 2026-12-27, image `00785db` from slot 0, the new client from the RAM, 1500 bytes, engine on. The lab server
 gives no IPv6 name servers, so two public ones were in `HALF_BRIDGE_DNS`. The server translates the lab prefix to its
 own public address. Log: `log/router-test-ipv6dns-20261227.txt`.
 
@@ -268,12 +268,12 @@ another router had its first answer from the Internet after 0.4 s. Log: `log/rou
 A RouterOS server takes no such option for the DHCPv6 server that it makes for a PPPoE session, and refuses a second
 one on that interface. A binding with `server=all` works.
 
-From the flash: image `0215cb5` in slot 0 of the same unit has the new client. Session with 1500 bytes and prefix 10 s
+From the flash: image `cfe7454` in slot 0 of the same unit has the new client. Session with 1500 bytes and prefix 10 s
 after the start, no fault. The router tests were not repeated with it. Log: `log/flashrun-ipv6dns-20261227.txt`.
 
 ## Speed above 1 Gbit/s
 
-`tools/router-test2.sh`, M110, 2026-12-27, image `ce7cfcf` from slot 0, 1500 bytes, engine on. A Windows PC with
+`tools/router-test2.sh`, M110, 2026-12-27, image `00785db` from slot 0, 1500 bytes, engine on. A Windows PC with
 10 Gbit/s behind the server, the port of the server at 2.5 Gbit/s, this PC as the router with 2.5 Gbit/s. TCP with 4
 streams, 10 s. Log: `log/router-test2-20261227.txt`.
 
@@ -291,7 +291,7 @@ streams, 10 s. Log: `log/router-test2-20261227.txt`.
 - The earlier numbers for down, 777 to 910 Mbit/s, are at least in part those of the PC behind the server: it has
   1 Gbit/s and sent about 200 Mbit/s of other traffic when it was looked at.
 
-**The same from the flash**, image `0215cb5` in slot 0, `log/router-test2-flash-20261227.txt`: IPv4 1180 up and 1537
+**The same from the flash**, image `cfe7454` in slot 0, `log/router-test2-flash-20261227.txt`: IPv4 1180 up and 1537
 down, both ways 1162 and 412, IPv6 1146 and 1450.
 
 **Where the packets of the download get lost.** The load comes to the switch, a CRS305, with 10 Gbit/s and goes on to

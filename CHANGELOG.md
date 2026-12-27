@@ -3,19 +3,19 @@
 ## Unreleased
 
 - Web UI and CLI: shorter texts, in the style of the Realtek web GUI.
-- For the first publication: README, `docs/install.md`, copyright lines, the address of the toolchain. The history was written again from
-  `dd70a6d` on, without two MAC addresses in a test, so the hashes after it are new.
+- For the first publication: README, `docs/install.md`, copyright lines, the address of the toolchain. The history was
+  written again without private data, so all commit hashes are new. An image or a log from before has the old one.
 - MNDP and LLDP four times in the first 10 s after the link came: a media converter lost the first one.
 - `OMCI_FAKE_OK`, **on by default**: success for a class that is not supported, as many users set it on the stock firmware. A supported
   class gets its real answer, and what was answered counts for the MIB data sync. The log says "class not known".
 - System > Advanced: OMCI Fake OK, OLT type (`OMCI_OLT`), another forward operation for a VLAN filter of the OLT (`OMCI_FWDOP`, class 84),
   OMCI reboot, MNDP and LLDP. These and the UNI settings have an effect without a reboot, the OLT type not.
-  Checked on the M110, `3f7c47c` from RAM: MNDP at the start, after a new address and on request, also with the Half-Bridge on; forward
+  Checked on the M110, `6e2dc53` from RAM: MNDP at the start, after a new address and on request, also with the Half-Bridge on; forward
   operation without a new session. Not checked: WinBox, a switch with LLDP, an OLT that sends a class that is not known.
 - MNDP and LLDP on the LAN port, `NEIGHBOR`, on by default: WinBox, `/ip neighbor` of a MikroTik and any switch with LLDP show the IP
   address of the unit, also when it is in another subnet. At once after a change of the address, and as an answer to a request. Never on the
   PON, and with no serial number or account. From rtl9601-nijika-luna.
-- Checked on the M110, `d55625c` from slot 0 on the lab line: LAN1 as the host port, PPPoE scan with the session in the switch, and the
+- Checked on the M110, `28f7b4f` from slot 0 on the lab line: LAN1 as the host port, PPPoE scan with the session in the switch, and the
   session 7.3 s after O5 when the PON was off for 65 s. `tools/router-test.sh` with 0 failed, Mbit/s IPv4
   941 up and 941 down, IPv6 924 up and 927 down. Not checked: a line of Maxis or TIME.
 - `omcid`: VLAN tagging operation, class 78, modes 1 and 2 of G.988. It was in the MIB and had no effect.
@@ -25,7 +25,7 @@
 - `omcid`: a service on LAN2 to LAN4 reaches the host port. The first PPTP with a way to the PON is used, or the one of the new
   setting `UNI_PORT`. Before, only LAN1 was: an ISP on the fibre of another one, as Maxis on Unifi, had no Internet.
 - PPPoE discovery beside an active session: a second VLAN is opened to the CPU, for discovery frames only. The session and its
-  routes in the switch stay, and the bridge of that VLAN goes on. Checked on the M110, `a3236bf` from RAM: same session and same
+  routes in the switch stay, and the bridge of that VLAN goes on. Checked on the M110, `565d929` from RAM: same session and same
   route during the scan, and an answer over the second VLAN.
 - `tools/stock-mib.txt`: lines to paste into a telnet session of the stock firmware, which print the OMCI service data of an
   ISP line for a test session. Only reads. Used on a stock stick.
@@ -37,28 +37,28 @@
   without), the steps of the registration with what fails, all events in one list, and a report for download with the personal
   data masked. `nijika log`, `nijika report`. Checked on the M110 from RAM: the whole activation, a stop and start of the PON,
   a report of 93 KB in 0.4 s with no serial number, account or MAC address in it, complete 20 min after light. The same from
-  slot 0, image `12c44f7`. Not checked on a unit: a fibre pull and the 5 min without light.
+  slot 0, image `c05f522`. Not checked on a unit: a fibre pull and the 5 min without light.
 - Kernel: `/proc/nijika_pon_ploam` counts a repeated message, so the activation stays in the list.
 - Web UI: cards side by side have the same height. Credits on the About page by project.
 - Web UI: System > Flash Layout with the partitions, both slots, "Switch to Slot N and Reboot" (one trial boot) and commit
   of the running slot. System > Firmware Update: upload, check, write to the slot that does not run. `nijika flash`,
   `nijika flash update | switch | commit`, and `nv getenv`, `nv setenv sw_tryactive` as on the stock firmware. Checked
-  on the M110: a damaged image is refused, `8270b8c` written to slot 0 in 34 s with the PPPoE session up, slot 1 and the boot
+  on the M110: a damaged image is refused, `3282a52` written to slot 0 in 34 s with the PPPoE session up, slot 1 and the boot
   loader unchanged, one trial boot by the switch.
 - Web UI: login page with username and password as in OpenWrt, credits below it, a shorter footer on the other pages.
   Only `root` can log in. The API wants `username` too, and `/api/session` tells the version before the login.
 - The version of an image is `nijika-r<revision>-<date>-<commit>`, the revision is the number of commits. Its file is still `nijika-luna-test-<date>-<commit>-m110.image`.
 - **PPPoE Half-Bridge turned on after a PPPoE discovery had a random MAC address at the server, and the CPU forwarded at
   about 90 Mbit/s, not the switch.** `pon0` gets the MAC address of the unit at the start now, before a program turns it
-  on. Seen on the M110 with image `eab07fe`, right with `8270b8c` from slot 0:
+  on. Seen on the M110 with image `1aa5e63`, right with `3282a52` from slot 0:
   `tools/router-test.sh` with 0 failed, Mbit/s IPv4 941 up and 939 down, IPv6 916 up and 872 down.
 - `tools/router-test.sh`: less than 300 Mbit/s is a failure, `MIN_RATE=` changes that. Before, the fault above passed.
 - PPPoE discovery on an OLT that lets all VLANs pass and names none: `PPPOE_VLAN`, then 500, 400 and 209. CLI and web
   pages say that all VLANs pass. Checked on the M110: `nijika scan` and the web page from RAM, and by itself
-  after a boot from slot 0, image `eab07fe`, 24 s after the start.
+  after a boot from slot 0, image `1aa5e63`, 24 s after the start.
 - PPPoE discovery: the VLAN of a Half-Bridge that was turned off was `closed`, since its device `pon0.<VLAN>` stayed. The
   service removes it now. Checked on the M110: the server of the lab answers on VLAN 500, none on 209 and 400.
-- Checked on the M110, `42c5c78` started from RAM: O5 and the OMCI of the lab OLT with the HG8240H5, session at MTU 1500,
+- Checked on the M110, `8499acd` started from RAM: O5 and the OMCI of the lab OLT with the HG8240H5, session at MTU 1500,
   web pages with the values of the CLI, load of the shared PON against a known traffic. Not checked: whether a host
   reads the EEPROM, an OLT of Huawei with the private classes, the extended messages.
 - Web UI: text of 13 px as in the OpenWrt theme Footstrap, the light both ways on VLAN Status, OMCI Topology without
@@ -137,11 +137,11 @@
   `physmap-flash` in slot 1 and `rtk_spi_nor_mtd` in slot 0. A fixed name works in one slot only.
 - `docs/hw/flash.md`: partitions, U-Boot and boot slots as read on a unit with stock 230303.
 - Serial console: byte access to the UART, as the HSGQ sticks need it. The first trial boot
-  on a unit had no output and ended in a watchdog reset. The second trial, image dac2ad2, comes up to the login on the serial port.
+  on a unit had no output and ended in a watchdog reset. The second trial, image ef1b673, comes up to the login on the serial port.
 - Early console: no lost characters. The limit for the wait was used up by a long log.
 - Boot test: `nijika.boottest=<seconds>` on the kernel command line reports the state, runs for
   that time and reboots. `tools/boot-test.py` does it many times from the U-Boot prompt.
-- Stage 2 passed on an M110 with image 1951265: 20 boots of 20, log clock off by 1 ppm over
+- Stage 2 passed on an M110 with image fe76308: 20 boots of 20, log clock off by 1 ppm over
   5 minutes.
 - Network: eth0 on the host port. The network driver is adapted from ODI OSS (Andre Ziviani,
   commit 6aa82124), the start of the switch is its recorded register table. The way between the
@@ -150,12 +150,12 @@
   `/etc/config/nijika/settings` (auto, 1, 4, 6, 8) and the state in `/proc/nijika_host`. The
   SGMII modes 3 and 7 are not tried yet.
 - Log: klogd waits for syslogd. Before, the kernel log of the boot could be missing in logread.
-- First network trial on an M110, image f7cd61c: 2.5G host found 11 s after the kernel start,
+- First network trial on an M110, image b778b48: 2.5G host found 11 s after the kernel start,
   ping without loss, SSH answers.
 - Test images have an empty root password, with a warning at the login. `ROOT_PW` sets one.
-- Host port, rate change test passed on an M110 with image f7cd61c: four changes between 2.5G and
+- Host port, rate change test passed on an M110 with image b778b48: four changes between 2.5G and
   1G, ping back after 8 to 17 s, limit 40 s.
-- Host port tests passed on an M110 with image 4ae8204: fall back from a fixed mode after 60 s,
+- Host port tests passed on an M110 with image 86983ea: fall back from a fixed mode after 60 s,
   no write in mode 8 (short run), none by a restart of services or a save of settings.
 - Host port, silent host test passed on an M110: 16 minutes without a frame, no write.
 - Host port: the start value 6 does not lead to mode 6 any more. The detection uses it only when
@@ -165,7 +165,7 @@
 - Host port, start value test passed on an M110: mode 4 with each value from 0 to 7.
 - Host port: the mode of a host that sends its first frame late is kept for the next boot too.
 - `tools/host-soak.sh`: long run of the host port over SSH.
-- Host port, mode 8 for 24 h on an M110 with image 8396ecb: no write, no ping without an answer.
+- Host port, mode 8 for 24 h on an M110 with image 4aa7346: no write, no ping without an answer.
   The part with a loss of the PON is open until stage 4.
 - `docs/hw/board-v2802rh-clone.md`: pins, parts and straps of a DIY ONT box, read in its design
   files. Not checked on a unit. Its 4 MB flash is too small for this firmware.
@@ -178,13 +178,13 @@
   Off without `PON=on`. Tested against a register model and a recorded activation, not on a unit.
 - Settings `PON`, `GPON_SN` and `GPON_PLOAM_PASSWD`. The kernel is 8,820 bytes larger.
 - `docs/hw/gpon.md`: the order of the start corrected.
-- PON, first start on an M110 without a fibre, image 38c4b49: laser driver known, MAC ready, state
+- PON, first start on an M110 without a fibre, image bf908fc: laser driver known, MAC ready, state
   O1 with loss of signal, values of the module, stop and start. The host port was not disturbed.
-- PON: O5 on a lab OLT with an M110, image 38c4b49, 0.7 s after the start, also after a power cut. No
+- PON: O5 on a lab OLT with an M110, image bf908fc, 0.7 s after the start, also after a power cut. No
   line errors. Without OMCI the OLT ends it after 12 s.
 - PON: recovery of a receiver that finds no frames after a fibre was plugged in. Seen after the second
   of two pulls. Tested with a model, not on a unit yet.
-- PON: 100 minutes on the lab OLT with an M110, image c8aa4f5, without a pull: no LOS, no LOF, back in
+- PON: 100 minutes on the lab OLT with an M110, image 37e18a0, without a pull: no LOS, no LOF, back in
   O5 after each of 478 deactivations. The recovery of the receiver was not needed and stays open.
 - PON: nine fibre pulls on the same unit. Back in O5 in 0.25 to 4.2 s after the six with good light.
   Three had weak light, about -28 dBm, and stayed in O3. The receiver was never stuck, so its recovery
@@ -205,7 +205,7 @@
 - Bridge on an M110 with the lab OLT: frames pass in both directions, with and without a VLAN tag,
   20000 pings of 1500 bytes without a loss. The rate was not measured.
 - The PON starts by itself at the end of the boot. `PON=off` in the settings keeps it off. Before, it
-  needed `PON=on`. On an M110 with empty settings, image e7d9739 in slot 0: traffic to the router behind
+  needed `PON=on`. On an M110 with empty settings, image 1f0e95b in slot 0: traffic to the router behind
   the lab OLT 11 s after the start of the kernel, without a command.
 - `docs/hw/bridge.md`: what the recorded OLTs of four ISPs use, and what is missing for them. A log line
   when VEIP and PPTP want the same VLAN with and without its tag.

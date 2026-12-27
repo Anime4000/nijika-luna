@@ -1,8 +1,8 @@
 # Flash, boot slots and the .image file
 
-Status words: see CLAUDE.md, section 3. All facts here have the status `odi`. Source: ODI
+Status words: see `README.md`. All facts here have the status `odi`. Source: ODI
 OSS, commit `6aa82124`: `docs/FLASHING.md`, `image/`, `kernel/618/config`. The sizes of the
-kernel and rootfs partitions are the same in the M110 budget of CLAUDE.md. The partition
+kernel and rootfs partitions are the same on the M110. The partition
 table was also read on a unit of the user, see below.
 
 ## Partitions
@@ -84,7 +84,7 @@ timing register at offset 0x0, which must stay as it is.
 - `src/nijika/flash.c` writes the copy that is not in use with mark 1, reads it back, then writes 0 to the mark of the
   other one, which needs no erase. So one good copy is there at each moment.
 - `sw_tryactive`: 2 is none. Any value but 0 and 2 starts slot 1.
-- `verified` on the M110, 2026-12-27, `log/flashrun-8270b8c-20261227.txt`: format of both copies, 76 keys, `env2` in use. After
+- `verified` on the M110, 2026-12-27, `log/flashrun-3282a52-20261227.txt`: format of both copies, 76 keys, `env2` in use. After
   a write by `flash.c` U-Boot loaded `env`, started slot 0 one time and set `sw_tryactive` back to 2. Erase of a slot by the own
   driver 25 s, write and compare 8 s.
 
