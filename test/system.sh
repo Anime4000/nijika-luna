@@ -112,8 +112,9 @@ X
 web_page() { web / | grep -q '<title>Nijika Luna' && web /gpl-2.0.txt | grep -q 'GNU GENERAL PUBLIC LICENSE'; }
 check "web: the pages and the license come" web_page
 web_login() {
-	web /api/status | grep -q 'login required' && web /api/login password=wrong | grep -q 'invalid password' &&
-		web /api/login password=test-1234 | grep -q '"ok":true' && web /api/status | grep -q '"version":"'
+	web /api/status | grep -q 'login required' && web /api/login 'username=root&password=wrong' | grep -q 'invalid username or password' &&
+		web /api/login 'username=admin&password=test-1234' | grep -q 'invalid username or password' &&
+		web /api/login 'username=root&password=test-1234' | grep -q '"ok":true' && web /api/status | grep -q '"version":"'
 }
 check "web: sign-in with the password of root" web_login
 web_save() {

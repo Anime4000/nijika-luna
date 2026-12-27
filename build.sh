@@ -99,7 +99,8 @@ on_pc() {
 	fi
 	# The date and the name come from the commit, not from the clock.
 	EPOCH=$(git log -1 --format=%ct)
-	VERSION=test-$(date -u -d "@$EPOCH" +%y%m%d)-$(git describe --always --dirty --abbrev=7)
+	# r00: before the first complete image. Such an image is a test image and named so
+	VERSION=nijika-r00-$(date -u -d "@$EPOCH" +%y%m%d)-$(git describe --always --dirty --abbrev=7)
 	if [ "$(cat build/nijika/.sha256 2>/dev/null)" != "$TOOLCHAIN_SHA256" ]; then
 		say toolchain
 		find build/nijika -mindepth 1 -delete
@@ -475,7 +476,7 @@ root_password() {
 		salt=$(printf 'nijika-luna %s' "$pw" | sha256sum | cut -c1-16)
 		hash=$(printf '%s\n' "$pw" | openssl passwd -6 -salt "$salt" -stdin)
 	else
-		case $VERSION in test-*) ;; *) die "ROOT_PW is not set" ;; esac
+		case $VERSION in nijika-r00-*) ;; *) die "ROOT_PW is not set" ;; esac
 	fi
 	printf 'root:%s:0:0:99999:7:::\n' "$hash" >"$1"
 	chmod 600 "$1"
@@ -492,7 +493,8 @@ do_image() {
 	[ "$r" -le $ROOTFS_PART ] || { echo "the rootfs does not fit" >&2; bad=1; }
 	[ "$bad" = 0 ] || die "the image does not fit"
 	isa_gate
-	name=nijika-luna-$VERSION-$BOARD
+	name=nijika-luna-${VERSION#nijika-}-$BOARD
+	name=${name/luna-r00-/luna-test-}
 	rm -rf "$p"; mkdir -p "$p"
 	cp build/uImage "$p/uImage"
 	cp build/rootfs.img "$p/rootfs"

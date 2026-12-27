@@ -52,7 +52,8 @@ export async function halfBridge(page) {
   page.append(...head('PPPoE Half-Bridge', 'This page is used to configure the PPPoE Half-Bridge. The device terminates PPPoE and assigns the WAN IP address to the router by DHCP.'),
     card('PPPoE Settings', all('HALF_BRIDGE', 'PPPOE_VLAN', 'PPPOE_USER', 'PPPOE_PASSWORD', 'PPPOE_MTU', 'PPPOE_PADT')),
     card('Router Settings', all('HALF_BRIDGE_SUBNET', 'HALF_BRIDGE_LEASE', 'HALF_BRIDGE_RECONF', 'HALF_BRIDGE_DNS', 'HALF_BRIDGE_IPV6', 'OFFLOAD')),
-    el('p', { class: 'mute' }, `Management address when enabled: ${by.LAN_IP.value}, 198.51.100.1. `, el('a', { href: '#session' }, 'Status')));
+    el('p', { class: 'mute' }, `Management address when enabled: ${by.LAN_IP.value}, 198.51.100.1. `, el('a', { href: '#session' }, 'Status')),
+    el('p', { class: 'mute' }, 'PPPoE Half-Bridge, Open PON Foundation'));
 }
 
 const EEPROM = { on: 'Active', off: 'Disabled', waiting: 'Waiting for module', failed: 'Failed' };

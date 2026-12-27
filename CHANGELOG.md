@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Web UI: login page with username and password as in OpenWrt, credits below it, a shorter footer on the other pages.
+  Only `root` can log in. The API wants `username` too, and `/api/session` tells the version before the login.
+- The version of an image is `nijika-r00-<date>-<commit>`. Its file is still `nijika-luna-test-<date>-<commit>-m110.image`.
 - **PPPoE Half-Bridge turned on after a PPPoE discovery had a random MAC address at the server, and the CPU forwarded at
   about 90 Mbit/s, not the switch.** `pon0` gets the MAC address of the unit at the start now, before a program turns it
   on. Seen on the M110 with image `eab07fe`. The start script is not checked on a unit yet.

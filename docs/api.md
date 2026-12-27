@@ -16,8 +16,8 @@
 
 | Request | Session | Content |
 |---|---|---|
-| GET `/api/session` | no | `signed_in`, `hostname`, `no_password` (null without a session), `confirm_seconds` |
-| POST `/api/login` | no | `password` |
+| GET `/api/session` | no | `signed_in`, `hostname`, `version`, `no_password` (null without a session), `confirm_seconds` |
+| POST `/api/login` | no | `username` (only `root`), `password` |
 | POST `/api/logout` | yes | |
 | GET `/api/status` | yes | see below |
 | GET `/api/halfbridge` | yes | `half_bridge` as in the status, `subnet`, `addresses`, `lease_time`, `reconfigure`, `part`, `leases`, `prefixes` |

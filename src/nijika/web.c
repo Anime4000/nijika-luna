@@ -360,7 +360,7 @@ static bool detach(void)
 
 static void login(struct out *o, const struct field *f, int n)
 {
-	const char *p = field(f, n, "password");
+	const char *u = field(f, n, "username"), *p = field(f, n, "password");
 	char cookie[160];
 	int i, at = 0;
 
@@ -368,12 +368,13 @@ static void login(struct out *o, const struct field *f, int n)
 		say(o, 429, "login locked, retry later");
 		return;
 	}
-	if (!p || strlen(p) > 64 || !password_right(p)) {
+	/* root is the only user. The answer does not tell which of the two was wrong */
+	if (!u || strcmp(u, "root") || !p || strlen(p) > 64 || !password_right(p)) {
 		wrong++;
 		if (wrong >= 3)
 			locked_until = now() + (wrong > 7 ? 60 : 2 << (wrong - 3));
 		syslog(LOG_WARNING, "login failed");
-		say(o, 401, "invalid password");
+		say(o, 401, "invalid username or password");
 		return;
 	}
 	wrong = 0;
@@ -484,16 +485,19 @@ static void save(struct out *o, const struct field *f, int n)
 static void session_state(struct out *o, bool in)
 {
 	struct out j = { 0 };
-	char *h = read_file("/etc/hostname", 64);
+	char *h = read_file("/etc/hostname", 64), *r = read_file("/etc/nijika-release", 2048), v[64];
 
 	if (h)
 		h[strcspn(h, "\r\n")] = 0;
 	put(&j, "{\"signed_in\":%s,", in ? "true" : "false");
 	put_key(&j, "hostname", h);
+	put(&j, ",");
+	put_key(&j, "version", line_value(r, "version", '=', v, sizeof(v)) ? v : NULL);
 	/* Before the sign-in nobody learns that there is no password */
 	put(&j, ",\"no_password\":%s,\"confirm_seconds\":%lld}", in ? no_password() ? "true" : "false" : "null",
 	    in && trial_until > now() ? trial_until - now() : 0);
 	free(h);
+	free(r);
 	answer_json(o, 200, &j);
 }
 

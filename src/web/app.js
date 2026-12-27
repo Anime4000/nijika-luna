@@ -108,7 +108,6 @@ export function showState(s) {
   const p = $('pill'), up = s.pon.state === 'O5';
   p.textContent = (s.pon.state || 'PON N/A') + (s.pon.rx_dbm == null ? ' LOS' : ` ${s.pon.rx_dbm.toFixed(1)} dBm`);
   p.className = 'pill ' + (up ? 'good' : s.pon.rx_dbm == null ? 'bad' : 'warn');
-  $('version').textContent = s.device.version || '';
 }
 
 /* ---- menu and pages */
@@ -162,27 +161,36 @@ export function every(seconds, work) {
   return () => clearInterval(t);
 }
 
+/* The bar and the footer of the pages, or the credits below the sign-in */
+function frame(signedIn) {
+  $('top').hidden = $('foot').hidden = !signedIn;
+  $('credits').hidden = signedIn;
+}
+
 function signIn(text) {
   shown++;
   stop?.();
   stop = null;
-  $('top').hidden = true;
   $('savebar').hidden = true;
   $('notes').replaceChildren();
-  const input = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Password', placeholder: 'Password (root)' });
+  frame(false);
+  const user = el('input', { id: 'user', type: 'text', value: 'root', autocapitalize: 'none', spellcheck: 'false', autocomplete: 'username' });
+  const input = el('input', { id: 'pass', type: 'password', autocomplete: 'current-password' });
   const error = el('p', { class: 'bad', role: 'alert' }, text || '');
-  $('page').replaceChildren(el('form', { class: 'login card', onsubmit: async ev => {
+  $('page').replaceChildren(el('form', { class: 'login', onsubmit: async ev => {
     ev.preventDefault();
-    try { await api('login', { password: input.value }); start(); } catch (e) { error.textContent = e.message; input.select(); }
-  } }, el('img', { src: 'logo.svg', alt: '', width: 56, height: 56 }), el('h1', {}, 'Nijika Luna'), input, el('button', { class: 'main' }, 'Login'), error));
+    try { await api('login', { username: user.value.trim(), password: input.value }); start(); } catch (e) { error.textContent = e.message; input.select(); }
+  } }, el('h1', {}, 'Nijika Luna'), el('label', { for: 'user' }, 'Username'), user, el('label', { for: 'pass' }, 'Password'), input, error, el('button', { class: 'main' }, 'Log in')));
   input.focus();
 }
 
 async function start() {
   const s = await api('session');
   $('host').textContent = s.hostname || 'Nijika Luna';
+  document.querySelector('#foot .version').textContent = (s.version || '').replace(/^nijika-/, '');
+  document.querySelector('#credits .version').textContent = s.version ? ' \u00b7 ' + s.version : '';
   if (!s.signed_in) { signIn(); return; }
-  $('top').hidden = false;
+  frame(true);
   note('password', s.no_password && 'Root password is not set.', 'warn', el('a', { href: '#password' }, 'Set password'));
   if (s.confirm_seconds) trial(s.confirm_seconds);
   api('status').then(showState).catch(() => {});

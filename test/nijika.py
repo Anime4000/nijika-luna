@@ -223,8 +223,10 @@ for path in ('status', 'halfbridge', 'settings', 'vlans', 'mib', 'log'):
     check(f'{path} needs a session', ask('/api/' + path)[0] == 401)
 check('a change needs a session', ask('/api/settings', {'HALF_BRIDGE': 'off'})[0] == 401 and ask('/api/reboot', {})[0] == 401)
 check('no password: not told before the sign-in', data(ask('/api/session'))['no_password'] is None)
-a = ask('/api/login', {'password': ''})
+check('no other user', ask('/api/login', {'username': 'admin', 'password': ''})[0] == 401 and ask('/api/login', {'password': ''})[0] == 401)
+a = ask('/api/login', {'username': 'root', 'password': ''})
 cookie = a[1].split('Set-Cookie: ')[1].split(';')[0]
+check('the version before the sign-in, for the login page', data(ask('/api/session'))['version'] == 'nijika-r00-000000-preview')
 check('signed in', a[0] == 200 and 'HttpOnly' in a[1] and 'SameSite=Strict' in a[1])
 check('no password: told after it', data(ask('/api/session', cookie=cookie))['no_password'] is True)
 check('a request in small pieces', ask('/api/status', cookie=cookie, slow=True)[0] == 200)
@@ -255,7 +257,7 @@ time.sleep(4 if a['confirm_seconds'] < 10 else 0)
 check('and it stays', 'HALF_BRIDGE=off' in settings())
 
 # Password
-other = ask('/api/login', {'password': ''})[1].split('Set-Cookie: ')[1].split(';')[0]
+other = ask('/api/login', {'username': 'root', 'password': ''})[1].split('Set-Cookie: ')[1].split(';')[0]
 check('too short a password', ask('/api/password', {'old': '', 'new': 'short'}, cookie)[0] == 400)
 check('a password', ask('/api/password', {'old': '', 'new': 'a long one: \xfc'}, cookie)[0] == 200)
 with open(R + '/etc/config/nijika/shadow', encoding='utf-8') as f:
@@ -263,9 +265,9 @@ with open(R + '/etc/config/nijika/shadow', encoding='utf-8') as f:
 check('SHA-512, for root', line.startswith('root:$6$') and line.endswith(':0:0:99999:7:::\n'), line[:8])
 check('the other session ended, this one not', ask('/api/status', cookie=other)[0] == 401 and ask('/api/status', cookie=cookie)[0] == 200)
 shutil.copy(R + '/etc/config/nijika/shadow', R + '/etc/shadow')
-check('the old password is wrong now', ask('/api/login', {'password': ''})[0] == 401)
-check('the new one is right', ask('/api/login', {'password': 'a long one: \xfc'})[0] == 200)
-codes = [ask('/api/login', {'password': 'guess'})[0] for _ in range(5)]
+check('the old password is wrong now', ask('/api/login', {'username': 'root', 'password': ''})[0] == 401)
+check('the new one is right', ask('/api/login', {'username': 'root', 'password': 'a long one: \xfc'})[0] == 200)
+codes = [ask('/api/login', {'username': 'root', 'password': 'guess'})[0] for _ in range(5)]
 check('a pause after wrong passwords', codes[0] == 401 and codes[-1] == 429, codes)
 check('log out', ask('/api/logout', {}, cookie)[0] == 200 and ask('/api/status', cookie=cookie)[0] == 401)
 
