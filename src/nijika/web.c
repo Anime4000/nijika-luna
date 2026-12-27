@@ -992,6 +992,7 @@ int web_main(int argc, char **argv)
 			}
 			c->got += (size_t)got;
 			handle(c);
+			c->since = now();	/* a long answer takes its time to make */
 			if (c->out.failed)
 				drop(c);
 		}

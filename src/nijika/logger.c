@@ -556,53 +556,75 @@ static bool private_ip(unsigned int a, unsigned int b)
 	       (a == 198 && b == 51);
 }
 
-/* MAC addresses without their last half, public IPv4 and all IPv6 addresses, and the given texts */
+/* The length of an IPv4 address at p, 0 for none */
+static size_t ipv4(const char *p, unsigned int v[4])
+{
+	const char *from = p;
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		int n = 0;
+
+		if (i && *p++ != '.')
+			return 0;
+		for (v[i] = 0; *p >= '0' && *p <= '9' && n < 4; n++)
+			v[i] = v[i] * 10 + (unsigned int)(*p++ - '0');
+		if (!n || v[i] > 255)
+			return 0;
+	}
+	return in_word(*p) ? 0 : (size_t)(p - from);
+}
+
+/* MAC addresses without their last half, public IPv4 and all IPv6 addresses, and the given texts. The
+ * CPU is slow: most bytes must need one look only.
+ */
 void report_mask(struct out *o, const char *t, char *const secret[], int n)
 {
-	const char *p = t, *from = t;
+	static const char hex[] = "0123456789abcdefABCDEF:";
+	const char *p = t, *from = t, *to;
+	bool begins[256] = { false };	/* one of the texts can begin with this byte */
+	size_t len, k, keep;
+	int i, colons;
 
-	while (*p) {
-		unsigned int a, b, c, d;
-		size_t len = strspn(p, "0123456789abcdefABCDEF:"), k;
-		int i, end = 0, colons = 0;
-
-		for (i = 0; i < n; i++)
-			if (strlen(secret[i]) >= 4 && !strncasecmp(p, secret[i], strlen(secret[i])))
-				break;
-		if (i < n) {
-			put_bytes(o, from, (size_t)(p - from));
-			put(o, "<masked>");
-			p += strlen(secret[i]);
-			from = p;
-			continue;
+	for (i = 0; i < n; i++)
+		if (strlen(secret[i]) >= 4) {
+			begins[(unsigned char)tolower((unsigned char)secret[i][0])] = true;
+			begins[(unsigned char)toupper((unsigned char)secret[i][0])] = true;
 		}
-		if (p != t && (in_word(p[-1]) || p[-1] == ':' || p[-1] == '.')) {
+	while (*p) {
+		unsigned int v[4];
+
+		if (begins[(unsigned char)*p]) {
+			for (i = 0; i < n; i++)
+				if (strlen(secret[i]) >= 4 && !strncasecmp(p, secret[i], strlen(secret[i])))
+					break;
+			if (i < n) {
+				put_bytes(o, from, (size_t)(p - from));
+				put_bytes(o, "<masked>", 8);
+				from = p += strlen(secret[i]);
+				continue;
+			}
+		}
+		/* An address begins where a word begins */
+		if ((!isxdigit((unsigned char)*p) && *p != ':') || (p != t && (in_word(p[-1]) || p[-1] == ':' || p[-1] == '.'))) {
 			p++;
 			continue;
 		}
-		for (k = 0; k < len; k++)
+		len = strspn(p, hex);
+		for (colons = 0, keep = 0, to = NULL, k = 0; k < len; k++)
 			colons += p[k] == ':';
-		if (len == 17 && colons == 5 && strspn(p, "0123456789abcdefABCDEF") == 2 && !in_word(p[len])) {
-			put_bytes(o, from, (size_t)(p - from) + 9);
-			put(o, "xx:xx:xx");
-			p += len;
-			from = p;
-		} else if (colons >= 2 && (colons >= 4 || strstr(p, "::") < p + len) && strstr(p, "::") && len > 7 && !in_word(p[len])) {
-			put_bytes(o, from, (size_t)(p - from));
-			put(o, "<ipv6>");
-			p += len;
-			from = p;
-		} else if (colons >= 7) {
-			put_bytes(o, from, (size_t)(p - from));
-			put(o, "<ipv6>");
-			p += len;
-			from = p;
-		} else if (sscanf(p, "%3u.%3u.%3u.%3u%n", &a, &b, &c, &d, &end) == 4 && end && a < 256 && b < 256 && c < 256 && d < 256 &&
-			   !in_word(p[end]) && !private_ip(a, b)) {
-			put_bytes(o, from, (size_t)(p - from));
-			put(o, "x.x.x.x");
-			p += end;
-			from = p;
+		if (len == 17 && colons == 5 && p[2] == ':' && p[5] == ':' && p[8] == ':' && p[11] == ':' && !in_word(p[len])) {
+			keep = 9;
+			to = "xx:xx:xx";
+		} else if (colons >= 7 || (colons >= 2 && len > 7 && !in_word(p[len]) && strstr(p, "::") && strstr(p, "::") < p + len)) {
+			to = "<ipv6>";
+		} else if (!colons && *p <= '9' && (len = ipv4(p, v)) && !private_ip(v[0], v[1])) {
+			to = "x.x.x.x";
+		}
+		if (to) {
+			put_bytes(o, from, (size_t)(p - from) + keep);
+			put_bytes(o, to, strlen(to));
+			from = p += len;
 		} else {
 			p++;
 		}

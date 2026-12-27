@@ -4,7 +4,8 @@
 
 - GPON > PON Logger, after the one of Peter-PON: capture with its standard times (complete 20 min after light with O5, 5 min
   without), the steps of the registration with what fails, all events in one list, and a report for download with the personal
-  data masked. `nijika log`, `nijika report`. Not tested on a unit yet.
+  data masked. `nijika log`, `nijika report`. Checked on the M110 from RAM: the whole activation, a stop and start of the PON,
+  a report of 93 KB in 0.4 s with no serial number, account or MAC address in it.
 - Kernel: `/proc/nijika_pon_ploam` counts a repeated message, so the activation stays in the list.
 - Web UI: cards side by side have the same height. Credits on the About page by project.
 - Web UI: System > Flash Layout with the partitions, both slots, "Switch to Slot N and Reboot" (one trial boot) and commit
