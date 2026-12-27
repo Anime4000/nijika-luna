@@ -33,7 +33,7 @@
 #define  PORT_LINK	BIT(4)
 #define PORT_FORCE	0x1b4		/* which values are forced */
 #define  FORCE_ALL	0xfff
-#define  FORCE_TX_PAUSE	BIT(6)		/* to 0: no PAUSE frame to the host */
+#define  FORCE_TX_PAUSE	BIT(6)		/* the switch may send PAUSE frames to the host */
 #define RX_UNICAST	0x32220		/* frames from the host */
 #define RX_MULTICAST	0x32228
 #define RX_BROADCAST	0x3222c
@@ -66,6 +66,7 @@ static enum { SEARCH, STAY, FIXED, HANDS_OFF } phase;
 static DEFINE_MUTEX(lock);
 static struct delayed_work work;
 static int setting;		/* 0 is auto */
+static bool pause;		/* off: a stalled fibre would stop the host for as long */
 static int mode, last_good, hint, synced;
 static u32 tried;		/* modes of this round */
 static u32 frames;		/* the counter when the mode was written */
@@ -88,6 +89,15 @@ static u32 rx_frames(void)
 {
 	return nj_switch_read(RX_UNICAST) + nj_switch_read(RX_MULTICAST) +
 	       nj_switch_read(RX_BROADCAST);
+}
+
+/* What port 0 runs with. At 2.5G it gets no link from the SerDes: force it. Value before switch. */
+static void write_port(void)
+{
+	bool fast = is_2500(mode);
+
+	nj_switch_write(PORT_FORCED, (fast ? FORCED_1G_UP : 0) | (pause ? FORCE_TX_PAUSE : 0));
+	nj_switch_write(PORT_FORCE, fast ? FORCE_ALL : FORCE_TX_PAUSE);
 }
 
 /* The whole sequence of a mode. It parks the lane, sets the analog part, then the mode. */
@@ -122,15 +132,13 @@ static void write_mode(int m, const char *why)
 	}
 	nj_switch_update(INBAND, INBAND_OFF, m == HISGMII ? INBAND_OFF : 0);
 
-	/* At 2.5G the port gets no link from the SerDes: force it. Value before switch. */
-	nj_switch_write(PORT_FORCED, fast ? FORCED_1G_UP : 0);
-	nj_switch_write(PORT_FORCE, fast ? FORCE_ALL : FORCE_TX_PAUSE);
+	mode = m;
+	write_port();
 	if (m == X2500)
 		nj_switch_update(PCS_CTRL, PCS_AUTONEG, 0);
 	else
 		nj_switch_update(PCS_CTRL, PCS_AUTONEG | PCS_RESTART, PCS_AUTONEG | PCS_RESTART);
 
-	mode = m;
 	tried |= BIT(m);
 	entered = lit = now;
 	was_lit = false;
@@ -342,12 +350,38 @@ static int hint_set(const char *val, const struct kernel_param *kp)
 	return 0;
 }
 
+/* Writes the port only, not the SerDes: the link stays, also in mode 8 */
+static int pause_set(const char *val, const struct kernel_param *kp)
+{
+	int new, ret = kstrtoint(val, 10, &new);
+
+	if (ret || new < 0 || new > 1)
+		return ret ?: -EINVAL;
+	if (!nj_switch_ready())
+		return -ENODEV;
+	mutex_lock(&lock);
+	if (pause != new) {
+		pause = new;
+		if (mode)
+			write_port();
+	}
+	mutex_unlock(&lock);
+	return 0;
+}
+
+static int pause_get(char *buf, const struct kernel_param *kp)
+{
+	return sprintf(buf, "%d\n", pause);
+}
+
+static const struct kernel_param_ops pause_ops = { .set = pause_set, .get = pause_get };
 static const struct kernel_param_ops mode_ops = { .set = mode_set, .get = mode_get };
 static const struct kernel_param_ops hint_ops = { .set = hint_set };
 #undef MODULE_PARAM_PREFIX
 #define MODULE_PARAM_PREFIX "nijika_host."
 module_param_cb(mode, &mode_ops, NULL, 0644);
 module_param_cb(first, &hint_ops, NULL, 0200);
+module_param_cb(pause, &pause_ops, NULL, 0644);
 
 static int show(struct seq_file *s, void *unused)
 {
@@ -362,6 +396,7 @@ static int show(struct seq_file *s, void *unused)
 	seq_printf(s, "mode %d\nstate %s\nsync %d\nsignal %d\nlink %d\nframes %u\ngood %d\n",
 		   mode, names[phase], !!(v & SERDES_SYNC), !!(v & SERDES_SIGNAL),
 		   !!(nj_switch_read(PORT_STATE) & PORT_LINK), rx_frames(), last_good);
+	seq_printf(s, "pause %d\n", pause);
 	seq_printf(s, "writes %u\nchanged %u\nreason %s\n", mode_writes,
 		   ((u32)jiffies_to_msecs(jiffies) - entered) / 1000, reason);
 	mutex_unlock(&lock);

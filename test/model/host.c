@@ -228,6 +228,19 @@ int main(void)
 	CHECK(set("3") == -EINVAL && set("7") == -EINVAL && set("9") == -EINVAL);
 	CHECK(set("-1") == -EINVAL && set("x") == -EINVAL && writes == w);
 	CHECK(hint_set("4", NULL) == 0 && hint_set("8", NULL) == -EINVAL && writes == w);
+	/* PAUSE to the host: only when asked, in each mode, and the SerDes is not written */
+	CHECK(pause_set("2", NULL) == -EINVAL && pause_set("x", NULL) == -EINVAL);
+	i = r[SERDES_MODE / 4];
+	CHECK(pause_set("1", NULL) == 0 && r[PORT_FORCED / 4] == 0x40 && r[PORT_FORCE / 4] == 0x40);
+	plug(HISGMII, true, 1000); run(40000);
+	CHECK(good(HISGMII) && r[PORT_FORCED / 4] == 0x56 && r[PORT_FORCE / 4] == 0xfff);
+	w = mode_writes;
+	CHECK(pause_set("0", NULL) == 0 && r[PORT_FORCED / 4] == 0x16); run(2000);
+	CHECK(good(HISGMII) && mode_writes == w);
+	plug(FIBER_1G, true, 1000); run(40000);
+	CHECK(r[PORT_FORCED / 4] == 0 && r[PORT_FORCE / 4] == 0x40 && r[SERDES_MODE / 4] == i);
+	w = writes;
+	CHECK(pause_set("0", NULL) == 0 && writes == w);
 	klog[0] = 0; show(NULL, NULL);
 	CHECK(strstr(klog, "mode 1\nstate stay\nsync 1\nsignal 1\nlink 1\n"));
 	return failures != 0;

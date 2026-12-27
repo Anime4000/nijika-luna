@@ -58,6 +58,9 @@ if [ -d $param ]; then
 	if [ -n "$mode" ] && ! echo "$mode" >$param/mode 2>/dev/null; then
 		log "HOST_MODE=$mode is not possible, the detection stays on"
 	fi
+	# HOST_PAUSE=on: a full switch asks the host to wait and drops nothing. Else never, since
+	# a fibre that stalls would stop the host for as long.
+	if grep -qx 'HOST_PAUSE=on' $conf/settings 2>/dev/null; then echo 1 >$param/pause; fi
 fi
 
 # The serial number and the PLOAM password of the PON are those of the unit, or the ones in

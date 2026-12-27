@@ -50,7 +50,7 @@ static bool known(u32 off)
 			      (off >= 0x15008 && off < 0x15040) || (off >= 0x15048 && off < 0x15068) ||
 			      (off >= 0x23144 && off < 0x23164) || (off >= 0x32600 && off < 0x32680) ||
 			      /* buffers, docs/hw/bridge.md */
-			      (off >= 0x230dc && off <= 0x230f4) || off == 0x2311c || off == 0x23120 ||
+			      (off >= 0x230dc && off <= 0x230f4) || off == 0x2311c || off == 0x198 || off == 0x23120 ||
 			      (off >= 0x2d038 && off < 0x2d0b8) || (off >= 0xf02450 && off <= 0xf02458) ||
 			      off == 0xf020e0 || off == 0xf020e8 || off == 0xf020ec);
 }
