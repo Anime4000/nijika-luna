@@ -259,9 +259,35 @@ own public address. Log: `log/router-test-ipv6dns-20261227.txt`.
 One check of that run failed, for IPv4: 5 pings in the first second of the router had no answer. The engine still had
 the MAC address of the router before it. The service looks every 2 s and changed it 1 s after the DHCP lease. So
 another router has no answers for 2 s at most. `tools/router-test.sh` measures that time now, and more than 3 s fail.
-This new check did not run on the unit yet.
 
-**Not tested: name servers that come from the server of the session.** Only the test on the PC has them
-(`test/dhcp6c.py`).
+**Name servers from the server of the session**, the same unit and day: `HALF_BRIDGE_DNS` empty, and the MikroTik had
+a DHCPv6 option 23 with two addresses in a binding for this unit, removed after the tests. All of
+`tools/router-test.sh` passes: both name servers arrive in DHCPv6 and in the router advertisement and answer, and
+another router had its first answer from the Internet after 0.4 s. Log: `log/router-test-ipv6dns-isp-20261227.txt`.
+
+A RouterOS server takes no such option for the DHCPv6 server that it makes for a PPPoE session, and refuses a second
+one on that interface. A binding with `server=all` works.
+
+## Speed above 1 Gbit/s
+
+`tools/router-test2.sh`, M110, 2026-12-27, image `d0eb611` from slot 0, 1500 bytes, engine on. A Windows PC with
+10 Gbit/s behind the server, the port of the server at 2.5 Gbit/s, this PC as the router with 2.5 Gbit/s. TCP with 4
+streams, 10 s. Log: `log/router-test2-20261227.txt`.
+
+| Run | Rate | Cores of the server, mean of each |
+|---|---|---|
+| IPv4 up | **1177 Mbit/s** | 4 to 44 percent |
+| IPv4 down | **1552 Mbit/s** | 9 to 41 |
+| IPv4 both ways | 1168 up and 391 down | 20 to 44 |
+| IPv6 up | **1161 Mbit/s** | 49 to 59 |
+| IPv6 down | **1558 Mbit/s** | 49 to 62 |
+
+- The CPU of the server was not the limit: no sample of a core above 69 percent.
+- Up is near what GPON has for one ONU, 1244 Mbit/s with its overhead.
+- What limits down is not known. Both ways together give 1559 Mbit/s, the same as down alone, so one part of the path
+  has a limit for the sum. The unit, the OLT stick, the CRS305 switch, the port of the server and the USB adapter of
+  the router are all in it.
+- The earlier numbers for down, 777 to 910 Mbit/s, are at least in part those of the PC behind the server: it has
+  1 Gbit/s and sent about 200 Mbit/s of other traffic when it was looked at.
 
 After that: the Unifi line.
