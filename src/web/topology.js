@@ -82,7 +82,7 @@ const isSet = (v) => v !== null && v !== undefined && v !== 0 && v !== NONE;
  * mib: parsed dumps by class ('262', '268', ...); queues: Map of 277 entity
  * -> { pri }, for the queues read one by one. Returns { nodes: Map, edges }.
  */
-function topology(mib, queues = new Map()) {
+function topology(mib, queues = new Map(), lan = 1) {
   const L = (c) => (mib[c] && mib[c].instances) || [];
   const v = (inst, name) => num(attrOf(inst, name));
   const nodes = new Map();
@@ -175,9 +175,9 @@ function topology(mib, queues = new Map()) {
     const me = idOf(u);
     add({ id: `11/${me}`, col: 'uni', origin: 'onu', title: 'PPTP ' + hex4(me),
       sub: 'Ethernet \u00b7 ' + (ADMIN[v(u, 'AdminState')] || '\u2014'),
-      /* The stick has one Ethernet port; the HGU layout adds 0x0102..0x0104. */
-      reaches: me === 0x0101, rules: mib.rules(1, me), tip: me === 0x0101 ? 'Ethernet port (UNI) to the router.'
-        : 'LAN port provisioned by the OLT, not available (the ONU has one port).' });
+      /* The stick has one Ethernet port. omcid gives it the LAN port that has a service, or UNI_PORT. */
+      reaches: (me & 255) === lan, rules: mib.rules(1, me), tip: (me & 255) === lan ? `LAN${lan}: Ethernet port (UNI) to the router.`
+        : `LAN${me & 255}: not connected (the ONU has one port, UNI Port is LAN${lan}).` });
   }
   for (const u of L('329')) {
     add({ id: `329/${idOf(u)}`, col: 'uni', origin: 'onu', title: 'VEIP ' + hex4(idOf(u)),
@@ -522,10 +522,10 @@ function wireView(view) {
 
 async function readTopology() {
   const status = HOST.querySelector('.nj-topo-status');
-  const j = await api('mib');
+  const [j, vl] = await Promise.all([api('mib'), api('vlans')]);
   if (j.entities.length) {
     const mib = new Mib(j.entities), queues = new Map(mib.of(277).map((q) => [q.id, { pri: Mib.num(q, 6) & 0xffff }]));
-    M = topology(dumps(mib), queues);
+    M = topology(dumps(mib), queues, vl.lan || 1);
   } else M = null;
   status.textContent = M ? `Last update: ${new Date().toLocaleTimeString()}` : 'No OMCI data. ONU state O5 required.';
   paint();

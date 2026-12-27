@@ -28,6 +28,8 @@ struct filter {	/* what a port of the PON side lets through */
 };
 
 bool pptp_first;
+int uni_port;
+static u16 lan;			/* PPTP that is the host port */
 u16 pppoe_vlan, scan_vlan;
 
 static struct nj_bridge *out;
@@ -113,6 +115,50 @@ static void read_row(const struct me *m, const u8 *row)
 	}
 }
 
+/* VLAN tagging operation, G.988 9.3.12, the older way: 0 as it is, 1 one tag with this TCI, 2 a tag before
+ * the one that is there. A Huawei OLT writes 15, which is no value of G.988. The stock firmware leaves the
+ * tags then, and the router has to send them (line of TIME).
+ */
+static bool read_operation(u16 uni_class, u16 uni, u16 port)
+{
+	struct step s = { .in = { .tagged = false, .vid = ANY, .pri = ANY }, .op = ADD };
+	struct me *m;
+	int mode;
+
+	for (m = mib; m; m = m->next) {
+		u32 kind;
+
+		if (m->class->id != 78)
+			continue;
+		kind = val(m, 4);
+		if ((kind == 3 && val(m, 5) == port) ||
+		    ((kind == 0 || kind == 10) && uni_class == 11 && (m->id == uni || val(m, 5) == uni)))
+			break;
+	}
+	if (!m)
+		return false;
+	mode = (int)val(m, 1);
+	if (mode != 1 && mode != 2) {
+		if (mode || val(m, 3) > 1)
+			note("78/0x%04x: mode %d, %u is not of G.988, the tags stay", m->id, mode, (unsigned int)val(m, 3));
+		return false;
+	}
+	down_as_is = val(m, 3) != 1;
+	s.vid = (int)val(m, 2) & 0xfff;
+	s.pri = (int)val(m, 2) >> 13;
+	step(s);
+	s.in.tagged = true;
+	if (mode == 1) {
+		s.op = CHANGE;
+		step(s);
+	} else {
+		note("78/0x%04x: a second tag is not possible, a frame with one stays as it is", m->id);
+		s.op = KEEP;
+		step(s);
+	}
+	return true;
+}
+
 static void read_steps(u16 uni_class, u16 uni, u16 port)
 {
 	const struct row *r;
@@ -131,6 +177,8 @@ static void read_steps(u16 uni_class, u16 uni, u16 port)
 			break;
 	}
 	if (!m) {
+		if (read_operation(uni_class, uni, port))
+			return;
 		step((struct step){ .in = { .tagged = false, .vid = ANY, .pri = ANY }, .op = KEEP });
 		step((struct step){ .in = { .tagged = true, .vid = ANY, .pri = ANY }, .op = KEEP });
 		return;
@@ -508,6 +556,36 @@ static bool has_uni(u16 bridge)
 	return false;
 }
 
+/* The bridge port of a UNI has a way to the PON beside it: a mapper or a GEM port */
+static bool has_service(u16 uni)
+{
+	struct me *port, *m;
+
+	for (port = mib; port; port = port->next)
+		if (port->class->id == 47 && val(port, 3) == 1 && val(port, 4) == uni)
+			break;
+	for (m = port ? mib : NULL; m; m = m->next)
+		if (m->class->id == 47 && val(m, 1) == val(port, 1) &&
+		    ((val(m, 3) == 3 && mib_find(130, (u16)val(m, 4))) || (val(m, 3) == 5 && mib_find(266, (u16)val(m, 4)))))
+			return true;
+	return false;
+}
+
+/* This unit has one socket, but reports the LAN ports of its ONT. An OLT gives the service to one of
+ * them: Unifi to LAN1, another ISP on the same fibre, as Maxis, to LAN2.
+ */
+static u16 host_lan(void)
+{
+	int i;
+
+	if (uni_port)
+		return (u16)(0x0100 | uni_port);
+	for (i = 1; i <= 4; i++)
+		if (has_service((u16)(0x0100 | i)))
+			return (u16)(0x0100 | i);
+	return 0x0101;
+}
+
 /* An OLT can give a filter on the PON side and no VEIP and no PPTP in the bridge. Then the
  * frames of the filter go to the host port as they are. */
 static void join_filters(void)
@@ -606,9 +684,14 @@ bool plan_make(struct nj_bridge *b)
 	memset(b, 0, sizeof(*b));
 	out = b;
 	full = false;
+	if (lan != host_lan()) {
+		if (lan)
+			note("LAN%u is the host port", host_lan() & 255);
+		lan = host_lan();
+	}
 	for (turn = 0; turn < 2; turn++) {
 		if ((turn == 0) == pptp_first)
-			join_uni(11, 0x0101, 1);
+			join_uni(11, lan, 1);
 		else
 			join_uni(329, 0x0601, 11);
 	}
@@ -646,6 +729,7 @@ void plan_print(FILE *f, const struct nj_bridge *b)
 		fprintf(f, "up %d gem %u queue %u\n", i, b->up[i].gem, b->up[i].queue);
 	for (i = 0; i < b->downs; i++)
 		fprintf(f, "down gem %u%s\n", b->down[i].gem, b->down[i].multicast ? " multicast" : "");
+	fprintf(f, "lan %u\n", lan & 255);
 	if (b->cpu_vlan)
 		fprintf(f, "cpu vlan %u flow %u\n", b->cpu_vlan, b->cpu_up);
 	if (b->scan_vlan)

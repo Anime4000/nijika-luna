@@ -7,14 +7,14 @@ const LABEL = { HALF_BRIDGE: 'Enable', PPPOE_VLAN: 'VLAN ID', PPPOE_USER: 'User 
   HALF_BRIDGE_LEASE: 'Lease Time', HALF_BRIDGE_RECONF: 'Use Reconfigure', OFFLOAD: 'Hardware Forwarding',
   LAN_MAC: 'UNI MAC Address', LAN_IP: 'IP Address', LAN_MASK: 'Subnet Mask', HOST_EEPROM: 'Host-side EEPROM', HOST_MODE: 'SerDes', HOST_PAUSE: 'Flow Control (Tx)',
   ONT_VENDOR: 'Vendor ID', ONT_MODEL: 'ONU Model', ONT_SWVER1: 'Software Version 1', ONT_SWVER2: 'Software Version 2', ONT_HWVER: 'Hardware Version',
-  ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password / SLID',
+  ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_PORT: 'UNI Port', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password / SLID',
   LOID: 'LOID', LOID_PASSWD: 'LOID Password' };
 /* Class and attribute of G.988 that has the value */
 const ME = { GPON_SN: 'ME 256, 3', LOID: 'ME 256, 10', LOID_PASSWD: 'ME 256, 11', ONT_VENDOR: 'ME 256, 1', ONT_MODEL: 'ME 257, 1', ONT_SWVER1: 'ME 7/0, 1', ONT_SWVER2: 'ME 7/1, 1',
-  ONT_HWVER: 'ME 256, 2', ONT_OMCC: 'ME 257, 2', ONT_TRAFFIC: 'ME 256, 4', ONT_LAN: 'ME 5, 1', UNI_FIRST: 'ME 329, 11, 84' };
+  ONT_HWVER: 'ME 256, 2', ONT_OMCC: 'ME 257, 2', ONT_TRAFFIC: 'ME 256, 4', ONT_LAN: 'ME 5, 1', UNI_PORT: 'ME 11, 47', UNI_FIRST: 'ME 329, 11, 84' };
 const omcc = v => `0x${(+v).toString(16).toUpperCase()} (${v})`;
 const TRAFFIC = { 0: 'Priority Controlled', 1: 'Rate Controlled', 2: 'Rate & Priority Controlled' };
-const NAME = { HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_FIRST: { veip: 'VEIP (VEIP > PPTP > ME 84)', pptp: 'PPTP (PPTP > VEIP > ME 84)' },
+const NAME = { HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_PORT: { auto: 'Auto', 1: 'LAN1', 2: 'LAN2', 3: 'LAN3', 4: 'LAN4' }, UNI_FIRST: { veip: 'VEIP (VEIP > PPTP > ME 84)', pptp: 'PPTP (PPTP > VEIP > ME 84)' },
   PPPOE_MTU: { 1500: '1500 (fallback 1492)', 1492: '1492' }, HALF_BRIDGE_LEASE: { 300: '5 min', 600: '10 min', 1800: '30 min', 3600: '1 h' }, ONT_TRAFFIC: TRAFFIC,
   ONT_LAN: { 1: '1 ETH', 2: '2 ETH', 3: '3 ETH', 4: '4 ETH' }, ONT_POTS: { 0: 'No POTS', 1: '1 POTS', 2: '2 POTS' }, ONT_VEIP: { on: 'VEIP', off: 'No VEIP' } };
 const nameOf = (key, v) => key === 'ONT_OMCC' ? omcc(v) : NAME[key]?.[v] || { on: 'Enable', off: 'Disable' }[v] || v;
@@ -125,7 +125,7 @@ export async function ont(page) {
   const select = el('button', { type: 'button', onclick: () => pickOnt(onts, now, o => { now = o.name; change(by.ONT_PRESET, now === saved ? undefined : now); show(); name.closest('.field').classList.toggle('changed', now !== saved); }) }, 'Select');
   show();
   page.append(...head('ONT Identity', 'This page is used to configure the ONT identity and the capabilities reported by OMCI.'),
-    card(null, line('Device Emulation', by.ONT_PRESET.help + '.', name, select), box, field(by.UNI_FIRST), field(by.OMCI_REBOOT)));
+    card(null, line('Device Emulation', by.ONT_PRESET.help + '.', name, select), box, field(by.UNI_PORT), field(by.UNI_FIRST), field(by.OMCI_REBOOT)));
 }
 
 export async function system(page) {

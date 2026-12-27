@@ -21,7 +21,7 @@
 | POST `/api/logout` | yes | |
 | GET `/api/status` | yes | see below |
 | GET `/api/halfbridge` | yes | `half_bridge` as in the status, `subnet`, `addresses`, `lease_time`, `reconfigure`, `part`, `leases`, `prefixes` |
-| GET `/api/vlans` | yes | VLANs, their UNI and GEM ports, rules of the switch, result of the discovery |
+| GET `/api/vlans` | yes | VLANs, their UNI and GEM ports, `lan` (the LAN port that is the host port), rules of the switch, result of the discovery |
 | GET `/api/mib` | yes | OMCI entities as `[class, id, [attributes], [[attribute, row], ...]]`, values in hex |
 | GET `/api/settings` | yes | table of the settings, ONT presets |
 | POST `/api/settings` | yes | `KEY=value`, more than one. All are saved or none. Empty value: default |

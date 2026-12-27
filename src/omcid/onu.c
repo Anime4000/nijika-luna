@@ -118,6 +118,7 @@ bool onu_setup(const char *settings)
 
 	reboot_allowed = look_up(settings, "OMCI_REBOOT", '=', v, sizeof(v)) && !strcmp(v, "on");
 	onu_pppoe_vlan(settings);
+	uni_port = look_up(settings, "UNI_PORT", '=', v, sizeof(v)) && v[0] >= '1' && v[0] <= '4' && !v[1] ? v[0] - '0' : 0;
 	pptp_first = look_up(settings, "UNI_FIRST", '=', v, sizeof(v)) && !strcmp(v, "pptp");
 	ont = onts;
 	if (!look_up(settings, "ONT_PRESET", '=', v, sizeof(v)) || !v[0])

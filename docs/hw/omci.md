@@ -86,6 +86,7 @@ In `/etc/config/nijika/settings`, read at the start of `omcid`:
 |---|---|
 | `ONT_PRESET` | number or name of a row of `presets/ont.tsv`. Default: the row with `default` 1, the HG8240H5. `custom`: the keys `ONT_VENDOR`, `ONT_MODEL`, `ONT_SWVER1`, `ONT_SWVER2`, `ONT_HWVER`, `ONT_OMCC`, `ONT_TRAFFIC`, `ONT_LAN`, `ONT_POTS`, `ONT_VEIP`. The GPON serial number does not change |
 | `LOID`, `LOID_PASSWD` | ONU-G attributes 10 and 11, and class 65530 where the vendor has it |
+| `UNI_PORT` | `1` to `4`: the PPTP LAN port that is the host port. Default `auto`: the first one with a way to the PON. Unifi uses LAN1, another ISP on its fibre, Maxis, LAN2 (VLAN 621, 821, 822; 209 on the VEIP), from a capture of the user. TIME, Huawei OLT: one LAN port, VLAN 499 Internet and 140, bridge 0, GEM ports without a mapper, class 78 with mode 15 |
 | `UNI_FIRST` | `pptp`: a rule of the PPTP comes before one of the VEIP. Default: the VEIP first |
 | `OMCI_REBOOT` | `on`: the OLT can reboot the ONU. Else it gets "not supported" |
 | `OMCI_TRACE` | `on`: all messages with their content go to `/var/log/omci.trace`, at most 512 KB in RAM. They can have passwords |

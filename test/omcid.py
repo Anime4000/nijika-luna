@@ -338,6 +338,7 @@ def bridge(messages, settings=''):
                        capture_output=True, timeout=60)
     assert not p.returncode, p.stderr[-2000:]
     run.log = p.stderr
+    run.out = p.stdout.splitlines()
     return [l for l in p.stdout.splitlines()
             if l.split()[0] in ('queue', 'up', 'down', 'cpu', 'scan', 'rule')]
 
@@ -428,8 +429,46 @@ check(f'PPPoE only: both EtherTypes {r}', r[:3] == [
 b = bridge(service([500], mapper=[1, 2, 3, 3, 3, 3, 3, 3], weights=[0, 0, 0]))
 check(f'strict queues: the highest priority last {b[:6]}', b[:3] == ['queue %d alloc 301 weight 0' % i
       for i in range(3)] and [l.split()[-1] for l in b if l.startswith('up')] == ['2', '1', '0'])
-r = [l for l in bridge(service([500], uni=(2, 0x102, 1))) if l.startswith('rule')]
-check('a LAN port without a socket has no rule', r == [])
+on_lan2 = service([500], uni=(2, 0x102, 1))
+has = lambda s='': [l for l in bridge(on_lan2, s) if l.startswith('rule')]
+check('a service on LAN2 only: LAN2 is the host port', len(has()) >= 2 and any('up tag yes vid 500' in l for l in has()))
+check('UNI_PORT names another LAN port: no rule', has('UNI_PORT=1\n') == [] and has('UNI_PORT=2\n') == has() and has('UNI_PORT=9\n') == has())
+
+
+# Another ISP on the fibre of Unifi. LAN1 has a bridge and no way to the PON.
+b = bridge(recorded('maxis'))
+up = {l.split()[5] for l in b if l.startswith('rule up tag yes')}
+check(f'a line of another ISP: the VLANs of LAN2 on the host port {b}', {'621', '821'} <= up and '500' in up and 'lan 2' in run.out)
+b1 = bridge(recorded('maxis'), 'UNI_PORT=1\n')
+check('the same with LAN1: only those of the VEIP', not {'621', '821'} & {l.split()[5] for l in b1 if l.startswith('rule up tag yes')} and 'lan 1' in run.out)
+b = bridge(recorded('time'))
+check(f'TIME, Huawei OLT: VLAN 499 and 140 with their tags on their GEM ports {b}', [l for l in b if not l.startswith(('queue', 'down'))] == [
+    'up 0 gem 405 queue 0', 'up 1 gem 661 queue 1', 'rule up tag yes vid 140 pri -1 keep flow 0', 'rule down tag yes vid 140 pri -1 keep',
+    'rule up tag yes vid 499 pri -1 keep flow 1', 'rule down tag yes vid 499 pri -1 keep'] and 'mode 15' in run.log)
+
+
+def operation(up, tci, down, kind=0, me=0x101, to=0):
+    """The line of TIME with another VLAN tagging operation"""
+    m = [x for x in recorded('time') if n16(x, 4) != 78]
+    return [l for l in bridge(m + [message(CREATE, 78, me, bytes([up]) + b16(tci) + bytes([down, kind]) + b16(to))]) if '499' in l]
+
+
+plain = ['rule up tag yes vid 499 pri -1 keep flow 1', 'rule down tag yes vid 499 pri -1 keep']
+r = operation(1, 499, 1)
+check(f'78, one tag, taken off again {r}', r[0].startswith('rule up tag no vid -1 pri -1 set 499/0 flow 1') and 'rule down tag yes vid 499 pri -1 remove' in r and
+      not any(l.startswith('rule down') and 'keep' in l for l in r))
+check('78, by the bridge port, and by the pointer', operation(1, 499, 1, 3, 9, 3) == r == operation(1, 499, 1, 10, 9, 0x101))
+check('78 of another port, and as it is: no change', operation(1, 499, 1, 3, 9, 7) == plain == operation(0, 0, 0))
+r = operation(1, 499, 0)
+check(f'78, one tag up, down as it is {r}', 'rule down tag yes vid 499 pri -1 keep' in r)
+r = operation(2, 6 << 13 | 499, 1)
+check(f'78, a tag before: only for frames without one {r}', r[0] == 'rule up tag no vid -1 pri -1 set 499/6 flow 1' and 'rule up tag yes vid 499 pri -1 keep flow 1' in r)
+bridge(recorded('unifi'))
+check('Unifi itself: LAN1', 'lan 1' in run.out)
+bridge(recorded('lab'))
+check('the lab line: LAN1', 'lan 1' in run.out)
+b = bridge(recorded('maxis'), 'HALF_BRIDGE=on\nPPPOE_VLAN=621\n')
+check('PPPoE of this unit on the VLAN of LAN2', any(l.startswith('cpu vlan 621') for l in b) and not any('vid 621' in l for l in b))
 both = (service([500], table=[drop]) +
         [message(CREATE, 47, 9, b16(1) + b'\x09\x01' + b16(0x101)),
          message(CREATE, 171, 9, b'\2' + b16(0x101)),

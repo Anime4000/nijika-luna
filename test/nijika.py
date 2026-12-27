@@ -73,6 +73,7 @@ check('leases that have not ended', [(l['mac'], l['address'], l['host'], l['stat
 check('the prefix of the router', [(l['prefix'], l['router']) for l in h['prefixes']] == [('2001:db8:1200::/56', 'fe80::2')] and h['addresses'] == 1 and h['part'] == 56 and h['lease_time'] == 300 and h['subnet'] is None, h)
 check('identity', s['ont'] == {'ip': '192.168.1.1', 'mask': '255.255.255.0', 'mac': '02:00:00:00:00:01', 'serial': 'TEST12345678'}, s['ont'])
 check('counters beyond 32 bits', s['ports']['pon_rx_bytes'] == 987654321012 and s['pon']['ds_gem_idle'] == 11290000000000 and s['ports']['chip_mc'] == 65000)
+check('the LAN port that is the host port', j['lan'] == 1)
 check('the flow of the Half-Bridge', j['up_gems'][j['cpu_flow']] == 264 and j['olt'] == 'ALCL')
 for word, text in (('router', 'waits for a router'), ('refused', 'refused by the switch'), ('x', None), ('', None)):
     with open(R + '/proc/nijika_l34_route', encoding='ascii') as f:

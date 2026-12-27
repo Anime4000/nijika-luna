@@ -115,12 +115,14 @@ export function ruleText(r) {
 /* One lane for each VLAN and UNI. state: active, halfbridge, or standby: the switch uses the other UNI */
 export function lanesOf(j, mib) {
   const used = new Set(j.rules.map(ruleText).filter(r => r?.up && r.flow != null).map(r => j.up_gems[r.flow]));
+  /* What the switch forwards counts: omcid lets a VLAN of the filter pass a default that discards */
+  const passed = new Set(j.rules.filter(r => r.startsWith('up tag yes')).map(r => { const vid = +r.split(' ')[4], flow = ruleText(r)?.flow; return flow == null ? '' : `${vid} ${j.up_gems[flow]}`; }));
   const half = j.half_bridge_vlan, halfGem = j.cpu_flow == null ? null : j.up_gems[j.cpu_flow], out = [];
   for (const v of j.vlans) {
     const by = new Map();
     for (const w of v.ways) {
       if (!w.gems.length) continue;
-      const k = `${w.uni} ${hex4(w.uni_id)}`, l = by.get(k) || { vid: v.vid, uni: w.uni, id: w.uni_id, name: k, up: [], down: [] };
+      const k = `${w.uni} ${hex4(w.uni_id)}` + (w.uni === 'PPTP' ? ` LAN${w.uni_id & 255}` : ''), l = by.get(k) || { vid: v.vid, uni: w.uni, id: w.uni_id, name: k, up: [], down: [] };
       w.gems.forEach(g => (g.down_only ? l.down : l.up).push(g));
       by.set(k, l);
     }
@@ -128,7 +130,7 @@ export function lanesOf(j, mib) {
       const rules = vlanRules(mib, l.uni === 'PPTP' ? 1 : 11, l.id), r = rules.find(x => !x.fallback && x.net === l.vid && x.action !== 'Discard');
       const rest = rules.find(x => x.fallback && x.match.startsWith('Tagged'));
       l.host = r ? r.host : l.vid;
-      l.action = r ? r.action : !rules.length || (rest && rest.action !== 'Discard') ? 'Transparent' : 'Discard';
+      l.action = r ? r.action : !rules.length || (rest && rest.action !== 'Discard') || l.up.some(g => passed.has(`${l.vid} ${g.gem}`)) ? 'Transparent' : 'Discard';
       l.state = l.vid === half ? (l.up.some(g => g.gem === halfGem) ? 'halfbridge' : 'standby') : l.action === 'Discard' ? 'discard' : l.up.some(g => used.has(g.gem)) ? 'active' : 'standby';
       out.push(l);
     }

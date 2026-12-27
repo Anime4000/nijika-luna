@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+- `omcid`: VLAN tagging operation, class 78, modes 1 and 2 of G.988. It was in the MIB and had no effect.
+- Test session of a TIME line with a Huawei OLT, from a capture of a user. `tools/stock-mib-session.py` makes one of the output
+  of `tools/stock-mib.txt`.
+- VLAN Status: a VLAN that the switch forwards was shown as "Discard" when only the default rule of the OLT discards.
+- `omcid`: a service on LAN2 to LAN4 reaches the host port. The first PPTP with a way to the PON is used, or the one of the new
+  setting `UNI_PORT`. Before, only LAN1 was: an ISP on the fibre of another one, as Maxis on Unifi, had no Internet.
 - PPPoE discovery beside an active session: a second VLAN is opened to the CPU, for discovery frames only. The session and its
   routes in the switch stay, and the bridge of that VLAN goes on. Checked on the M110, `9342dc5` from RAM: same session and same
   route during the scan, and an answer over the second VLAN.
 - `tools/stock-mib.txt`: lines to paste into a telnet session of the stock firmware, which print the OMCI service data of an
-  ISP line for a test session. Only reads, tried with false programs only.
+  ISP line for a test session. Only reads. Used on a stock stick.
 - Half-Bridge: the pages and `nijika status` tell why the CPU forwards: no router yet, refused by the switch, disabled, or a
   routed prefix. After a refusal the service tries again each 30 s.
 - PPPoE: no search for the server before O5 and the way of the OLT. After a fibre pull the session came 28 s after the light,

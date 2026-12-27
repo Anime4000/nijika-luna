@@ -384,6 +384,7 @@ void vlans_json(struct out *o)
 	p = b ? strstr(b, "cpu vlan ") : NULL;
 	if (p && sscanf(p, "cpu vlan %u flow %d", &flow, &i) == 2)
 		put(o, "\"cpu_flow\":%d,", i);
+	put(o, "\"lan\":%s,", line_value(b, "lan", ' ', at, sizeof(at)) ? at : "null");
 	/* Attribute 1 of OLT-G is the vendor, 4 letters. Masked or not sent: zeros */
 	olt = num(find(131, 0), 1);
 	for (i = 0; i < 4; i++)

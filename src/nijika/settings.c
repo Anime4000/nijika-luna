@@ -52,6 +52,8 @@ const struct setting settings[] = {
 	{ "ONT_LAN", 'c', "4|3|2|1", 0, 0, COST_REBOOT, "Ethernet ports. Port 1 is the LAN port" },
 	{ "ONT_POTS", 'c', "2|1|0", 0, 0, COST_REBOOT, "POTS ports, reported only" },
 	{ "ONT_VEIP", 'c', "on|off", 0, 0, COST_REBOOT, "VEIP (HGU). Disable: PPTP only (SFU)" },
+	{ "UNI_PORT", 'c', "auto|1|2|3|4", 0, 0, COST_REBOOT,
+	  "PPTP LAN port connected to the host port. Auto: first LAN port with a service" },
 	{ "UNI_FIRST", 'c', "veip|pptp", 0, 0, COST_REBOOT,
 	  "UNI used for a VLAN provisioned on both VEIP and PPTP" },
 	{ "OMCI_REBOOT", 'c', "off|on", 0, 0, COST_REBOOT, "Accept reboot request from the OLT" },
