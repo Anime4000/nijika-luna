@@ -1,0 +1,24 @@
+# OMCI service data of an ONU stick with the HSGQ stock firmware, for a test session of nijika-luna.
+#
+# It only reads. Nothing is changed or restarted, and the Internet stays up.
+# Left out: serial number, passwords, LOID, IP host, PPPoE account. MAC addresses are masked.
+#
+#  1. The stick must be online (O5) and the Internet must work.
+#  2. PuTTY: Session > Logging > "Printable output", choose a file name, for example time-mib.log
+#  3. PuTTY: Session > Host Name: the address of the stick, Connection type: Telnet. Open. Login.
+#  4. Copy all lines from BEGIN to END and paste them with a right click. It takes under a minute.
+#  5. Wait for "ALL DONE", then close PuTTY. Look through the file before it is sent.
+#
+# BEGIN
+M='s/[0-9A-Fa-f][0-9A-Fa-f]\([:-][0-9A-Fa-f][0-9A-Fa-f]\)\{5\}/xx:xx:xx:xx:xx:xx/g'
+A="2 5 6 11 45 47 78 79 84 130 131 171"
+B="262 263 264 266 268 272 273 274 277 278 280 281"
+C="309 310 311 329"
+echo "=== NIJIKA MIB 1 ==="
+for K in PON_VENDOR_ID GPON_ONU_MODEL HW_HWVER OMCI_SW_VER1 OMCI_OLT_MODE; do flash get $K; done
+for K in sw_active sw_version0 sw_version1; do nv getenv $K; done
+for I in $A; do echo "=== ME $I ==="; omcicli mib get $I | grep -vi serial | sed "$M"; done
+for I in $B; do echo "=== ME $I ==="; omcicli mib get $I | grep -vi serial | sed "$M"; done
+for I in $C; do echo "=== ME $I ==="; omcicli mib get $I | grep -vi serial | sed "$M"; done
+echo "=== ALL DONE ==="
+# END

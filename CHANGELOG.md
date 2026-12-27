@@ -3,11 +3,14 @@
 ## Unreleased
 
 - PPPoE discovery beside an active session: a second VLAN is opened to the CPU, for discovery frames only. The session and its
-  routes in the switch stay, and the bridge of that VLAN goes on.
+  routes in the switch stay, and the bridge of that VLAN goes on. Checked on the M110, `9342dc5` from RAM: same session and same
+  route during the scan, and an answer over the second VLAN.
+- `tools/stock-mib.txt`: lines to paste into a telnet session of the stock firmware, which print the OMCI service data of an
+  ISP line for a test session. Only reads, tried with false programs only.
 - Half-Bridge: the pages and `nijika status` tell why the CPU forwards: no router yet, refused by the switch, disabled, or a
   routed prefix. After a refusal the service tries again each 30 s.
 - PPPoE: no search for the server before O5 and the way of the OLT. After a fibre pull the session came 28 s after the light,
-  since a search from before was still waiting.
+  since a search from before was still waiting. Now 7.5 s after O5 on the M110, after 90 s without the PON.
 - GPON > PON Logger, after the one of Peter-PON: capture with its standard times (complete 20 min after light with O5, 5 min
   without), the steps of the registration with what fails, all events in one list, and a report for download with the personal
   data masked. `nijika log`, `nijika report`. Checked on the M110 from RAM: the whole activation, a stop and start of the PON,
