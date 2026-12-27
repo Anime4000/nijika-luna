@@ -1,69 +1,104 @@
+<p align="center">
+  <img src="docs/img/Nijika-Luna%20Prism%20Rainbow%20Logo.png" alt="Nijika Luna" width="600">
+</p>
+
 # Nijika Luna
 
-Independent open firmware for HSGQ GPON ONU sticks on the Realtek RTL9602C die (sold as RTL9601D). Linux 6.18, own
-OMCI daemon, own web pages, no binary of the vendor.
+Open source firmware for HSGQ GPON ONU SFP modules based on Realtek RTL9602C (RTL9601D). Linux 6.18, OMCI daemon, web UI and CLI.
+No vendor binaries.
 
-**Test firmware.** It runs on one M110 on a lab OLT. It did not run on the line of an ISP yet. Keep the stock
-firmware in the other slot.
+> **Test release.** Verified on one M110 with a lab OLT. Not verified on an ISP line. Keep the stock firmware in the other slot.
 
-## What it does
+## Supported Devices
 
-| Part | State |
-|---|---|
-| Boot | M110, 4 s to O5. Slot 0 and 1, trial boot with the way back to the other slot |
-| Host port | finds 1G and 2.5G by itself. 24 h without a lost link in the locked mode |
-| GPON | O5, ranging, back in O5 after a fibre pull. Serial number, PLOAM password (SLID), LOID |
-| OMCI | bridge with VEIP and PPTP, LAN1 to LAN4, VLAN filter and tag rules, private ME of Huawei, ZTE and Skyworth, OK for an unknown ME |
-| ONT identity | 68 ONTs, or own values. Default: Huawei HG8240H5 |
-| PPPoE Half-Bridge | the stick holds the PPPoE session, the router gets the public address by DHCP, IPv6 prefix too. MTU 1500. The switch forwards |
-| Web pages, CLI | status, VLAN, topology, PON Logger, flash layout, firmware update, settings. `nijika` on the command line |
-| Finding it | MNDP and LLDP on the LAN port: WinBox and any LLDP neighbour list show its address |
-
-Measured on the M110 in the lab, router behind the stick, Half-Bridge at MTU 1500: IPv4 941 Mbit/s up and 941 down, IPv6 924 and
-927, on a PC with 1 Gbit/s. With faster links: 1179 up and 2055 down.
-
-Not checked on a unit: the lines of Unifi, Maxis and TIME (their OMCI data are tests), Huawei OLT, several T-CONTs, encryption,
-multicast, whether a host reads the EEPROM. Not there yet: TR-069, phone ports with sound, backup of the flash. Details: `CHANGELOG.md`.
-
-## Targets
-
-| Target | Form | State |
+| Device | Form Factor | Status |
 |---|---|---|
-| M110 | SFP | works |
-| M114 | SFP | not tried |
-| Z110 | ONT box | not possible yet |
+| HSGQ M110 | SFP | Supported |
+| HSGQ M114 | SFP | Not tested |
+| HSGQ Z110 | ONT box | Not supported |
 
-**Never flash this image on a Z110.** Its flash and its wiring are not known. Other sticks with the same chip (V2801F, DFP-34X-2C2 and
-the like) have not been tried either.
+**WARNING: Do not flash this image on a Z110.** The flash layout and board wiring are different or unknown. Other modules with the same SoC
+(V2801F, DFP-34X-2C2) are not tested.
 
-## Install
+## Features
 
-`docs/install.md`: from the stock firmware into the slot that does not run, one trial boot, and the way back.
+| Function | Description |
+|---|---|
+| GPON | ONU state O1-O5, ranging, automatic recovery after LOS. Authentication by serial number, PLOAM password (SLID) and LOID |
+| OMCI | VEIP and PPTP bridge, LAN1-LAN4, VLAN filter and VLAN tagging operation, Huawei, ZTE and Skyworth private ME, OMCI Fake OK |
+| ONT Identity | 68 presets or custom values. Default: Huawei HG8240H5 |
+| PPPoE Half-Bridge | PPPoE termination on the device, WAN IP address to the router by DHCP, IPv6 prefix delegation, MTU 1500 (RFC 4638), hardware forwarding |
+| PPPoE Discovery | PADI on each VLAN. The active session is not affected |
+| LAN Port | 1000BASE-X, HiSGMII and 2500BASE-X. Automatic SerDes mode detection or fixed mode |
+| LAN Discovery | MNDP and LLDP. The IP address is shown in WinBox and in LLDP neighbor lists |
+| PON Logger | ONU state, PLOAM, OMCI and optical events, troubleshooting report with masked personal data |
+| Firmware Update | Dual image, trial boot, automatic return to the committed slot after a failed boot |
+| Management | Web UI, SSH, `nijika` CLI |
+
+## Performance
+
+Test setup: M110, lab OLT, PPPoE Half-Bridge, MTU 1500, hardware forwarding.
+
+| Test | Upstream | Downstream |
+|---|---|---|
+| IPv4, 1 Gbit/s test host | 941 Mbit/s | 941 Mbit/s |
+| IPv6, 1 Gbit/s test host | 924 Mbit/s | 927 Mbit/s |
+| IPv4, test host above 1 Gbit/s | 1179 Mbit/s | 2055 Mbit/s |
+
+## Limitations
+
+Not tested:
+
+- ISP lines: Unifi, Maxis, TIME. OMCI data is verified by simulation only.
+- Huawei OLT, multiple T-CONT, GEM encryption, multicast (IGMP).
+- Reading of the module EEPROM by the host.
+
+Not implemented:
+
+- TR-069.
+- VoIP. POTS is reported to the OLT only.
+- Flash backup.
+
+## Default Settings
+
+| Parameter | Value |
+|---|---|
+| IP Address | 192.168.1.1 |
+| Subnet Mask | 255.255.255.0 |
+| Username | root |
+| Password | None |
+
+**WARNING: The root password is not set by default.** Set the password after the first login: System > Password / Reboot.
+
+## Installation
+
+Refer to [docs/install.md](docs/install.md). The image is written to the inactive slot and booted once as trial.
 
 ## Build
 
-```
+```bash
 ./build.sh
 ```
 
-Needs, steps, tests and names of the image: `docs/build.md`. Each change runs four levels of tests: with the compiler of the PC and
-its sanitizers, a check that no program has an instruction the CPU does not know, the MIPS programs under qemu, and the root filesystem
-in a whole emulated system. `./build.sh preview` shows the web pages on the PC.
+| Command | Description |
+|---|---|
+| `./build.sh` | Build the image and run all tests |
+| `./build.sh preview` | Run the web UI on the PC with recorded data |
 
-## Origin
+Requirements, build steps and test levels: [docs/build.md](docs/build.md). Release history: [CHANGELOG.md](CHANGELOG.md).
 
-This is a clean start: not a fork, a patch series or an overlay of another firmware. It stands on the work of others, `NOTICE` has the
-details, and each file names its source:
+## Credits
 
-- [ODI OSS](https://github.com/AndreZiviani/odi-oss) by Andre Ziviani: the working reference. The cache, interrupt, timer, flash, GPON and
-  network drivers are adapted from it, and the register tables are taken from it.
-- [Peter-PON](https://github.com/metal-stress/peter-pon-openwrt-falcon): identities of ONTs, vendor OMCI classes, the model for the PON Logger.
-- [PPPoE Half-Bridge](https://github.com/PururinCollective/pppoe-half-bridge), Open PON Foundation: the DHCP servers and the method.
-- openwrt-rtl960xc by alphaonex86: facts about the routing engine.
+| Project | Usage |
+|---|---|
+| [ODI OSS](https://github.com/AndreZiviani/odi-oss), Andre Ziviani | Cache, interrupt, timer, flash, GPON and network drivers (adapted), register tables |
+| [Peter-PON](https://github.com/metal-stress/peter-pon-openwrt-falcon) | ONT database, vendor OMCI classes, PON Logger reference |
+| [PPPoE Half-Bridge](https://github.com/PururinCollective/pppoe-half-bridge), Open PON Foundation | DHCPv4 and DHCPv6 server |
+| openwrt-rtl960xc, alphaonex86 | L34 engine reference |
 
-Not affiliated with HSGQ, Realtek or any ISP.
+Details: [NOTICE](NOTICE). Not affiliated with or supported by HSGQ, Realtek or any ISP.
 
 ## License
 
-Copyright 2026 Anime4000, ryukura (https://github.com/ryukora). GPL-2.0-only, see `LICENSE`. Files with another origin name it in
-their header.
+Copyright 2026 Anime4000, ryukura (https://github.com/ryukora). Licensed under GPL-2.0-only, refer to [LICENSE](LICENSE). Files from
+other projects keep their own copyright and license notices.

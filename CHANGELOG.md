@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- README: logo, tables, wording in the style of the Realtek web GUI.
 - Web UI and CLI: shorter texts, in the style of the Realtek web GUI.
 - For the first publication: README, `docs/install.md`, copyright lines, the address of the toolchain. The history was
   written again without private data, so all commit hashes are new. An image or a log from before has the old one.

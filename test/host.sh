@@ -17,7 +17,7 @@ check "no apostrophe in a shell comment" no_apostrophe build.sh image/fwu.sh \
 	rootfs/etc/init.d/* test/*.sh sources.conf
 
 # docs/board is not tracked: design files of other boards
-ascii() { ! LC_ALL=C grep -rnP --exclude-dir=board '[^\x00-\x7f]' "$@"; }
+ascii() { ! LC_ALL=C grep -rnP --exclude-dir=board --exclude='*.png' '[^\x00-\x7f]' "$@"; }
 check "only ASCII" ascii build.sh sources.conf README.md CHANGELOG.md NOTICE docs image kernel \
 	packages rootfs test tools
 
