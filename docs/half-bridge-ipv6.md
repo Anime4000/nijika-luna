@@ -310,11 +310,24 @@ percent during a download. TCP goes slower with each loss.
 
 **With receive flow control on for that one port of the switch**, `log/router-test2-fc-20261227.txt`: IPv4 down
 **2060 Mbit/s**, before 1537. The server got all but one of 5.0 million packets, and the switch lost none itself. So
-the limit was the module. No core of the server was above 60 percent. IPv6 did not run: the test before had not
-given its prefix back. Both tests do that now, with `tools/release6.py`.
+the limit was the module. No core of the server was above 60 percent.
 
-Both ways together stay at 1162 up and 419 down, so the module is not the reason for that. A full upload that delays
-the acknowledgements of the download would explain it. Not proven yet: `tools/router-test2.sh` has a run with a
-limited upload for it.
+A second run with it, `log/router-test2-fc2-20261227.txt`, with IPv6:
+
+| Run | IPv4 | IPv6 |
+|---|---|---|
+| Up | 1175 Mbit/s | 1142 |
+| Down | **2055** | **1930** |
+| Both ways | 1166 up, 399 down | not run |
+| Both ways, upload held at 800 | 710 up, 344 down | not run |
+
+The highest core of the server was at 81 percent, with IPv6 down. The switch lost 57 packets in the whole run.
+
+**Open: both ways at once.** Down falls to about 400 Mbit/s beside an upload, also when the upload leaves room on the
+fibre. So a full upload is not the reason, and neither is the module. The PON side of the unit counts no loss. The
+unit, the media converter and the USB adapter of the router are not told apart yet.
+
+Both router tests give the prefix back at the end, with `tools/release6.py`. One run had no IPv6 because the test
+before it still had the prefix.
 
 After that: the Unifi line.

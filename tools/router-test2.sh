@@ -159,7 +159,7 @@ run() { # run <text> <seconds> <way>=<address> ...: way is up, down or up@<Mbit/
 run "IPv4 up" "$time" "up=$own4"
 run "IPv4 down" "$time" "down=$own4"
 run "IPv4 both ways" "$time" "up=$own4" "down=$own4"
-# A full upload can delay the acknowledgements of the download. With room beside it, it does not.
+# The same with room on the fibre: tells if a full upload is what holds the download back
 run "IPv4 both ways, upload with a limit" "$time" "up@800=$own4" "down=$own4"
 if [ -n "$own6" ]; then
 	run "IPv6 up" "$time" "up=$own6"

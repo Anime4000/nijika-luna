@@ -3,7 +3,8 @@
 ## Unreleased
 
 - `tools/router-test2.sh`: speed above 1 Gbit/s, with a second PC behind the PPPoE server and the CPU load of that
-  server. M110: 1178 Mbit/s up and 2060 down. It also shows packets lost at the port of the server.
+  server. M110: 1178 Mbit/s up and 2060 down,
+  IPv6 1142 and 1930. It also shows packets lost at the port of the server.
 - IPv6 name servers from the server of the session reach the router, tested on an M110. The new client
   starts from the flash there.
 - Both router tests give their address and prefix back at the end.
