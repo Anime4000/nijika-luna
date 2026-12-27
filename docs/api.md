@@ -61,6 +61,23 @@ A MAC address is kept as `02:00:5e:00:53:01`, also when it comes with `-` or wit
 `HALF_BRIDGE`, `HOST_MODE`, `LAN_IP` and `LAN_MASK` start a trial: without `/api/confirm` in 120 s, or after a restart, the settings before
 it come back. The CLI has no trial.
 
+## Flash
+
+| Request | Content |
+|---|---|
+| GET `/api/flash` | `running`, `committed`, `next` (slot, -1: none), `refused` (why no image can be written now), `slots`, `partitions`, `job` |
+| POST `/api/firmware` | the bytes of an `.image`, not a form, 4 MB at most. Then the check starts by itself |
+| POST `/api/flash/write` | writes the checked image to the slot that does not run |
+| POST `/api/flash/switch` | the other slot at the next start, one time, and a reboot |
+| POST `/api/flash/commit` | the running slot at each start |
+
+- `slots`: `slot`, `valid` (header of the kernel), `version` (null: other firmware), `kernel`, `date`, `kernel_size`, `rootfs_size`,
+  `kernel_room`, `rootfs_room`.
+- `job`: `lines` of `fwu.sh`, `state`: `none`, `running`, `checked`, `refused`, `written`, `failed`.
+- All of it needs the session. 409 when it is not possible: another write, a running slot that is not committed, no checked image.
+- The flasher is the one of this system. The `fwu.sh` in the file is not executed.
+- `switch` checks the checksum of the kernel first, as U-Boot does. No power cut leaves both copies of the U-Boot environment bad.
+
 ## PPPoE discovery
 
 `/etc/init.d/pppoescan` runs it once, when the VLANs of the OLT are the same for 5 s. For each VLAN: the kernel gives

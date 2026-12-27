@@ -425,6 +425,8 @@ do_rootfs() {
 	install -m 755 build/pppoe-ctl.elf "$r/sbin/pppoe-ctl"
 	install -m 755 build/cli.elf "$r/sbin/nijika"
 	ln -s nijika "$r/sbin/webd"
+	ln -s nijika "$r/sbin/nv"
+	install -m 755 image/fwu.sh "$r/usr/libexec/nijika/fwu.sh"
 	web_pages "$r/www"
 	install -m 755 build/dhcp6c.elf "$r/sbin/dhcp6c"
 	install -m 755 build/pppd.elf "$r/sbin/pppd"

@@ -78,6 +78,12 @@ timing register at offset 0x0, which must stay as it is.
   short does not start. So the order of a flash is: erase both, write the rootfs, write
   the kernel last.
 - A write to the environment erases a whole copy. Do not write it without need.
+- Each copy: CRC32 in big-endian over all bytes from offset 5, at offset 4 a mark, then `key=value` texts with a zero after
+  each, and one more zero at the end. The copy with the higher mark is used, `env` when both have the same. `odi`,
+  `docs/kb/rtl9601-uboot-env.md`.
+- `src/nijika/flash.c` writes the copy that is not in use with mark 1, reads it back, then writes 0 to the mark of the
+  other one, which needs no erase. So one good copy is there at each moment.
+- `sw_tryactive`: 2 is none. Any value but 0 and 2 starts slot 1.
 
 ## .image
 

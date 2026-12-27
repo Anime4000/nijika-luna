@@ -242,6 +242,7 @@ check "offload: which session goes to the switch" offload
 check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid
 check "nijika and webd as on the PC" python3 test/nijika.py qemu-mips-static build/rootfs/sbin/omcid -- \
 	qemu-mips-static build/rootfs/sbin/nijika
+check "boot slots and firmware update as on the PC" python3 test/flash.py qemu-mips-static build/rootfs/sbin/nijika
 
 # A change that nobody confirmed, and then a restart
 unconfirmed() {

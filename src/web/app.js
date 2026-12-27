@@ -5,6 +5,7 @@
 import * as status from './status.js';
 import * as service from './service.js';
 import * as config from './config.js';
+import * as flash from './flash.js';
 import * as halfbridge from './halfbridge.js';
 import * as about from './about.js';
 
@@ -14,6 +15,7 @@ export function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'style') e.style.cssText = v;	// the policy of the page refuses the attribute
     else if (v === true) e.setAttribute(k, '');
     else if (v !== false && v != null) e.setAttribute(k, v);
   }
@@ -52,7 +54,7 @@ const PAGES = {
     qos: ['QoS Mapper', service.qos], session: ['PPPoE Half-Bridge', halfbridge.status] },
   Network: { host: ['LAN Port', config.host], halfbridge: ['PPPoE Half-Bridge', config.halfBridge] },
   GPON: { auth: ['ONT Authentication', config.auth], ont: ['ONT Identity', config.ont] },
-  System: { password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License / Notice', about.license] },
+  System: { flash: ['Flash Layout', flash.layout], firmware: ['Firmware Update', flash.firmware], password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License / Notice', about.license] },
 };
 
 /* ---- notes above the page */

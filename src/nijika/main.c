@@ -17,7 +17,11 @@ static int usage(void)
 	     "  settings            Show all parameters\n"
 	     "  get <KEY>           Show a parameter\n"
 	     "  set <KEY> [value]   Set a parameter. No value: restore default\n"
-	     "  json <object>       JSON output: status, vlans, mib, settings, halfbridge");
+	     "  flash               Show firmware slots\n"
+	     "  flash update <file> Check an image and write it to the other slot\n"
+	     "  flash switch        Reboot into the other slot, one time\n"
+	     "  flash commit        Start the running slot at each boot\n"
+	     "  json <object>       JSON output: status, vlans, mib, settings, halfbridge, flash");
 	return 2;
 }
 
@@ -64,6 +68,8 @@ static int json(const char *what)
 		settings_json(&o);
 	else if (!strcmp(what, "halfbridge"))
 		half_bridge_json(&o);
+	else if (!strcmp(what, "flash"))
+		flash_json(&o);
 	else if (!strcmp(what, "vlans") && (mib_load() || true))
 		vlans_json(&o);
 	else if (!strcmp(what, "mib") && (mib_load() || true))
@@ -76,6 +82,53 @@ static int json(const char *what)
 	return 0;
 }
 
+static int flash(int argc, char **argv)
+{
+	static const char *const reboot[] = { "reboot", NULL };
+	const char *what = argc > 2 ? argv[2] : "", *error;
+
+	if (argc == 2)
+		return flash_print();
+	if (!strcmp(what, "update") && argc == 4) {
+		char *file = realpath(argv[3], NULL), *t;
+		int status;
+
+		error = flash_refused();
+		if (!file || error) {
+			fprintf(stderr, "%s\n", error ? error : "file not found");
+			free(file);
+			return 1;
+		}
+		/* A copy: the file of the user stays */
+		{
+			const char *const copy[] = { "cp", file, in_root(FIRMWARE), NULL };
+
+			status = run_program(copy);
+		}
+		free(file);
+		if (!status) {
+			file = strdup(in_root(FIRMWARE));
+			status = file ? flash_job(file, true) : 1;
+			free(file);
+			t = read_file("/var/run/nijika/flash.log", 16384);
+			fputs(t ? t : "", stdout);
+			free(t);
+		} else {
+			fprintf(stderr, "copy of the image failed\n");
+		}
+		return !!status;
+	}
+	if (argc != 3 || (strcmp(what, "switch") && strcmp(what, "commit")))
+		return -1;
+	error = !strcmp(what, "switch") ? flash_switch() : flash_commit();
+	if (error) {
+		fprintf(stderr, "%s\n", error);
+		return 1;
+	}
+	puts(!strcmp(what, "switch") ? "OK, reboot" : "OK");
+	return !strcmp(what, "switch") && !root_dir[0] ? run_program(reboot) : 0;
+}
+
 int main(int argc, char **argv)
 {
 	const char *me = strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0], *c;
@@ -84,6 +137,8 @@ int main(int argc, char **argv)
 
 	if (!strcmp(me, "webd"))
 		return web_main(argc, argv);
+	if (!strcmp(me, "nv"))
+		return nv_main(argc, argv);
 	/* For the tests: all files below this directory, and nothing is started again */
 	if (argc > 2 && !strcmp(argv[1], "-R")) {
 		root_dir = argv[2];
@@ -109,6 +164,13 @@ int main(int argc, char **argv)
 #endif
 	if (!strcmp(c, "webd"))
 		return web_main(argc - 1, argv + 1);
+	if (!strcmp(c, "nv"))
+		return nv_main(argc - 1, argv + 1);
+	if (!strcmp(c, "flash")) {
+		int rc = flash(argc, argv);
+
+		return rc < 0 ? usage() : rc;
+	}
 	if (!strcmp(c, "status") && argc == 2)
 		return status_print(), 0;
 	if (!strcmp(c, "vlan") && argc == 2)

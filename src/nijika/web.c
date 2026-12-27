@@ -23,6 +23,7 @@
 #include <sys/klog.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <syslog.h>
 #include <time.h>
@@ -35,7 +36,7 @@ enum { LISTEN = 4, CONNS = 8, REQUEST = 8192, SESSIONS = 4, SESSION_TIME = 1800,
 #else
 	TRIAL = 120,
 #endif
-	 FIELDS = 24 };
+	 FIELDS = 24, IMAGE = 4 << 20 };
 
 #define SETTINGS "/etc/config/nijika/settings"
 #define BEFORE "/etc/config/nijika/settings.before"
@@ -44,8 +45,11 @@ struct request {
 	char *method, *path, *body, *host, *origin, *cookie;
 	bool marked;		/* X-Nijika: a form of another page cannot send it */
 	size_t length;
+	bool image;		/* a firmware image: its bytes go to a file, not through the request */
+	size_t here;		/* of the body, that came with the head */
 };
-struct conn { int fd; char in[REQUEST + 1]; size_t got; struct out out; size_t sent; long long since; };
+struct conn { int up; size_t left;	/* the image that comes in, and how much of it is not here */
+	int fd; char in[REQUEST + 1]; size_t got; struct out out; size_t sent; long long since; };
 
 static struct conn conns[CONNS];
 static struct { char token[33]; long long used; } sessions[SESSIONS];
@@ -515,6 +519,107 @@ static void kernel_log(struct out *o)
 	free(p);
 }
 
+static void restart(struct out *o)
+{
+	static const char *const argv[] = { "reboot", NULL };
+
+	say(o, 200, NULL);
+	if (!root_dir[0] && detach()) {
+		sleep(1);
+		_exit(run_program(argv));
+	}
+}
+
+/* ---- a firmware image */
+
+static bool uploading(void)
+{
+	int i;
+
+	for (i = 0; i < CONNS; i++)
+		if (conns[i].fd >= 0 && conns[i].up > 0)
+			return true;
+	return false;
+}
+
+/* The check or the write goes on when this program ends. GET /api/flash tells how it is */
+static void firmware_job(bool write)
+{
+	char *file = strdup(in_root(FIRMWARE));
+
+	unlink(in_root("/var/run/nijika/flash.log"));
+	if (file && detach())
+		_exit(flash_job(file, write));
+	free(file);
+}
+
+static void firmware_write(struct out *o)
+{
+	char *log = read_file("/var/run/nijika/flash.log", 16384);
+	const char *no = uploading() ? "upload in progress" : flash_refused();
+
+	if (!no && (!log || !strstr(log, "\nchecked 0\n") || access(in_root(FIRMWARE), R_OK)))
+		no = "no checked image";
+	free(log);
+	say(o, no ? 409 : 200, no);
+	if (!no)
+		firmware_job(true);
+}
+
+/* The head is here: from now on the bytes go to the file */
+static void image_start(struct conn *c, struct request *r)
+{
+	char origin[64];
+	const char *no = NULL;
+	struct statvfs v;
+	int code = 409;
+
+	snprintf(origin, sizeof(origin), "http://%s", r->host);
+	if (!r->marked || !r->origin || strcmp(r->origin, origin))
+		code = 403, no = "origin check failed";
+	else if (session_of(r) < 0)
+		code = 401, no = "login required";
+	else if (!r->length || r->length > IMAGE)
+		code = 413, no = "invalid image size";
+	else if (uploading())
+		no = "upload in progress";
+	else
+		no = flash_refused();
+	if (!no) {
+		mkdir(in_root("/var/tmp"), 01777);
+		unlink(in_root(FIRMWARE));
+		if (statvfs(in_root("/var/tmp"), &v) || (unsigned long long)v.f_bavail * v.f_frsize < r->length + (512 << 10))
+			code = 500, no = "not enough memory";
+	}
+	if (!no) {
+		c->up = open(in_root(FIRMWARE), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+		if (c->up < 0)
+			c->up = 0, code = 500, no = "not enough memory";
+	}
+	if (no) {
+		say(&c->out, code, no);
+		return;
+	}
+	c->left = r->length;
+}
+
+static void image_bytes(struct conn *c, const char *p, size_t n)
+{
+	if (n > c->left)
+		n = c->left;
+	if (n && write(c->up, p, n) != (ssize_t)n) {
+		say(&c->out, 500, "not enough memory");
+		return;		/* drop() takes the file away */
+	}
+	c->left -= n;
+	if (c->left)
+		return;
+	close(c->up);
+	c->up = 0;
+	say(&c->out, 200, NULL);
+	firmware_job(false);
+}
+
 static void api(struct out *o, struct request *r)
 {
 	const char *what = r->path + 5;
@@ -595,13 +700,20 @@ static void api(struct out *o, struct request *r)
 				_exit(0);
 			}
 		} else if (!strcmp(what, "reboot")) {
-			static const char *const argv[] = { "reboot", NULL };
+			restart(o);
+		} else if (!strcmp(what, "flash/write")) {
+			firmware_write(o);
+		} else if (!strcmp(what, "flash/switch")) {
+			const char *no = uploading() ? "upload in progress" : flash_switch();
 
-			say(o, 200, NULL);
-			if (!root_dir[0] && detach()) {
-				sleep(1);
-				_exit(run_program(argv));
-			}
+			if (no)
+				say(o, 409, no);
+			else
+				restart(o);
+		} else if (!strcmp(what, "flash/commit")) {
+			const char *no = flash_commit();
+
+			say(o, no ? 409 : 200, no);
 		} else {
 			say(o, 404, "not found");
 		}
@@ -619,6 +731,8 @@ static void api(struct out *o, struct request *r)
 	} else if (!strcmp(what, "mib")) {
 		mib_load();
 		mib_json(&j);
+	} else if (!strcmp(what, "flash")) {
+		flash_json(&j);
 	} else if (!strcmp(what, "log")) {
 		kernel_log(o);
 		return;
@@ -651,21 +765,25 @@ static int parse(char *in, size_t got, struct request *r)
 			if (v)
 				return 400;
 			v = line + 15 + strspn(line + 15, " ");
-			if (!strspn(v, "0123456789") || strspn(v, "0123456789") > 6)
+			if (!strspn(v, "0123456789") || strspn(v, "0123456789") > 7)
 				return 400;
 			r->length = (size_t)atoi(v);
 		}
 		if (!strncasecmp(line, "Transfer-Encoding:", 18))
 			return 400;
 	}
-	if (head + r->length > REQUEST)
-		return 413;
-	if (got < head + r->length)
-		return 0;
-	in[head + r->length] = 0;
-	end[2] = 0;
+	r->image = !strncmp(in, "POST /api/firmware ", 19);
 	r->body = in + head;
-	if (strlen(r->body) != r->length)
+	r->here = got - head;
+	if (!r->image) {
+		if (head + r->length > REQUEST)
+			return 413;
+		if (got < head + r->length)
+			return 0;
+		in[head + r->length] = 0;
+	}
+	end[2] = 0;
+	if (!r->image && strlen(r->body) != r->length)
 		return 400;
 	next = strstr(in, "\r\n");
 	*next = 0;
@@ -723,7 +841,11 @@ static void handle(struct conn *c)
 		say(&c->out, code, "malformed request");
 	else if (!our_host(r.host))
 		say(&c->out, 403, "invalid host");
-	else if (!strncmp(r.path, "/api/", 5))
+	else if (r.image) {
+		image_start(c, &r);
+		if (c->up > 0)
+			image_bytes(c, r.body, r.here);
+	} else if (!strncmp(r.path, "/api/", 5))
 		api(&c->out, &r);
 	else if (strcmp(r.method, "GET"))
 		say(&c->out, 405, "method not allowed");
@@ -736,6 +858,10 @@ static void drop(struct conn *c)
 {
 	close(c->fd);
 	free(c->out.p);
+	if (c->up > 0) {	/* not all of the image came */
+		close(c->up);
+		unlink(in_root(FIRMWARE));
+	}
 	memset(c, 0, sizeof(*c));
 	c->fd = -1;
 }
@@ -832,6 +958,16 @@ int web_main(int argc, char **argv)
 				}
 				if ((got < 0 && errno != EAGAIN && errno != EINTR) || c->sent == c->out.n)
 					drop(c);
+				continue;
+			}
+			if (c->up > 0) {
+				got = recv(c->fd, c->in, REQUEST, MSG_DONTWAIT);
+				if (got > 0) {
+					c->since = now();
+					image_bytes(c, c->in, (size_t)got);
+				} else if (!got || (errno != EAGAIN && errno != EINTR)) {
+					drop(c);
+				}
 				continue;
 			}
 			got = recv(c->fd, c->in + c->got, REQUEST - c->got, MSG_DONTWAIT);

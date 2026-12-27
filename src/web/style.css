@@ -116,6 +116,16 @@ tr:last-child td { border-bottom: 0; }
 .field .row > select.short { flex-basis: 100px; }
 .field .me { font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: 11px; color: var(--mute); white-space: nowrap; }
 button.chip { padding: 2px 8px; margin: 0; }
+/* Flash: the partitions by their size, the small ones with room for the name */
+.flashmap { display: flex; gap: 3px; min-width: 640px; margin: 4px 0 12px; }
+.flashmap > div { flex: 1 1 58px; min-width: 0; padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--raise); overflow: hidden; }
+.flashmap strong, .flashmap span { display: block; font-size: 11px; white-space: nowrap; }
+.flashmap span { color: var(--mute); }
+.flashmap .run { border-color: var(--good); } .flashmap .slot { border-color: var(--accent); }
+.meter { height: 5px; margin-top: 4px; border-radius: 3px; background: var(--raise); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--accent); }
+.actions { margin: 12px 0 0; } .actions:empty { display: none; }
+.steps { margin: 0 0 10px; padding-left: 18px; } .warntext { color: var(--warn); }
 dialog { width: min(880px, calc(100vw - 24px)); max-height: 82vh; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); }
 dialog[open] { display: flex; flex-direction: column; gap: 10px; }
 dialog::backdrop { background: #0009; }

@@ -39,4 +39,8 @@ tick() {
 }
 [ -n "${NO_FIBRE:-}" ] || { tick & ticker=$!; }
 echo "http://127.0.0.1:$port"
+# The firmware update works on files in the temporary directory. TRIAL=1: the running slot is not committed
+python3 test/flash_files.py "$t"
+[ -z "${TRIAL:-}" ] || NIJIKA="qemu-mips-static build/cli.elf" python3 -c "import sys; sys.path.insert(0, 'test'); import flash_files as f; f.make(sys.argv[1], {'sw_commit': '1'})" "$t"
+export NIJIKA="qemu-mips-static $PWD/build/cli.elf"
 qemu-mips-static -0 webd build/cli.elf -R "$t" -l "127.0.0.1:$port" -w "$PWD/build/rootfs/www"

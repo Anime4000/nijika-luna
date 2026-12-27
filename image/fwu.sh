@@ -3,7 +3,7 @@
 #
 # Writes one boot slot of an M110.
 #
-#     fwu.sh <slot> <archive>
+#     fwu.sh <slot> <archive> [check]
 #
 # It runs in the directory where the archive is unpacked, on the stock firmware
 # and on this one. Facts: docs/hw/flash.md. The checks and the order of the writes
@@ -32,6 +32,7 @@ broken() {
 
 slot=$1
 tar=$2
+only=$3	# check: writes nothing
 case $slot in 0|1) ;; *) stop "usage: fwu.sh <0|1> <archive>" ;; esac
 [ -f "$tar" ] || stop "no file $tar"
 [ -f md5.txt ] || stop "no md5.txt in this directory"
@@ -89,6 +90,11 @@ check() {
 }
 check uImage $KERNEL_SIZE
 check rootfs $ROOTFS_SIZE
+echo "fwu: version: $(member fwu_ver)"
+if [ "$only" = check ]; then
+	echo "fwu: the image is right for slot $slot"
+	exit 0
+fi
 
 # U-Boot refuses a kernel that is erased or short. With the kernel first in the
 # erase and last in the write, a power cut never leaves a slot that starts.

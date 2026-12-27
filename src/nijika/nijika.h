@@ -6,13 +6,14 @@
  * out.c       text that grows, and JSON     settings.c  the table of settings
  * status.c    what the unit does now        mib.c       the OMCI entities and the VLANs
  * scan.c      PPPoE servers of each VLAN    web.c       HTTP, sign-in, the API
- * main.c      the commands
+ * flash.c     boot slots, firmware image       main.c      the commands
  */
 #ifndef NIJIKA_H
 #define NIJIKA_H
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 
 /* ---- out.c ---- */
 struct out { char *p; size_t n, room; bool failed; };
@@ -77,8 +78,20 @@ void scan_json(struct out *o);
 /* PADO: the names of the server and the service. False: another frame */
 bool pado_parse(const unsigned char *p, size_t n, const unsigned char *uniq, char *ac, char *service, size_t room);
 
+/* ---- flash.c ---- */
+#define FIRMWARE "/var/tmp/firmware.image"
+void flash_json(struct out *o);
+int flash_print(void);
+const char *flash_refused(void);	/* why no image can be written now. NULL: it can */
+bool flash_busy(void);
+int flash_job(const char *file, bool write);	/* checks the file, or writes it too. Its exit status */
+const char *flash_switch(void);		/* the other slot at the next start. NULL: done */
+const char *flash_commit(void);		/* the running slot at each start */
+int nv_main(int argc, char **argv);
+
 /* ---- web.c ---- */
 int web_main(int argc, char **argv);
 
+int wait_for(pid_t pid);			/* its exit status */
 int run_program(const char *const argv[]);	/* its exit status. No shell */
 #endif

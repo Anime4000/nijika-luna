@@ -173,9 +173,18 @@ long long uptime(void)
 	return s;
 }
 
-int run_program(const char *const argv[])
+int wait_for(pid_t pid)
 {
 	int status;
+
+	while (waitpid(pid, &status, 0) < 0)
+		if (errno != EINTR)
+			return -1;
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+int run_program(const char *const argv[])
+{
 	pid_t pid = fork();
 
 	if (!pid) {
@@ -187,10 +196,5 @@ int run_program(const char *const argv[])
 		execvp(argv[0], (char *const *)(uintptr_t)argv);
 		_exit(127);
 	}
-	if (pid < 0)
-		return -1;
-	while (waitpid(pid, &status, 0) < 0)
-		if (errno != EINTR)
-			return -1;
-	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+	return pid < 0 ? -1 : wait_for(pid);
 }
