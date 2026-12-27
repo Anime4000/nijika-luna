@@ -171,8 +171,15 @@ static void take(const struct answer *a)
 {
 	int same = lease.pd.len == a->pd.len && !memcmp(&lease.pd.addr, &a->pd.addr, 16);
 	char text[INET6_ADDRSTRLEN];
+	struct answer old;
 
+	old = lease;
 	lease = *a;
+	/* A renewal may leave them out. Without them the server for the router starts again. */
+	if (same && !lease.dns_count) {
+		memcpy(lease.dns, old.dns, sizeof(lease.dns));
+		lease.dns_count = old.dns_count;
+	}
 	bound = now_ms();
 	/* RFC 8415, 14.2: the client decides when the server does not */
 	if (!lease.t1 || !lease.t2 || lease.t2 > lease.pd.valid) {

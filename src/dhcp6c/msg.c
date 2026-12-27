@@ -139,6 +139,24 @@ static void ia_pd(struct answer *a, const uint8_t *d, size_t len, uint32_t iaid)
 	}
 }
 
+/* Name servers go on to the router, which cannot reach a link-local address of this link */
+static void name_servers(struct answer *a, const uint8_t *d, size_t l)
+{
+	struct in6_addr s;
+	int i;
+
+	for (; l >= 16 && a->dns_count < DNS_MAX; l -= 16, d += 16) {
+		memcpy(&s, d, 16);
+		if (IN6_IS_ADDR_UNSPECIFIED(&s) || IN6_IS_ADDR_LOOPBACK(&s) ||
+		    IN6_IS_ADDR_LINKLOCAL(&s) || IN6_IS_ADDR_MULTICAST(&s))
+			continue;
+		for (i = 0; i < a->dns_count && memcmp(&a->dns[i], &s, 16); i++)
+			;
+		if (i == a->dns_count)
+			a->dns[a->dns_count++] = s;
+	}
+}
+
 int msg_parse(const uint8_t *in, size_t len, uint32_t xid, const struct duid *client,
 	      uint32_t iaid, struct answer *a)
 {
@@ -175,8 +193,7 @@ int msg_parse(const uint8_t *in, size_t len, uint32_t xid, const struct duid *cl
 			ia_pd(a, d, l, iaid);
 			break;
 		case O_DNS:
-			for (; l >= 16 && a->dns_count < DNS_MAX; l -= 16, d += 16)
-				memcpy(&a->dns[a->dns_count++], d, 16);
+			name_servers(a, d, l);
 			break;
 		}
 	}

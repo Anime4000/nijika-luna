@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `dhcp6c`: name servers that a router cannot reach are left out, and a renewal without name servers keeps the ones
+  before. On an M110 a router behind the unit reached the Internet over IPv6, with name servers from
+  `HALF_BRIDGE_DNS`.
+- `tools/router-test.sh`: IPv6 name servers, Internet over IPv6, and the time until another router has answers.
 - PPPoE Half-Bridge: IPv6 in the routing engine. On an M110 920 Mbit/s up and 863 down, before 83 and 85 over the
   CPU. The IPv6 route table of the RTL9602C and its fields are in `docs/hw/l34.md`.
   The router test passes from the flash, with 898 up and 813 down.

@@ -69,6 +69,16 @@ mtu=$(sed 's/.*mtu=\([0-9]*\).*/\1/' "$t/lease1")
 case $mtu in ''|*[!0-9]*) mtu=1500 ;; esac
 
 check "ping the unit, $gw" n ping -c 3 -i 0.2 -W 1 "$gw"
+# The engine can still have the router before this one. The service looks every 2 s.
+answered() {
+	local from now
+	from=$(date +%s%3N)
+	until n ping -c 1 -W 0.2 1.1.1.1; do [ $(($(date +%s%3N) - from)) -lt 3000 ] || return 1; done
+	now=$(date +%s%3N)
+	echo "first answer after $((now - from)) ms"
+}
+check "the Internet answers a new router within 3 s" answered
+tail -n 1 "$t/out"
 check "ping the Internet, 1.1.1.1" n ping -c 5 -i 0.2 -W 2 1.1.1.1
 # To the PC when it is there: the Internet of a lab can have a smaller MTU
 check "$mtu bytes without fragments" n ping -c 5 -i 0.2 -W 2 -M "do" -s $((mtu - 28)) "${peer:-1.1.1.1}"
@@ -169,11 +179,67 @@ fi
 # of the prefix is the one of this router.
 cat >"$t/lease6" <<'X'
 #!/bin/sh
-[ -z "$ipv6prefix" ] || echo "$ipv6prefix" >"$OUT"
+[ -z "$ipv6prefix" ] || { echo "$ipv6prefix" >"$OUT"; echo "$dns" >"$OUT.dns"; }
 X
 chmod 755 "$t/lease6"
-dhcp6() { rm -f "$t/$1"; n env OUT="$t/$1" busybox udhcpc6 -i hb0 -n -q -f -t 5 -T 2 -d -r no -s "$t/lease6" && [ -s "$t/$1" ]; }
+dhcp6() { rm -f "$t/$1"; n env OUT="$t/$1" busybox udhcpc6 -i hb0 -n -q -f -t 5 -T 2 -d -r no -O dns -s "$t/lease6" && [ -s "$t/$1" ]; }
 ra() { for _ in 1 2 3 4 5 6 7 8; do n ip -6 route show default | grep -q 'via fe80::1 ' && return 0; sleep 1; done; return 1; }
+# The name servers in the router advertisement (RFC 8106), one line
+rdnss() {
+	n python3 - <<'X'
+import socket, struct, time
+s = socket.socket(socket.AF_INET6, socket.SOCK_RAW, socket.IPPROTO_ICMPV6)
+s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 255)
+on = socket.if_nametoindex("hb0")
+end = time.time() + 8
+while time.time() < end:
+    s.sendto(struct.pack(">BBHI", 133, 0, 0, 0), ("ff02::2", 0, 0, on))
+    s.settimeout(2)
+    try:
+        while True:
+            m, a = s.recvfrom(1500)
+            if m[0] != 134 or a[0].split("%")[0] != "fe80::1":
+                continue
+            o, found = m[16:], []
+            while len(o) >= 8 and o[1]:
+                if o[0] == 25:
+                    found += [socket.inet_ntop(socket.AF_INET6, o[i:i + 16]) for i in range(8, o[1] * 8, 16)]
+                o = o[o[1] * 8:]
+            print(*found)
+            raise SystemExit(0)
+    except socket.timeout:
+        pass
+raise SystemExit(1)
+X
+}
+# An AAAA question to this server over IPv6: prints the first address of the answer
+ask6() { # ask6 <server> <name>
+	n python3 - "$1" "$2" "$own6" <<'X'
+import socket, struct, sys
+server, name, own = sys.argv[1:]
+q = struct.pack(">6H", 0x4e4c, 0x100, 1, 0, 0, 0) + b"".join(bytes([len(x)]) + x.encode() for x in name.split(".")) + b"\0\0\x1c\0\1"
+s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+s.bind((own, 0))
+s.settimeout(2)
+for _ in range(3):
+    s.sendto(q, (server, 53))
+    try:
+        m = s.recv(1500)
+    except socket.timeout:
+        continue
+    p = len(q)
+    for _ in range(struct.unpack(">H", m[6:8])[0]):
+        while m[p] and m[p] < 0xc0:
+            p += m[p] + 1
+        p += 2 if m[p] else 1
+        kind, _, _, size = struct.unpack(">HHIH", m[p:p + 10])
+        if kind == 28:
+            print(socket.inet_ntop(socket.AF_INET6, m[p + 10:p + 26]))
+            sys.exit(0)
+        p += 10 + size
+sys.exit("no answer from " + server)
+X
+}
 own6="" peer6=""
 if ra; then
 	echo "ok    IPv6: default route to the unit, fe80::1"
@@ -186,6 +252,29 @@ if ra; then
 	check "SSH of the unit is closed over IPv6" no n timeout 2 bash -c "exec 3<>/dev/tcp/fe80::1%hb0/22"
 else
 	echo "skip  IPv6: no router advertisement from the unit"
+fi
+# The Internet over IPv6. A lab server without a way out has none: skipped, not passed.
+if [ -n "$own6" ]; then
+	# busybox writes each address in full
+	dns6=$(python3 -c 'import ipaddress, sys; print(*[ipaddress.ip_address(x) for x in sys.argv[1].split()])' "$(cat "$t/prefix1.dns")")
+	if [ -n "$dns6" ]; then
+		echo "name servers by DHCPv6: $dns6"
+		# shellcheck disable=SC2016 # for the inner shell
+		check "IPv6: the same name servers in the router advertisement" sh -c '[ "$1" = "$2" ]' x "$(rdnss)" "$dns6"
+		for d in $dns6; do check "IPv6: the name server $d answers" ask6 "$d" speed.cloudflare.com; done
+	else
+		echo "skip  IPv6 name servers: the unit gives none"
+	fi
+	if n ping -6 -I "$own6" -c 3 -i 0.3 -W 2 2606:4700:4700::1111 >/dev/null 2>&1; then
+		echo "ok    IPv6: ping the Internet, 2606:4700:4700::1111"
+		a=$(ask6 "${dns6%% *}" $host 2>/dev/null)
+		[ -n "$a" ] || a=$(getent ahostsv6 $host | awk 'NR == 1 { print $1 }')
+		check "IPv6: a web server, 20 MB by HTTPS" n curl -6 -sS -m 25 --interface "$own6" --resolve "$host:443:[$a]" -o /dev/null \
+			-w '%{size_download} bytes, %{speed_download} bytes/s, from %{remote_ip}\n' "https://$host/__down?bytes=20000000"
+		cat "$t/out"
+	else
+		echo "skip  IPv6 Internet: no answer from 2606:4700:4700::1111"
+	fi
 fi
 if [ -n "$own6" ] && [ -n "$peer" ]; then
 	on=$(ip -4 -o addr show to "$peer" | awk '{ print $2; exit }')

@@ -51,6 +51,10 @@ def prefix(p="fd00:1:2::/56", pref=100, valid=200, more=b""):
     return opt(26, struct.pack(">IIB", pref, valid, int(n)) + ipaddress.ip_address(addr).packed + more)
 
 
+def dns(*servers):
+    return opt(23, b"".join(ipaddress.ip_address(x).packed for x in servers))
+
+
 def ia(*inner, t1=50, t2=80, iaid=1):
     return opt(25, struct.pack(">III", iaid, t1, t2) + b"".join(inner))
 
@@ -116,7 +120,7 @@ def normal():
     o = dict(options(m[4:]))
     check("Solicit: DUID, IA_PD with a hint of /56, name servers asked", m[0] == SOLICIT and o[1] == DUID and
           o[25] == struct.pack(">III", 1, 0, 0) + prefix("::/56", 0, 0) and o[6] == b"\0\x17" and 2 not in o)
-    good = ia(prefix()), opt(23, ipaddress.ip_address("fd00::53").packed * 2)
+    good = ia(prefix()), dns("fd00::53", "fd00::53", "2001:db8::53")
     c.answer(m, ADVERTISE, *good)
     q = c.get(REQUEST)
     o = dict(options(q[4:]))
@@ -124,7 +128,7 @@ def normal():
     check("no file before the Reply", c.state(False) is None)
     c.answer(q, REPLY, *good)
     f, now = c.state(), time.time()
-    check("the file", f["PD"] == "fd00:1:2::/56" and f["DNS"] == "fd00::53 fd00::53" and
+    check("the file", f["PD"] == "fd00:1:2::/56" and f["DNS"] == "fd00::53 2001:db8::53" and
           abs(int(f["PREF"]) - now - 100) < 3 and abs(int(f["VALID"]) - now - 200) < 3, f)
     t = time.time()
     m = c.get(RENEW, 60)
@@ -256,7 +260,29 @@ def rubbish():
     c.end()
 
 
-for test in (normal, loss, choice, wrong, rubbish):
+def servers():
+    c = Client()
+    f = c.bound(ia(prefix(), t1=5, t2=80), dns("::", "::1", "fe80::1", "ff02::1", "fd00::1"),
+                dns("fd00::2", "fd00::3", "fd00::4", "fd00::5"), opt(23, bytes(15)))
+    check("name servers: four that a router can reach", f["DNS"] == "fd00::1 fd00::2 fd00::3 fd00::4", f)
+    c.answer(c.get(RENEW), REPLY, ia(prefix(), t1=5, t2=80))
+    time.sleep(.05)
+    check("a renewal without them keeps them", c.state()["DNS"] == f["DNS"])
+    c.answer(c.get(RENEW), REPLY, ia(prefix(), t1=5, t2=80), dns("fd00::9"))
+    time.sleep(.05)
+    check("a renewal with others changes them", c.state()["DNS"] == "fd00::9")
+    c.answer(c.get(RENEW), REPLY, ia(prefix("fd00:1:9::/56")))
+    time.sleep(.05)
+    check("another prefix without them: none", c.state()["DNS"] == "")
+    c.end()
+
+    c = Client()
+    f = c.bound(ia(prefix()))
+    check("a server without name servers", f["DNS"] == "" and f["PD"] == "fd00:1:2::/56")
+    c.end()
+
+
+for test in (normal, servers, loss, choice, wrong, rubbish):
     test()
 print(f"dhcp6c: {passed} passed, {failed} failed")
 sys.exit(failed > 0)

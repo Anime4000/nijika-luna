@@ -120,7 +120,7 @@ M110, 2026-12-27, kernel and programs in the RAM, log `log/v6a-20261227.txt`.
 | Renewal | with a test build whose second lasts 1 ms: one Renew after 43 s, answered, the lifetime moved |
 | Name servers | this server gives none in DHCPv6 |
 
-The client has 34 checks on the PC with a server made for it (`test/dhcp6c.py`): loss, Rebind, end of the
+The client has 41 checks on the PC with a server made for it (`test/dhcp6c.py`): loss, Rebind, end of the
 lifetime, choice of a server, wrong answers and 3000 broken messages, with the sanitizers.
 
 ## Results of the steps 3 and 4
@@ -152,7 +152,7 @@ fd4e:1a5c:500::1 as an address to ping.
 - Two services that set firewall rules at once did not wait for each other, `ip6tables` just failed. All
   calls wait now, for IPv4 too.
 - `ip` of busybox does not know `nodad`, so `fe80::1` was missing at first. The adapter sets it another way.
-- Not tested: name servers. This server gives none by DHCPv6, so the router needs another source for them.
+- Name servers: this server gives none by DHCPv6. See "Name servers and the Internet".
 
 ## Results of step 5
 
@@ -238,4 +238,30 @@ More cases, same unit and day, kernel from the RAM and the service started by ha
 - In some short tests the router sent its packets to a wrong gateway, left from an advertisement that came through
   before the fix. Its own counter shows that they never went to this unit.
 
-After that: Internet over IPv6 in the lab, then the Unifi line.
+## Name servers and the Internet
+
+The name servers of the DHCPv6 answer go to the router, in DHCPv6 and in the router advertisement. The client
+leaves out what a router cannot reach (link-local, multicast, `::`, `::1`) and what is there twice, and takes 4 at
+most. A renewal without name servers keeps the ones before. IPv6 addresses in `HALF_BRIDGE_DNS` replace those of the
+ISP; with IPv4 addresses only, the IPv6 ones of the ISP stay. Without any, the router uses those of IPv4.
+
+M110, 2026-12-27, image `d0eb611` from slot 0, the new client from the RAM, 1500 bytes, engine on. The lab server
+gives no IPv6 name servers, so two public ones were in `HALF_BRIDGE_DNS`. The server translates the lab prefix to its
+own public address. Log: `log/router-test-ipv6dns-20261227.txt`.
+
+| Case | Result |
+|---|---|
+| Name servers | both in DHCPv6 and in the router advertisement, the same |
+| AAAA question to each, over IPv6 | both answer |
+| Ping of 2606:4700:4700::1111 | answered |
+| 20 MB by HTTPS over IPv6 | 648 Mbit/s |
+
+One check of that run failed, for IPv4: 5 pings in the first second of the router had no answer. The engine still had
+the MAC address of the router before it. The service looks every 2 s and changed it 1 s after the DHCP lease. So
+another router has no answers for 2 s at most. `tools/router-test.sh` measures that time now, and more than 3 s fail.
+This new check did not run on the unit yet.
+
+**Not tested: name servers that come from the server of the session.** Only the test on the PC has them
+(`test/dhcp6c.py`).
+
+After that: the Unifi line.
