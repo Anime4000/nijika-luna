@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Under the Hood**, from the PON card of Device Status: the way of the traffic through the device, live, as bridge or as PPPoE Half-Bridge, by the switch
+  or by the CPU, what is taken off a frame, and the data of each part: optics with the limits of the module, PLOAM, OMCI with the classes
+  that are not known, queues, SerDes, interrupts. The arrangement follows the drawing of openpon.org.
+- System > Advanced: the upstream P-bit is a list of the VLANs of the OLT with a value for each. Auto knows the voice VLAN of Unifi: 400 with 4, only on a line with
+  209, 400 and 500.
+- PLOAM password and LOID password are shown as text: they are bound to the port of the OLT. The report still masks them. The page tells ASCII or HEX.
+- PPPoE discovery runs by itself one time for the VLANs of an OLT, with the Half-Bridge on too.
+- VLAN Status: both light values have the same distance to the line.
 - P-bit up without a setting: when the mapper or the filter of the OLT has a place for one P-bit only, a VLAN gets that one. `VLAN_PBIT` and
   the VLAN rules of the OLT come first. Tested on the PC only.
 - QoS Mapper: a queue priority that the OLT did not write has the mark "ONU default". The Topology page leaves it out.

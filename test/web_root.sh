@@ -18,7 +18,7 @@ cp image/fwu.sh "$to/usr/libexec/nijika/"
 printf 'root::0:0:99999:7:::\n' >"$to/etc/shadow"
 printf 'HALF_BRIDGE=%s\nPPPOE_VLAN=500\nPPPOE_USER=user@isp.example\nPPPOE_PASSWORD=not-a-real-one\nONT_PRESET=dpn-fx3060v\n' \
 	"${HALF_BRIDGE:-on}" >"$to/etc/config/nijika/settings"
-"$@" -r -b -s "$to/etc/config/nijika/settings" -p "$to/proc" -m "$to/var/run/omcid.mib" \
+"$@" -r -b -s "$to/etc/config/nijika/settings" -p "$to/proc" -m "$to/var/run/omcid.mib" -q "$to/var/run/omcid.stats" \
 	<"test/fixtures/omci-$session.txt" 2>/dev/null | grep -vE '^[0-9a-f]{96}$' >"$to/var/run/omcid.bridge" || true
 # The leases of the router end some time after now: the files have the time of the PC
 soon=$(($(date +%s) + 270))
@@ -30,3 +30,5 @@ printf 'attempt 1\nlight %s000\no5 %s412\ndark -1\nlost 1\nhighest 5\nin_o5 1\nb
 cp test/fixtures/ponlog.txt "$to/var/run/nijika/ponlog.first"
 # The vendor of the OLT is masked in the recording
 sed -i 's/^\(131\/0x0000 OLT-G[^:]*:\) 00000000/\1 414c434c/' "$to/var/run/omcid.mib"
+# Made up: a class that this ONT does not have
+[ ! -e "$to/var/run/omcid.stats" ] || echo 'me 1024 fake 3 0 0 -' >>"$to/var/run/omcid.stats"

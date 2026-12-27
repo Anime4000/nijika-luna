@@ -66,10 +66,14 @@ export async function host(page) {
     card('Ports', field(by.HOST_MODE), field(by.HOST_PAUSE)));
 }
 
+/* Up to 10 characters go to the OLT as they are, 20 hex digits as their 10 bytes */
+const formatOf = v => !v ? 'Factory value' : /^[0-9a-fA-F]{20}$/.test(v) ? 'HEX, 10 bytes' : v.length <= 10 ? `ASCII, ${v.length} characters` : 'Invalid length';
 export async function auth(page) {
-  const [{ by }, st] = await Promise.all([settings(), api('status')]);
+  const [{ by }, st] = await Promise.all([settings(), api('status')]), chip = el('span', { class: 'chip' }, formatOf(by.GPON_PLOAM_PASSWD.value));
+  const ploam = field(by.GPON_PLOAM_PASSWD, { after: [chip] });
+  ploam.querySelector('input').addEventListener('input', ev => { chip.textContent = formatOf(ev.target.value); });
   page.append(...head('ONT Authentication', 'This page is used to configure the ONU authentication: serial number, PLOAM password (SLID) and LOID.'), ...tabs([
-    ['SN / PLOAM', card(null, field(by.GPON_SN, { placeholder: st.ont.serial }), field(by.GPON_PLOAM_PASSWD))],
+    ['SN / PLOAM', card(null, field(by.GPON_SN, { placeholder: st.ont.serial }), ploam)],
     ['LOID', card(null, field(by.LOID), field(by.LOID_PASSWD))]]));
 }
 
@@ -178,11 +182,42 @@ function forwardOperation(s, mib) {
       rest.map(id => el('tr', {}, el('td', {}, hex4(id)), el('td', {}, 'Not provisioned'), el('td', {}, '-'), el('td', {}, pick(id)))))) : el('p', {}, 'No VLAN filter provisioned by the OLT.'));
 }
 
+/* One row for each VLAN of the OLT, and for each one that has a value and is not there now */
+function upstreamPbit(s, j) {
+  const set = new Map((s.value || '').split(',').filter(Boolean).map(x => x.split(':').map(Number))), body = el('tbody');
+  const live = new Map(j.marks.filter(([, , from]) => from !== 'setting').map(([vid, pri, from]) => [vid, `Auto (${pri}, ${from})`]));
+  const save = () => {
+    const v = [...set].sort(([a], [b]) => a - b).map(([vid, p]) => `${vid}:${p}`).join(',');
+    change(s, v === (s.value || '') ? undefined : v);
+  };
+  const list = () => {
+    const vids = [...new Set([...j.vlans.map(v => v.vid), ...set.keys()])].sort((a, b) => a - b);
+    body.replaceChildren(...vids.map(vid => {
+      const session = vid === j.half_bridge_vlan;
+      const p = el('select', { 'aria-label': `P-bit of VLAN ${vid}`, disabled: session, onchange: () => { if (p.value === '') set.delete(vid); else set.set(vid, +p.value); save(); } },
+        el('option', { value: '' }, live.get(vid) || 'Auto (as sent by router)'), [0, 1, 2, 3, 4, 5, 6, 7].map(n => el('option', { value: n }, String(n))));
+      p.value = set.has(vid) ? String(set.get(vid)) : '';
+      return el('tr', {}, el('td', {}, vid), el('td', {}, p), el('td', {}, session ? 'PPPoE Half-Bridge session, 0' : j.vlans.some(v => v.vid === vid) ? 'Provisioned by OLT' : 'Not provisioned'));
+    }));
+  };
+  const more = el('input', { inputmode: 'numeric', placeholder: 'VLAN ID', 'aria-label': 'VLAN ID', size: 8 });
+  const add = el('button', { type: 'button', onclick: () => {
+    const vid = +more.value;
+    if (!/^\d+$/.test(more.value) || vid < 1 || vid > 4094 || set.size >= 8) return;
+    if (!set.has(vid)) set.set(vid, 0);
+    more.value = '';
+    list(); save();
+  } }, 'Add');
+  list();
+  return card('Upstream P-bit (802.1p)', el('p', { class: 'mute' }, 'Priority of upstream frames per VLAN, set by the device. Auto: value of the OLT or of a known ISP, else as sent by the router.'),
+    el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['VLAN ID', 'P-bit', 'State'].map(t => el('th', {}, t)))), body)), el('p', { class: 'row' }, more, ' ', add));
+}
+
 export async function advanced(page) {
-  const [{ by }, m] = await Promise.all([settings(), api('mib').catch(() => ({ entities: [] }))]);
+  const [{ by }, m, j] = await Promise.all([settings(), api('mib').catch(() => ({ entities: [] })), api('vlans')]);
   page.append(...head('Advanced', 'This page is used to configure the OMCI compatibility, the upstream P-bit and the LAN discovery.'),
     card('OMCI', field(by.OMCI_FAKE_OK), field(by.OMCI_OLT), field(by.OMCI_REBOOT)),
-    card('802.1p', field(by.VLAN_PBIT, { placeholder: '400:4' })),
+    upstreamPbit(by.VLAN_PBIT, j),
     forwardOperation(by.OMCI_FWDOP, new Mib(m.entities)),
     card('LAN Discovery', field(by.NEIGHBOR)));
 }

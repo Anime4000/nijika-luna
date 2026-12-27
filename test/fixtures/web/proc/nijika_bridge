@@ -1,0 +1,22 @@
+calls 3449
+changes 4
+queues_waiting 0
+queue 0 tcont 2 weight 1
+queue 1 tcont 3 weight 1
+queue 2 tcont 4 weight 1
+queue 3 tcont 0 weight 1
+queue 4 tcont 1 weight 1
+queue 5 tcont 2 weight 0
+up 0 gem 264 queue 0
+up 1 gem 283 queue 1
+up 2 gem 285 queue 2
+up 3 gem 263 queue 3
+up 4 gem 284 queue 4
+up 31 gem 264 queue 5
+down 0 gem 264 type 2
+down 1 gem 283 type 2
+down 2 gem 285 type 2
+down 3 gem 2046 type 2
+down 4 gem 263 type 2
+down 5 gem 284 type 2
+down 6 gem 2047 type 3

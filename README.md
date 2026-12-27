@@ -31,6 +31,7 @@ No vendor binaries.
 | PPPoE Discovery | PADI on each VLAN. The active session is not affected |
 | LAN Port | 1000BASE-X, HiSGMII and 2500BASE-X. Automatic SerDes mode detection or fixed mode |
 | LAN Discovery | MNDP and LLDP. The IP address is shown in WinBox and in LLDP neighbor lists |
+| Under the Hood | Live traffic path in bridge and Half-Bridge mode, optical limits, OMCI statistics with unknown ME, queues, SerDes |
 | PON Logger | ONU state, PLOAM, OMCI and optical events, troubleshooting report with masked personal data |
 | Firmware Update | Dual image, trial boot, automatic return to the committed slot after a failed boot |
 | Management | Web UI, SSH, `nijika` CLI |

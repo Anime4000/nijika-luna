@@ -2,11 +2,42 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
-# Looks once for PPPoE servers, when the OLT has set up its VLANs. Not with the Half-Bridge on: its
-# VLAN is known then, and a server gets no question that nobody asked for.
+# Looks for PPPoE servers one time, when the OLT has set up its VLANs, and again when it gives other ones: the
+# fibre can go to another OLT. With the Half-Bridge on, after its session is up.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+run=/var/run/nijika
 until [ -S /dev/log ] && [ -c /dev/nijika_omci ]; do sleep 5; done
-mkdir -p /var/run/nijika
-if ! grep -qx 'HALF_BRIDGE=on' /etc/config/nijika/settings 2>/dev/null; then
-	nijika scan once >/dev/null 2>&1 && logger -t scan "PPPoE scan: $(grep -c server /var/run/nijika/scan) servers"
-fi
+mkdir -p $run
+
+pon() { # state and secs: how long the MAC is in it
+	state="" secs=0
+	while read -r k v; do
+		case $k in state) state=$v ;; state_seconds) secs=$v; break ;; esac
+	done 2>/dev/null </proc/nijika_pon
+}
+vlans() { nijika json vlans 2>/dev/null | sed -n 's/.*"scan_vlans":\[\([0-9,]*\)\].*/\1/p'; }
+settled() { # the OLT may still write its MIB, and the session goes first
+	n=0
+	while [ $n -lt 12 ]; do
+		n=$((n + 1))
+		sleep 5
+		[ $n -lt 4 ] || [ -e $run/session ] || grep -qx 'HALF_BRIDGE=on' /etc/config/nijika/settings 2>/dev/null || return
+		[ $n -lt 4 ] || [ ! -e $run/session ] || return
+	done
+}
+seen="" before=0
+while :; do
+	pon
+	if [ "$state" = O5 ] && { [ -z "$seen" ] || [ "$secs" -lt "$before" ]; }; then
+		settled
+		list=$(vlans)
+		if [ -n "$list" ] && [ "$list" != "$seen" ] && nijika scan once >/dev/null 2>&1; then
+			seen=$list
+			logger -t scan "PPPoE scan: $(grep -c server $run/scan) servers"
+		fi
+		pon
+	fi
+	# Without O5 the next one is new, however long it lasts already
+	[ "$state" = O5 ] && before=$secs || before=999999999
+	sleep 10
+done

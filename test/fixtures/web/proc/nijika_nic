@@ -1,0 +1,7 @@
+irq_entries 25309
+napi_polls 23968
+rx_taken 24680
+rx_pon 3815
+rx_pon_dropped 119
+omci_ring 0
+rx_missed 0

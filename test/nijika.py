@@ -156,6 +156,23 @@ check('discovery: nothing to try when not all pass', tries() == (False, []) and 
 unit('unifi')
 queues = {e[1]: e for e in json.loads(cli('json', 'mib'))['entities'] if e[0] == 277}
 check('mib: what the OLT wrote, and the priority of the queue is not in it', {q[4] for q in queues.values()} == {0, 0x0300} and all(len(q[2]) == 16 for q in queues.values()), {hex(k): hex(q[4]) for k, q in queues.items() if q[4]})
+check('vlans: the P-bit and who wants it', json.loads(cli('json', 'vlans'))['marks'] == [[400, 4, 'Unifi']], json.loads(cli('json', 'vlans'))['marks'])
+h = json.loads(cli('json', 'hood'))
+check('hood: what the OLT asked', h['omci']['requests'] == 355 and h['omci']['failed'] == 8 and sum(n for _, n in h['omci']['types']) == 355 and
+      {c['answer'] for c in h['omci']['classes']} == {'known', 'fake'} and [c['class'] for c in h['omci']['classes'] if c['answer'] == 'fake'] == [1024], h['omci'])
+m = h['module']
+check('hood: the module and its limits', m['vendor'] == 'EXAMPLE OPTICS' and m['limits']['temperature_mc'] == [95000, -45000, 90000, -40000] and m['limits']['supply_uv'][2:] == [3500000, 3100000] and
+      m['limits']['rx_nw'][3] == 1600 and m['internal'], m)
+check('hood: the drivers, and no identity', h['bridge']['queues'][5] == [5, 2, 0] and ['nijika-gpon', 5514] in h['irqs'] and h['pon']['laser_driver'] == '0x6a' and not {'serial', 'password'} & set(h['pon']), h['pon'])
+for f in ('proc/nijika_module', 'proc/nijika_bridge', 'proc/interrupts', 'var/run/omcid.stats'):
+    with open(f'{R}/{f}', 'rb') as x:
+        data = x.read()
+    for bad in (b'', data[:len(data) // 2], b'a0 zz\na2 \n', bytes(range(1, 256)) * 4):
+        with open(f'{R}/{f}', 'wb') as x:
+            x.write(bad)
+        check(f'hood: a damaged {f}', json.loads(cli('json', 'hood')) is not None)
+    with open(f'{R}/{f}', 'wb') as x:
+        x.write(data)
 os.unlink(R + '/var/run/omcid.mib')
 check('no data yet', json.loads(cli('json', 'vlans')) and json.loads(cli('json', 'mib')) == {'entities': []})
 shutil.rmtree(R + '/proc')

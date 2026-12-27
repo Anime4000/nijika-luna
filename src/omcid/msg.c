@@ -5,6 +5,7 @@
  * uses it only when the ONU2-G of the ONT says so. */
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "omcid.h"
 
 enum {	/* types */
@@ -455,6 +456,60 @@ static const char *type_name(int type)
 	return type < (int)(sizeof(names) / sizeof(names[0])) && names[type] ? names[type] : "type";
 }
 
+/* What the OLT asked since the start of this program */
+enum { KNOWN, FAKED, REFUSED };
+static struct { u32 requests, repeated, extended, failed, resets, by_type[32]; long last; } stats;
+static struct seen { u16 class; u8 how, result; u32 n, failed; } seen[96];
+
+static void count(u16 class, bool entity, bool known, bool fake, int type, u8 result, bool ext)
+{
+	struct timespec t;
+	struct seen *s;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	stats.last = (long)t.tv_sec;
+	stats.requests++;
+	stats.by_type[type]++;
+	stats.extended += ext;
+	stats.resets += type == RESET;
+	/* These answers begin with a number and not with a result */
+	if (type == UPLOAD || type == UPLOAD_NEXT || type == ALARMS || type == ALARMS_NEXT)
+		result = OK;
+	stats.failed += result != OK;
+	if (!entity)
+		return;
+	for (s = seen; s < seen + sizeof(seen) / sizeof(seen[0]) && s->n; s++)
+		if (s->class == class)
+			break;
+	if (s == seen + sizeof(seen) / sizeof(seen[0]))
+		return;
+	s->class = class;
+	s->how = known ? KNOWN : fake ? FAKED : REFUSED;
+	s->n++;
+	if (result != OK) {
+		s->failed++;
+		s->result = result;
+	}
+}
+
+void omci_stats(FILE *f)
+{
+	static const char *const how[] = { "known", "fake", "refused" };
+	const struct seen *s;
+	int i;
+
+	fprintf(f, "requests %u\nrepeated %u\ndropped %u\nextended %u\nfailed %u\nresets %u\nlast %ld\n", stats.requests,
+		stats.repeated, omci_dropped, stats.extended, stats.failed, stats.resets, stats.last);
+	for (i = 0; i < 32; i++)
+		if (stats.by_type[i])
+			fprintf(f, strcmp(type_name(i), "type") ? "type %u %s\n" : "type %u %s-%d\n", stats.by_type[i], type_name(i), i);
+	for (s = seen; s < seen + sizeof(seen) / sizeof(seen[0]) && s->n; s++) {
+		const struct class *c = s->how == KNOWN ? class_find(s->class) : NULL;
+
+		fprintf(f, "me %u %s %u %u %u %s\n", s->class, how[s->how], s->n, s->failed, s->result, c ? c->name : "-");
+	}
+}
+
 void omci_input(const u8 *msg, size_t len, send_fn *send)
 {
 	static u8 rsp[OMCI_MAX];
@@ -508,6 +563,7 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 	if (type == CREATE || type == DELETE || type == SET || type == SET_TABLE)
 		for (i = 0; i < 4; i++)
 			if (last[i].req_len == len && !memcmp(last[i].req, msg, len)) {
+				stats.repeated++;
 				if (msg[2] & WANT_ANSWER)
 					send(last[i].rsp, last[i].rsp_len);
 				return;
@@ -624,6 +680,8 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 	default:
 		out[0] = NOT_SUPPORTED;
 	}
+
+	count(get16(msg + 4), entity, c, fake, type, out[0], k.ext);
 
 	/* The content never goes to the log: it can be a password or an address */
 	if (type == RESET || type == UPLOAD)

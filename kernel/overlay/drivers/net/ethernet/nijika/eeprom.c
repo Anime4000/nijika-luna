@@ -15,11 +15,14 @@
  * which nothing reads. So it cannot switch the laser off.
  */
 #include <linux/errno.h>
+#include <linux/init.h>
 #include <linux/jiffies.h>
 #include <linux/kernel.h>
 #include <linux/moduleparam.h>
 #include <linux/mutex.h>
 #include <linux/printk.h>
+#include <linux/proc_fs.h>
+#include <linux/seq_file.h>
 #include <linux/string.h>
 #include <linux/workqueue.h>
 
@@ -233,6 +236,30 @@ static int on_get(char *buf, const struct kernel_param *kp)
 {
 	return sprintf(buf, "%d\n", wanted);
 }
+
+/* A0h and A2h as the host gets them, for the web page */
+static int show_module(struct seq_file *s, void *unused)
+{
+	unsigned int i;
+
+	mutex_lock(&eeprom_lock);
+	for (i = 0; running && i < sizeof(image); i++) {
+		if (!(i % 256))
+			seq_puts(s, i ? "\na2 " : "a0 ");
+		seq_printf(s, "%02x", image[i]);
+	}
+	if (running)
+		seq_putc(s, '\n');
+	mutex_unlock(&eeprom_lock);
+	return 0;
+}
+
+static int __init module_file(void)
+{
+	proc_create_single("nijika_module", 0400, NULL, show_module);
+	return 0;
+}
+device_initcall(module_file);
 
 static int state_get(char *buf, const struct kernel_param *kp)
 {

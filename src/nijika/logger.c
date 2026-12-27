@@ -719,7 +719,10 @@ void report(struct out *o)
 	for (s = settings; s->key; s++) {
 		bool set = setting_get(s->key, v, sizeof(v));
 
-		put(&r, "%s=%s%s\n", s->key, s->kind == 's' ? (set ? "(set)" : "") : v, set ? "" : " (default)");
+		/* By name, not by content: a short value is not masked below */
+		for (i = 0; i < sizeof(secrets) / sizeof(secrets[0]) && strcmp(secrets[i], s->key); i++)
+			;
+		put(&r, "%s=%s%s\n", s->key, i < sizeof(secrets) / sizeof(secrets[0]) ? (set ? "(set)" : "") : v, set ? "" : " (default)");
 	}
 	section(&r, "Kernel log");
 	size = root_dir[0] ? 0 : 65536;

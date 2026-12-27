@@ -6,8 +6,8 @@ import { api, card, el, every, head, rows, showState } from './app.js';
 import { vendor as VENDORS } from './service.js';
 import { drawStick, lightBar } from './stick.js';
 
-const MODES = { 1: '1000BASE-X, 1G', 3: 'SGMII, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 7: 'SGMII forced, 1G' };
-const STATES = { O1: 'Initial', O2: 'Standby', O3: 'Serial Number', O4: 'Ranging', O5: 'Operation', O6: 'POPUP', O7: 'Emergency Stop' };
+export const MODES = { 1: '1000BASE-X, 1G', 3: 'SGMII, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 7: 'SGMII forced, 1G' };
+export const STATES = { O1: 'Initial', O2: 'Standby', O3: 'Serial Number', O4: 'Ranging', O5: 'Operation', O6: 'POPUP', O7: 'Emergency Stop' };
 
 export function time(s) {
   if (s == null) return '-';
@@ -22,7 +22,7 @@ function verdict(v, [low, high]) {
   return v < low || v > high ? 'bad' : v - low < edge || high - v < edge ? 'warn' : 'good';
 }
 
-function bitrate(v) {
+export function bitrate(v) {
   if (v == null) return '-';
   const u = ['bit/s', 'kbit/s', 'Mbit/s', 'Gbit/s'];
   let i = 0;
@@ -31,7 +31,7 @@ function bitrate(v) {
 }
 
 /* Bits per second between two answers. A counter that went back was reset: no value. */
-function rate(a, b, key, seconds) {
+export function rate(a, b, key, seconds) {
   const d = a && a.ports[key] != null && b.ports[key] != null ? b.ports[key] - a.ports[key] : -1;
   return d < 0 || seconds < 0.5 ? null : d * 8 / seconds;
 }
@@ -71,7 +71,8 @@ export async function overview(page) {
       card('ONT', list('o', [['ip', 'IP Address'], ['mask', 'Subnet Mask'], ['mac', 'MAC Address'], ['lan', 'Interface Speed'], ['sn', 'SN'], ['model', 'ONU Model'], ['olt', 'OLT']]),
         el('p', { class: 'ends' }, el('span', {}, 'VLAN'), el('span', {}, 'Provisioned by OLT')), vlans)),
     card('PON', el('div', { class: 'pon' }, stick.s, el('div', { class: 'stats' }, stat('state', 'ONU State', 'Up'), stat('rx', 'Rx Power', '1490 nm, downstream', light.el), stat('tx', 'Tx Power', '1310 nm, upstream'),
-      stat('temp', 'Temperature', 'Module / SoC'), stat('traffic', 'Traffic', 'PON port counters'), stat('err', 'BIP / FEC Errors', 'BIP bits / uncorrected code words')))),
+      stat('temp', 'Temperature', 'Module / SoC'), stat('traffic', 'Traffic', 'PON port counters'), stat('err', 'BIP / FEC Errors', 'BIP bits / uncorrected code words'))),
+      el('p', { class: 'under' }, el('a', { href: '#hood' }, 'Under the Hood \u25ba'))),
     card('Shared PON (All ONUs)', el('div', { class: 'bar big' }, shared), el('div', { class: 'ends' }, ['0%', '25%', '50%', '75%', '100%'].map(t => el('span', {}, t))), sharedText),
     card('PPPoE Half-Bridge', half));
   let last = null, lastAt = 0, lined = false;

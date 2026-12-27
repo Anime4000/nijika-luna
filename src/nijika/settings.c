@@ -62,15 +62,15 @@ const struct setting settings[] = {
 	{ "OMCI_FAKE_OK", 'c', "on|off", 0, 0, COST_NONE,
 	  "Reply OK to unsupported ME" },
 	{ "OMCI_OLT", 'c', "auto|huawei|other", 0, 0, COST_REBOOT, "OLT vendor. Huawei: report Huawei private ME" },
-	{ "VLAN_PBIT", 'b', "", 0, 0, COST_SERVICE, "Upstream P-bit per VLAN, VLAN:P-bit, comma separated, max. 8. Empty: automatic" },
+	{ "VLAN_PBIT", 'b', "", 0, 0, COST_SERVICE, "Upstream P-bit per VLAN, VLAN:P-bit, comma separated, max. 8. Not listed: automatic" },
 	{ "OMCI_FWDOP", 'f', "", 0, 0, COST_SERVICE, "Override of the ME 84 forward operation in the bridge" },
 	{ "OMCI_REBOOT", 'c', "off|on", 0, 0, COST_NONE, "Accept reboot request from the OLT" },
 	{ "GPON_SN", 'g', "", 12, 12, COST_REBOOT,
 	  "4 letters and 8 hex digits. Empty: factory value" },
-	{ "GPON_PLOAM_PASSWD", 's', "", 1, 20, COST_REBOOT,
-	  "PLOAM password or SLID, max. 10 characters or 20 hex digits. Empty: factory value" },
+	{ "GPON_PLOAM_PASSWD", 't', "", 1, 20, COST_REBOOT,
+	  "PLOAM password or SLID: 1-10 ASCII characters or 20 HEX digits, detected automatically. Empty: factory value" },
 	{ "LOID", 't', "", 1, 24, COST_REBOOT, "Logical ONU ID, max. 24 characters" },
-	{ "LOID_PASSWD", 's', "", 1, 12, COST_REBOOT, "Logical password, max. 12 characters" },
+	{ "LOID_PASSWD", 't', "", 1, 12, COST_REBOOT, "Logical password, max. 12 characters" },
 	{ NULL }
 };
 

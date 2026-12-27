@@ -730,6 +730,9 @@ static void api(struct out *o, struct request *r)
 	} else if (!strcmp(what, "mib")) {
 		mib_load();
 		mib_json(&j);
+	} else if (!strcmp(what, "hood")) {
+		mib_load();
+		hood_json(&j);
 	} else if (!strcmp(what, "report") || !strncmp(what, "ponlog/", 7)) {
 		if (what[0] == 'r')
 			report(&j);

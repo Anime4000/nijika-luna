@@ -56,7 +56,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|ask|changes|gone|guard|pon|state_seconds|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|ask|changes|gone|guard|pon|state_seconds|vlans|settled|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -305,6 +305,25 @@ guard() { # after a break of the line. Each sleep and each question takes the ne
 		story "" 1 "O5 9 1 0\nO5 9 1 0\nO1 0 1 1\nO1 2 1 1\n" "pppd ends during the break"'
 }
 check "PPPoE: asks the server after a break of the line" guard
+
+discovery() { # one time for the VLANs of an OLT, again for other ones
+	shell 'mount -t tmpfs none /var && mkdir /var/x && cd /var/x
+		sed -n "/^pon() {/,\$p" /etc/init.d/pppoescan | sed "s#/proc/#/var/x/#g; s#/etc/config/nijika/#/var/x/#; s#^while :; do#while [ ! -e over ]; do#" >f
+		grep -q "over" f && grep -q "^settled()" f || { echo "not the lines of pppoescan"; exit 1; }
+		run=/var/x; : >settings; : >scan
+		logger() { :; }
+		nijika() { case "$*" in "json vlans") echo "{\"scan_vlans\":[$(cat vids)],\"scan\":{}}" ;; "scan once") echo "$(cat vids)" >>asked ;; esac; }
+		sleep() { # each long one is the next line: state, seconds, VLANs
+			[ "$1" = 10 ] || return 0
+			read -r st se v <story || { : >over; return 0; }
+			sed -i 1d story; echo "$v" >vids
+			printf "state %s\nstate_seconds %s\n" $st $se >nijika_pon; }
+		printf "O5 5 500\nO5 90 500\nO5 200 500\nO1 3\nO5 4 500\nO5 100 500\nO1 2\nO5 6 209,400,500\nO5 80 209,400,500\n" >story
+		: >asked; echo "state O1" >nijika_pon; . ./f
+		[ "$(cat asked)" = "500
+209,400,500" ] || { echo "asked: $(cat asked)"; exit 1; }'
+}
+check "PPPoE discovery: one time for the VLANs of an OLT" discovery
 
 # The same test as on the PC: byte order and libc
 check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid

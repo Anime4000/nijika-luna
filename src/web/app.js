@@ -59,6 +59,9 @@ const PAGES = {
   System: { flash: ['Flash Layout', flash.layout], firmware: ['Firmware Update', flash.firmware], advanced: ['Advanced', config.advanced], password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License / Notice', about.license] },
 };
 
+/* Not in the menu: opened from another page */
+const INNER = { hood: ['Status', 'Under the Hood', async page => (await import('./hood.js')).show(page)] };
+
 /* ---- notes above the page */
 export function note(id, text, kind, ...buttons) {
   $('note-' + id)?.remove();
@@ -118,7 +121,7 @@ export function showState(s) {
 let stop, shown = 0;
 function find(name) {
   for (const [group, pages] of Object.entries(PAGES)) if (Object.hasOwn(pages, name)) return [group, ...pages[name]];
-  return ['Status', ...PAGES.Status.overview];
+  return Object.hasOwn(INNER, name) ? INNER[name] : ['Status', ...PAGES.Status.overview];
 }
 
 function closeMenus() { document.querySelectorAll('nav > div.open').forEach(d => { d.classList.remove('open'); d.firstChild.setAttribute('aria-expanded', 'false'); }); }

@@ -384,6 +384,19 @@ void vlans_json(struct out *o)
 			put(o, "%s%u", first ? "" : ",", flow);
 			first = false;
 		}
+	/* The upstream P-bit of a VLAN, and who wants it: "setting", "OLT" or the name of an ISP */
+	put(o, "],\"marks\":[");
+	first = true;
+	for (p = b; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
+		char from[24];
+
+		if (sscanf(p, "mark %u %d %23[A-Za-z]", &flow, &i, from) == 3) {
+			put(o, "%s[%u,%d,", first ? "" : ",", flow, i);
+			put_json(o, from);
+			put(o, "]");
+			first = false;
+		}
+	}
 	put(o, "],");
 	i = -1;
 	p = b ? strstr(b, "cpu vlan ") : NULL;

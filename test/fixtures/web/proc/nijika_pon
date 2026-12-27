@@ -9,3 +9,11 @@ los 0
 lof 0
 onu_id 7
 alloc_ids 263 264 284 285 286
+delay_bits 407984
+ploam_received 2108
+ploam_sent 3444
+ploam_not_sent 0
+to1 0
+to2 0
+rei 3387
+deactivated 0

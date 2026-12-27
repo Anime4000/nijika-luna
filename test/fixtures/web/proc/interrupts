@@ -1,0 +1,6 @@
+           CPU0       
+ 16:       5514 RTL9602C-ICTL   8  nijika-gpon
+ 34:      24899 RTL9602C-ICTL  26  nijika_nic
+ 51:     902078 RTL9602C-ICTL  43  rtl9602c-timer0
+ 57:         11 RTL9602C-ICTL  49  ttyS0
+ERR:          0

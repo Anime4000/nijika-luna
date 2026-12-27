@@ -478,6 +478,60 @@ static int only_mark(struct me *port, const struct filter *f, const struct way *
 	return pri;
 }
 
+/* What an ISP wants and its OLT does not say. vids: the VLANs of the OLT that tell the ISP, all
+ * of them. never: one that tells another ISP on the same fibre
+ */
+static const struct { const char *isp; u16 vids[4], never, vid; u8 pri; } quirks[] = {
+	{ "Unifi", { 209, 400, 500 }, 621, 400, 4 },	/* voice: stock settings of the SK-G7220. 621: Maxis */
+};
+
+static bool olt_has(u16 vid)
+{
+	struct me *m;
+	u32 i;
+
+	for (m = mib; m; m = m->next)
+		for (i = 0; m->class->id == 84 && i < val(m, 3) && i < 12; i++)
+			if ((get16(mib_val(m, 1) + 2 * i) & 0xfff) == vid)
+				return true;
+	return false;
+}
+
+static int isp_mark(int vid, const char **isp)
+{
+	size_t i, k;
+
+	for (i = 0; i < sizeof(quirks) / sizeof(quirks[0]); i++) {
+		if (quirks[i].vid != vid || olt_has(quirks[i].never))
+			continue;
+		for (k = 0; k < 4 && quirks[i].vids[k] && olt_has(quirks[i].vids[k]); k++)
+			;
+		if (k == 4 || !quirks[i].vids[k]) {
+			*isp = quirks[i].isp;
+			return quirks[i].pri;
+		}
+	}
+	return ANY;
+}
+
+/* The priorities in use and where they are from, for the web page */
+static struct { u16 vid; u8 pri; const char *from; } marks[16];
+static int mark_count;
+
+static void remember(int vid, int pri, const char *from)
+{
+	int i;
+
+	for (i = 0; i < mark_count; i++)
+		if (marks[i].vid == vid)
+			return;
+	if (mark_count == (int)(sizeof(marks) / sizeof(marks[0])))
+		return;
+	marks[mark_count].vid = (u16)vid;
+	marks[mark_count].pri = (u8)pri;
+	marks[mark_count++].from = from;
+}
+
 /* Up with that priority, whatever the frame and the OLT have: a telephone or an adapter sends none. It also names
  * the GEM port. in: the frame with its VID.
  */
@@ -492,7 +546,8 @@ static void join(int number, struct me *port, const struct filter *f, const stru
 {
 	const struct step *s = &steps[number];
 	struct frame in = s->in, pon = s->in;
-	int p, known, i, mark;
+	int p, known, i, mark, out_vid;
+	const char *from = "setting";
 
 	pon.tagged = true;
 	pon.ethertype = 0;
@@ -503,9 +558,16 @@ static void join(int number, struct me *port, const struct filter *f, const stru
 	/* The filter against the tag as the PON sees it. What is open there, is open here */
 	if (vid != ANY && pon.vid != ANY && pon.vid != vid)
 		return;
-	mark = mark_of(pon.vid == ANY ? vid : pon.vid);
-	if (mark == ANY && s->in.pri == ANY && s->pri == ANY)
-		mark = only_mark(port, f, w, pon.vid == ANY ? vid : pon.vid);
+	out_vid = pon.vid == ANY ? vid : pon.vid;
+	mark = mark_of(out_vid);
+	if (mark == ANY && s->in.pri == ANY && s->pri == ANY) {
+		mark = only_mark(port, f, w, out_vid);
+		from = "OLT";
+		if (mark == ANY)
+			mark = isp_mark(out_vid, &from);
+	}
+	if (mark != ANY)
+		remember(out_vid, mark, from);
 	if (mark == ANY && pri != ANY && pon.pri != ANY && pon.pri != pri)
 		return;
 	if (pon.vid == ANY)
@@ -764,6 +826,7 @@ bool plan_make(struct nj_bridge *b)
 	memset(b, 0, sizeof(*b));
 	out = b;
 	full = false;
+	mark_count = 0;
 	if (lan != host_lan()) {
 		if (lan)
 			note("LAN%u is the host port", host_lan() & 255);
@@ -810,6 +873,8 @@ void plan_print(FILE *f, const struct nj_bridge *b)
 	for (i = 0; i < b->downs; i++)
 		fprintf(f, "down gem %u%s\n", b->down[i].gem, b->down[i].multicast ? " multicast" : "");
 	fprintf(f, "lan %u\n", lan & 255);
+	for (i = 0; i < mark_count; i++)
+		fprintf(f, "mark %u %u %s\n", marks[i].vid, marks[i].pri, marks[i].from);
 	if (b->cpu_vlan)
 		fprintf(f, "cpu vlan %u flow %u\n", b->cpu_vlan, b->cpu_up);
 	if (b->scan_vlan)

@@ -63,3 +63,6 @@ pppoe-half-bridge, https://github.com/PururinCollective/pppoe-half-bridge, commi
 45838fd6d65379ab782dd822f6b27d5e911196db, GPL-2.0-only
   PPPoE Half-Bridge, Open PON Foundation. In the image, not changed: nbdhcpd, run-c, lib.sh and the
   adapter nijika-luna. Its NOTICE is in the image as /usr/share/halfbridge/NOTICE.
+
+The arrangement of the drawing in src/web/hood.js follows "FALC ON GPON SFP in PPPoE Half-Bridge" of
+https://openpon.org (Open PON Foundation). The drawing itself is new. The idea of the page is from Peter-PON.

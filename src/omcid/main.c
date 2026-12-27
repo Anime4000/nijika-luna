@@ -154,6 +154,12 @@ static void dump(void)
 		plan_print(f, &bridge);
 		finish_file(f, "/var/run/omcid.bridge.new", "/var/run/omcid.bridge");
 	}
+	/* The MIB is the last one: its reader waits for it */
+	f = new_file("/var/run/omcid.stats.new");
+	if (f) {
+		omci_stats(f);
+		finish_file(f, "/var/run/omcid.stats.new", "/var/run/omcid.stats");
+	}
 	f = new_file("/var/run/omcid.mib.new");
 	if (f) {
 		print_mib(f);
@@ -282,11 +288,11 @@ static void on_signal(int number)
 
 int main(int argc, char **argv)
 {
-	const char *settings = "/etc/config/nijika/settings", *path = "/dev/nijika_omci", *to = NULL, *mib_to = NULL;
+	const char *settings = "/etc/config/nijika/settings", *path = "/dev/nijika_omci", *to = NULL, *mib_to = NULL, *stats_to = NULL;
 	struct sigaction s = { .sa_handler = on_signal };
 	int o;
 
-	while ((o = getopt(argc, argv, "s:t:d:p:rbx:m:")) != -1) {
+	while ((o = getopt(argc, argv, "s:t:d:p:rbx:m:q:")) != -1) {
 		switch (o) {
 		case 's': settings = optarg; break;
 		case 't': to = optarg; break;
@@ -295,6 +301,7 @@ int main(int argc, char **argv)
 		case 'r': replay = true; break;
 		case 'b': print_bridge = true; break;
 		case 'm': mib_to = optarg; break;
+		case 'q': stats_to = optarg; break;
 #ifdef OMCID_INJECT
 		case 'x': inject_file = optarg; break;
 #endif
@@ -314,6 +321,11 @@ int main(int argc, char **argv)
 		f = mib_to ? fopen(mib_to, "w") : NULL;
 		if (f) {
 			print_mib(f);
+			fclose(f);
+		}
+		f = stats_to ? fopen(stats_to, "w") : NULL;
+		if (f) {
+			omci_stats(f);
 			fclose(f);
 		}
 		return o;

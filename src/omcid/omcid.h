@@ -120,6 +120,7 @@ void omci_input(const u8 *msg, size_t len, send_fn *send);
 void omci_finish(u8 *msg);		/* baseline: trailer and CRC */
 size_t omci_finish_ext(u8 *msg, size_t content);	/* length and CRC. The size of the message */
 u32 crc32_be(u32 crc, const u8 *p, size_t n);
+void omci_stats(FILE *f);		/* what the OLT asked, and the classes that are not known */
 extern u32 omci_dropped;		/* wrong length, format or CRC */
 extern u32 mib_changes;			/* counts each accepted Create, Set, Delete and reset */
 

@@ -22,6 +22,7 @@
 | GET `/api/status` | yes | see below |
 | GET `/api/halfbridge` | yes | `half_bridge` as in the status, `subnet`, `addresses`, `lease_time`, `reconfigure`, `part`, `leases`, `prefixes` |
 | GET `/api/vlans` | yes | VLANs, their UNI and GEM ports, `lan` (the LAN port that is the host port), rules of the switch, result of the discovery |
+| GET `/api/hood` | yes | for "Under the Hood": `pon`, `counters`, `host`, `nic` (the `/proc` files of the drivers, no serial number), `bridge` (queues `[queue, T-CONT, weight]`, up `[flow, GEM, queue]`, down `[row, GEM, type]`), `irqs`, `module` (SFF-8472, limits as high and low alarm, high and low warning), `omci` (requests by type and class, `answer`: `known`, `fake`, `refused`) |
 | GET `/api/mib` | yes | OMCI entities as `[class, id, [attributes], [[attribute, row], ...], set]`, values in hex. `set`: the attributes that the OLT wrote with a Set, bit 15 is attribute 1 |
 | GET `/api/settings` | yes | table of the settings, ONT presets |
 | POST `/api/settings` | yes | `KEY=value`, more than one. All are saved or none. Empty value: default |
@@ -95,10 +96,10 @@ it come back. The CLI has no trial.
 
 ## PPPoE discovery
 
-`/etc/init.d/pppoescan` runs it once, when the VLANs of the OLT are the same for 5 s. For each VLAN: the kernel gives
+`/etc/init.d/pppoescan` runs it once, when the VLANs of the OLT are the same for 5 s, and again when an OLT gives other ones. With the
+Half-Bridge on it waits for the session, one minute at most. For each VLAN: the kernel gives
 it to the CPU, 3 PADI at most with 1 s each, no login. An active session stays up, also in the
-switch: the VLAN of the search is opened beside it, for discovery frames only. By itself it runs only with the Half-Bridge
-disabled. Result: `/var/run/nijika/scan`.
+switch: the VLAN of the search is opened beside it, for discovery frames only. Result: `/var/run/nijika/scan`.
 
 `scan_vlans` has the VLANs to try: those of the OLT. An OLT can let all VLANs pass and name none (`all_pass`): then
 `PPPOE_VLAN`, 500, 400 and 209.

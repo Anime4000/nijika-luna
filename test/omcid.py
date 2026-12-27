@@ -534,9 +534,14 @@ check('OMCI_FWDOP: no tagged frame on that port, the others stay', not any('vid 
 b = bridge(recorded('time'), 'OMCI_FWDOP=0x0002:0x02,0x9999:0x00\n')
 check(f'OMCI_FWDOP: all tagged frames {b}', 'rule up tag yes vid -1 pri -1 keep flow 1' in b)
 # The priority of a VLAN on its way up
-plain, b = bridge(recorded('unifi')), bridge(recorded('unifi'), 'VLAN_PBIT=400:4\n')
+plain = bridge(recorded('unifi'))
+check(f'P-bit of a known ISP {run.out}', any(l.startswith('rule up tag yes vid 400 pri -1 set 400/4') for l in plain) and 'mark 400 4 Unifi' in run.out and sum('set ' in l for l in plain) == 1)
+b = bridge(service([400, 500]))
+check(f'P-bit: VLAN 400 of another ISP stays {b}', not any('set ' in l for l in b) and not any(l.startswith('mark') for l in run.out))
+check('P-bit: nothing for the ISP of the other recordings', not any(' Unifi' in l for n in ('maxis', 'time', 'lab') for l in (bridge(recorded(n)), run.out)[1]))
+b = bridge(recorded('unifi'), 'VLAN_PBIT=400:2\n')
 check(f'VLAN_PBIT: only the rule up of that VLAN {b}', [l for l in b if l not in plain] ==
-      [l.replace('keep', 'set 400/4') for l in plain if l.startswith('rule up tag yes vid 400')] and len(b) == len(plain))
+      [l.replace('400/4', '400/2') for l in plain if l.startswith('rule up tag yes vid 400')] and len(b) == len(plain) and 'mark 400 2 setting' in run.out)
 b = bridge(recorded('unifi'), hb + 'VLAN_PBIT=400:4,500:6\n')
 check('VLAN_PBIT on the VLAN of the session: the session stays', [l for l in b if l.startswith('cpu')] == [l for l in bridge(recorded('unifi'), hb) if l.startswith('cpu')] != [] and
       not any('vid 500' in l for l in b))

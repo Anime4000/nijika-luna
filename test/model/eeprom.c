@@ -18,6 +18,13 @@ struct delayed_work { void (*fn)(struct work_struct *); int wait; };
 struct kernel_param { int i; };
 struct kernel_param_ops { int (*set)(const char *, const struct kernel_param *); int (*get)(char *, const struct kernel_param *); };
 #define module_param_cb(n, o, a, m) static const struct kernel_param_ops *const param_##n = o
+struct seq_file { int i; };
+static char seq[2048];
+#define seq_printf(s, ...) ((void)(s), snprintf(seq + strlen(seq), sizeof(seq) - strlen(seq), __VA_ARGS__))
+#define seq_puts(s, t) seq_printf(s, "%s", t)
+#define seq_putc(s, c) seq_printf(s, "%c", c)
+#define proc_create_single(n, m, p, f) ((void)(f))
+#define device_initcall(f) static int (*const init_fn)(void) = f
 static int kstrtobool(const char *v, bool *to) { *to = v[0] == '1'; return v[0] == '1' || v[0] == '0' ? 0 : -EINVAL; }
 
 #include "../../kernel/overlay/drivers/net/ethernet/nijika/eeprom.c"
@@ -121,6 +128,18 @@ int main(void)
 		CHECK(sram[256 + 123 + i] == 0);
 	for (i = 0; i < 512; i++)
 		CHECK((protect[i / 32] >> i % 32 & 1) == (i < 384 || i > 503));
+
+	/* The same for the web page: 256 bytes on each of two lines */
+	{
+		struct seq_file s;
+		char first[8];
+
+		CHECK(!init_fn() && !show_module(&s, NULL) && strlen(seq) == 2 * (3 + 512 + 1));
+		snprintf(first, sizeof(first), "a0 %02x", sram[0]);
+		CHECK(!strncmp(seq, first, 5) && !strncmp(seq + 516, "a2 ", 3));
+		snprintf(first, sizeof(first), "%02x", sram[511]);
+		CHECK(!strncmp(seq + 516 + 3 + 510, first, 2));
+	}
 
 	/* Live values, and only those that changed */
 	module[1][96] ^= 0x55; module[1][119] ^= 1; module[1][10] ^= 1;

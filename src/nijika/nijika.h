@@ -8,7 +8,8 @@
  * status.c    what the unit does now        mib.c       the OMCI entities and the VLANs
  * scan.c      PPPoE servers of each VLAN    web.c       HTTP, sign-in, the API
  * flash.c     boot slots, firmware image       logger.c    PON Logger and report
- * announce.c  LLDP and MNDP                     main.c      the commands
+ * announce.c  LLDP and MNDP                     hood.c      drivers, module, OMCI statistics
+ * main.c      the commands
  */
 #ifndef NIJIKA_H
 #define NIJIKA_H
@@ -98,6 +99,9 @@ void logger_fill(int n);
 void logger_lines(struct out *o, unsigned long after);
 void report(struct out *o);		/* all of it as text, personal data masked */
 void report_mask(struct out *o, const char *text, char *const secret[], int n);
+
+/* ---- hood.c ---- */
+void hood_json(struct out *o);
 
 /* ---- announce.c ---- */
 int announce(const char *dev, bool print);	/* LLDP and MNDP on the host port. print: only as text */
