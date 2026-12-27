@@ -12,7 +12,8 @@
 - The version of an image is `nijika-r<revision>-<date>-<commit>`, the revision is the number of commits. Its file is still `nijika-luna-test-<date>-<commit>-m110.image`.
 - **PPPoE Half-Bridge turned on after a PPPoE discovery had a random MAC address at the server, and the CPU forwarded at
   about 90 Mbit/s, not the switch.** `pon0` gets the MAC address of the unit at the start now, before a program turns it
-  on. Seen on the M110 with image `eab07fe`, right with `8270b8c` from slot 0.
+  on. Seen on the M110 with image `eab07fe`, right with `8270b8c` from slot 0:
+  `tools/router-test.sh` with 0 failed, Mbit/s IPv4 941 up and 939 down, IPv6 916 up and 872 down.
 - `tools/router-test.sh`: less than 300 Mbit/s is a failure, `MIN_RATE=` changes that. Before, the fault above passed.
 - PPPoE discovery on an OLT that lets all VLANs pass and names none: `PPPOE_VLAN`, then 500, 400 and 209. CLI and web
   pages say that all VLANs pass. Checked on the M110: `nijika scan` and the web page from RAM, and by itself
