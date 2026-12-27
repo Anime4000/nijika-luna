@@ -315,7 +315,7 @@ int main(void)
 	for (i = 1; i < 128; i++)
 		CHECK(!table[13][i][0] && !table[13][i][1]);
 	CHECK(rows[0].is_us && rows[0].rule[0] == 0x400 && !rows[0].rule[1] && rows[0].mask[0] == 0xf100 &&
-	      rows[0].mask[1] == 0x80000000 && !rows[0].action[1] && rows[0].action[2] == 0x05800000);
+	      rows[0].mask[1] == 0x80000008 && !rows[0].action[1] && rows[0].action[2] == 0x05800000);
 	CHECK(!rows[1].is_us && rows[1].rule[0] == 0xc00 && rows[1].rule[1] == 0x80000000 &&
 	      rows[1].mask[0] == 0xf000 && !rows[1].mask[1] && rows[1].action[1] == 5 &&
 	      rows[1].action[2] == 0x88000004);

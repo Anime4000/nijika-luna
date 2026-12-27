@@ -533,6 +533,20 @@ b = bridge(recorded('unifi'), 'OMCI_FWDOP=0xe103:0x01\n')
 check('OMCI_FWDOP: no tagged frame on that port, the others stay', not any('vid 400' in l for l in b) and any('vid 500' in l for l in b) and any('vid 209' in l for l in b))
 b = bridge(recorded('time'), 'OMCI_FWDOP=0x0002:0x02,0x9999:0x00\n')
 check(f'OMCI_FWDOP: all tagged frames {b}', 'rule up tag yes vid -1 pri -1 keep flow 1' in b)
+# The priority of a VLAN on its way up
+plain, b = bridge(recorded('unifi')), bridge(recorded('unifi'), 'VLAN_PBIT=400:4\n')
+check(f'VLAN_PBIT: only the rule up of that VLAN {b}', [l for l in b if l not in plain] ==
+      [l.replace('keep', 'set 400/4') for l in plain if l.startswith('rule up tag yes vid 400')] and len(b) == len(plain))
+b = bridge(recorded('unifi'), hb + 'VLAN_PBIT=400:4,500:6\n')
+check('VLAN_PBIT on the VLAN of the session: the session stays', [l for l in b if l.startswith('cpu')] == [l for l in bridge(recorded('unifi'), hb) if l.startswith('cpu')] != [] and
+      not any('vid 500' in l for l in b))
+b = bridge(recorded('lab'), 'VLAN_PBIT=400:4\n')
+check(f'VLAN_PBIT: an OLT that names no VLAN {b}', b.index('rule up tag yes vid 400 pri -1 set 400/4 flow 0') < b.index('rule up tag yes vid -1 pri -1 keep flow 0'))
+b = bridge(service([400], mapper=[1, 1, 1, 1, 2, 2, 2, 2]), 'VLAN_PBIT=400:4\n')
+up = [l for l in b if l.startswith('rule up')]
+gem = {l.split()[1]: l.split()[3] for l in b if l.startswith('up ')}
+check(f'VLAN_PBIT names the GEM port too {b}', len(up) == 1 and ' set 400/4 ' in up[0] and gem[up[0].split()[-1]] == '1002')
+check('VLAN_PBIT that is not right: no effect', bridge(recorded('unifi'), 'VLAN_PBIT=400:9,0:4,x\n') == plain)
 check('OMCI_FWDOP that is not right: no effect', bridge(recorded('unifi'), 'OMCI_FWDOP=0xe103:0x77,x\n') == bridge(recorded('unifi')))
 check('without the role no VLAN goes to the CPU',
       not any(l.startswith('cpu') for l in bridge(recorded('unifi'), 'PPPOE_VLAN=500\n')))

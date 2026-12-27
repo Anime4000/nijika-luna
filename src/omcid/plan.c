@@ -425,12 +425,32 @@ static void discard_first(int step)
 			rule(false, steps[i].in, DROP, ANY, ANY, 0);
 }
 
+/* The priority that the settings give a VLAN on its way up, ANY without one */
+static int mark_of(int vid)
+{
+	int i;
+
+	for (i = 0; i < vlan_mark_count; i++)
+		if (vlan_marks[i].vid == vid)
+			return vlan_marks[i].pri;
+	return ANY;
+}
+
+/* Up with that priority, whatever the frame and the OLT have: a telephone or an adapter sends none. It also names
+ * the GEM port. in: the frame with its VID.
+ */
+static void join_marked(int number, const struct way *w, struct frame in, int vid, int filter_pri, int mark)
+{
+	if ((filter_pri == ANY || filter_pri == mark) && w->flow[mark] != NONE && !(in.tagged && taken(number, &in)))
+		rule(false, in, steps[number].op == ADD ? ADD : CHANGE, vid, mark, w->flow[mark]);
+}
+
 /* One step with one tag that the filter lets through. ANY in the filter: each value */
 static void join(int number, const struct way *w, int vid, int pri)
 {
 	const struct step *s = &steps[number];
 	struct frame in = s->in, pon = s->in;
-	int p, known, i;
+	int p, known, i, mark;
 
 	pon.tagged = true;
 	pon.ethertype = 0;
@@ -441,17 +461,28 @@ static void join(int number, const struct way *w, int vid, int pri)
 	/* The filter against the tag as the PON sees it. What is open there, is open here */
 	if (vid != ANY && pon.vid != ANY && pon.vid != vid)
 		return;
-	if (pri != ANY && pon.pri != ANY && pon.pri != pri)
+	mark = mark_of(pon.vid == ANY ? vid : pon.vid);
+	if (mark == ANY && pri != ANY && pon.pri != ANY && pon.pri != pri)
 		return;
 	if (pon.vid == ANY)
 		pon.vid = in.vid = vid;
+	if (mark != ANY)
+		join_marked(number, w, in, pon.vid, pri, mark);
 	if (pon.pri == ANY)
 		pon.pri = in.pri = pri;
 	known = pon.pri;
 
-	if (in.tagged && in.vid == ANY)
+	if (in.tagged && in.vid == ANY) {
 		discard_first(number);
-	if (!(in.tagged && taken(number, &in))) {
+		for (i = 0; s->op == KEEP && i < vlan_mark_count; i++) {
+			struct frame one = in;
+
+			one.vid = vlan_marks[i].vid;
+			one.pri = ANY;
+			join_marked(number, w, one, one.vid, pri, vlan_marks[i].pri);
+		}
+	}
+	if (mark == ANY && !(in.tagged && taken(number, &in))) {
 		if (known != ANY || w->one) {
 			p = known == ANY ? 0 : known;
 			if (w->flow[p] != NONE)
@@ -648,7 +679,8 @@ static int flow_for_tag(u16 vlan)
 	for (i = 0; i < out->rules; i++) {
 		const struct nj_rule *r = &out->rule[i];
 
-		if (!r->down && r->ctag == NJ_TAG_YES && r->up != NJ_NO_FLOW && r->pri <= 0 && r->c_op == NJ_OP_KEEP &&
+		if (!r->down && r->ctag == NJ_TAG_YES && r->up != NJ_NO_FLOW && r->pri <= 0 &&
+		    (r->c_op == NJ_OP_KEEP || (r->c_op == NJ_OP_SET && r->c_vid == vlan && mark_of(vlan) != ANY)) &&
 		    (r->vid == ANY || r->vid == vlan))
 			return r->up;
 	}

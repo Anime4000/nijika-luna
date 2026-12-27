@@ -9,7 +9,7 @@ const LABEL = { HALF_BRIDGE: 'Enable', PPPOE_VLAN: 'VLAN ID', PPPOE_USER: 'User 
   HALF_BRIDGE_LEASE: 'Lease Time', HALF_BRIDGE_RECONF: 'Use Reconfigure', OFFLOAD: 'Hardware Forwarding',
   LAN_MAC: 'UNI MAC Address', LAN_IP: 'IP Address', LAN_MASK: 'Subnet Mask', NEIGHBOR: 'Neighbor Discovery (MNDP, LLDP)', HOST_EEPROM: 'Host-side EEPROM', HOST_MODE: 'SerDes', HOST_PAUSE: 'Flow Control (Tx)',
   ONT_VENDOR: 'Vendor ID', ONT_MODEL: 'ONU Model', ONT_SWVER1: 'Software Version 1', ONT_SWVER2: 'Software Version 2', ONT_HWVER: 'Hardware Version',
-  ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_PORT: 'UNI Port', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', OMCI_FAKE_OK: 'OMCI Fake OK', OMCI_OLT: 'OLT Type', OMCI_FWDOP: 'Forward Operation', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password / SLID',
+  ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_PORT: 'UNI Port', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', OMCI_FAKE_OK: 'OMCI Fake OK', OMCI_OLT: 'OLT Type', VLAN_PBIT: 'Upstream P-bit', OMCI_FWDOP: 'Forward Operation', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password / SLID',
   LOID: 'LOID', LOID_PASSWD: 'LOID Password' };
 /* Class and attribute of G.988 that has the value */
 const ME = { GPON_SN: 'ME 256, 3', LOID: 'ME 256, 10', LOID_PASSWD: 'ME 256, 11', ONT_VENDOR: 'ME 256, 1', ONT_MODEL: 'ME 257, 1', ONT_SWVER1: 'ME 7/0, 1', ONT_SWVER2: 'ME 7/1, 1',
@@ -180,8 +180,9 @@ function forwardOperation(s, mib) {
 
 export async function advanced(page) {
   const [{ by }, m] = await Promise.all([settings(), api('mib').catch(() => ({ entities: [] }))]);
-  page.append(...head('Advanced', 'This page is used to configure the OMCI compatibility and the LAN discovery.'),
+  page.append(...head('Advanced', 'This page is used to configure the OMCI compatibility, the upstream P-bit and the LAN discovery.'),
     card('OMCI', field(by.OMCI_FAKE_OK), field(by.OMCI_OLT), field(by.OMCI_REBOOT)),
+    card('802.1p', field(by.VLAN_PBIT, { placeholder: '400:4' })),
     forwardOperation(by.OMCI_FWDOP, new Mib(m.entities)),
     card('LAN Discovery', field(by.NEIGHBOR)));
 }

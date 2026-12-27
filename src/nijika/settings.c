@@ -62,6 +62,7 @@ const struct setting settings[] = {
 	{ "OMCI_FAKE_OK", 'c', "on|off", 0, 0, COST_NONE,
 	  "Reply OK to unsupported ME" },
 	{ "OMCI_OLT", 'c', "auto|huawei|other", 0, 0, COST_REBOOT, "OLT vendor. Huawei: report Huawei private ME" },
+	{ "VLAN_PBIT", 'b', "", 0, 0, COST_SERVICE, "Upstream P-bit per VLAN, VLAN:P-bit, comma separated, max. 8. Empty: as sent by the router" },
 	{ "OMCI_FWDOP", 'f', "", 0, 0, COST_SERVICE, "Override of the ME 84 forward operation in the bridge" },
 	{ "OMCI_REBOOT", 'c', "off|on", 0, 0, COST_NONE, "Accept reboot request from the OLT" },
 	{ "GPON_SN", 'g', "", 12, 12, COST_REBOOT,
@@ -282,6 +283,26 @@ static bool filter_ops_right(const char *v)
 	return false;
 }
 
+static bool marks_right(const char *v)
+{
+	int n;
+
+	for (n = 0; n < 8; n++) {
+		unsigned int vid, pri;
+		int len = 0;
+
+		if (!isdigit((unsigned char)*v) || sscanf(v, "%4u:%1u%n", &vid, &pri, &len) != 2 || !vid || vid > 4094 || pri > 7 ||
+		    !isdigit((unsigned char)v[len - 1]) || v[len - 2] != ':')
+			return false;
+		v += len;
+		if (!*v)
+			return true;
+		if (*v++ != ',')
+			return false;
+	}
+	return false;
+}
+
 const char *setting_error(const struct setting *s, const char *v)
 {
 	size_t n = strlen(v), i;
@@ -320,6 +341,8 @@ const char *setting_error(const struct setting *s, const char *v)
 		return k < s->low || k > s->high ? "invalid subnet mask" : NULL;
 	case 'p':
 		return prefix_error(s, v);
+	case 'b':	/* 400:4,621:5 */
+		return marks_right(v) ? NULL : "invalid format, VLAN:P-bit[,...] required, max. 8";
 	case 'f':	/* 0x1102:0x02,0xe104:0x00 */
 		return filter_ops_right(v) ? NULL : "invalid format, 0xIIII:0xOO[,...] required, max. 12";
 	case 'v':
@@ -494,7 +517,7 @@ void settings_apply(const struct change *c, int n)
 			host = true;
 		else if (!strcmp(c[i].s->key, "OFFLOAD"))
 			offload = true;
-		else if (!strncmp(c[i].s->key, "UNI_", 4) || (!strncmp(c[i].s->key, "OMCI_", 5) && c[i].s->cost != COST_REBOOT))
+		else if (!strncmp(c[i].s->key, "UNI_", 4) || !strcmp(c[i].s->key, "VLAN_PBIT") || (!strncmp(c[i].s->key, "OMCI_", 5) && c[i].s->cost != COST_REBOOT))
 			omci = true;
 		else if (!strcmp(c[i].s->key, "LAN_IP") || !strcmp(c[i].s->key, "LAN_MASK"))
 			lan = true;

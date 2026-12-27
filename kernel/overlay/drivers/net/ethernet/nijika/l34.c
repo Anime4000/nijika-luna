@@ -259,11 +259,13 @@ static int classify_as(u32 row, const struct nj_sw_cf_entry *e, u32 kind)
 
 /* A frame that the engine routed: up on the flow of the session, down to the host port only and
  * without the tag. Before the rows of the bridge, which would take them for its own.
+ * A broadcast of the host port looks like a routed frame, also one with the tag of another VLAN. The
+ * router has no tag here, so a frame that came with one is not for the session.
  */
 static int classify(const struct nj_l34_route *r)
 {
 	struct nj_sw_cf_entry up = {
-		.mask = { INTERFACE_MASK | NOT_UP, NJ_SW_CF_W1_DS },
+		.mask = { INTERFACE_MASK | NOT_UP, NJ_SW_CF_W1_DS | NJ_SW_CF_W1_CTAG },
 		.action = { 0, 0, NJ_SW_CF_A2_US_SID_ACT | (u32)r->flow << NJ_SW_CF_A2_US_FLOW_SHIFT },
 		.used = 1, .is_us = 1,
 	};

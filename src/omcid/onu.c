@@ -19,6 +19,8 @@ static enum { OLT_NEW, OLT_HUAWEI, OLT_OTHER } olt;
 static bool olt_fixed;
 bool fake_ok = true;
 struct filter_op filter_ops[12];
+struct vlan_mark vlan_marks[8];
+int vlan_mark_count;
 int filter_op_count;
 static bool olt_seen;		/* by its messages, not from the last start */
 #define OLT_FILE "/etc/config/nijika/olt"
@@ -119,6 +121,15 @@ void onu_options(const char *settings)
 	reboot_allowed = look_up(settings, "OMCI_REBOOT", '=', v, sizeof(v)) && !strcmp(v, "on");
 	uni_port = look_up(settings, "UNI_PORT", '=', v, sizeof(v)) && v[0] >= '1' && v[0] <= '4' && !v[1] ? v[0] - '0' : 0;
 	pptp_first = look_up(settings, "UNI_FIRST", '=', v, sizeof(v)) && !strcmp(v, "pptp");
+	/* <VLAN>:<priority>, more with a comma: 400:4 */
+	vlan_mark_count = 0;
+	if (look_up(settings, "VLAN_PBIT", '=', v, sizeof(v)))
+		for (p = strtok(v, ","); p && vlan_mark_count < 8; p = strtok(NULL, ",")) {
+			unsigned int vid, pri;
+
+			if (sscanf(p, "%4u:%1u", &vid, &pri) == 2 && vid && vid < 4095 && pri < 8)
+				vlan_marks[vlan_mark_count++] = (struct vlan_mark){ (u16)vid, (u8)pri };
+		}
 	/* <class 84 instance>:<operation>, more with a comma: 0x1102:0x02,0xe104:0x00 */
 	filter_op_count = 0;
 	if (!look_up(settings, "OMCI_FWDOP", '=', v, sizeof(v)))

@@ -56,7 +56,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|ask|changes|gone|guard|pon|state_seconds|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -274,6 +274,37 @@ line_up() { # no search for a server without a line
 		echo "state O1" >nijika_pon; ! line_up'
 }
 check "PPPoE: waits for O5 and the way of the OLT" line_up
+
+guard() { # after a break of the line. Each sleep and each question takes the next line of a made-up story
+	shell 'mount -t tmpfs none /var && mkdir /var/x && cd /var/x
+		sed -n "/^pon() {/,/^wait=5/{/^wait=5/d;p}" /etc/init.d/pppoe |
+			sed "s#/proc/#/var/x/#g; s#/etc/config/nijika/#/var/x/#; s#kill -0 #alive #; s#kill \"#ended \"#" >f
+		grep -q "^guard()" f && grep -q "alive" f && grep -q "ended" f || { echo "not the lines of pppoe"; exit 1; }
+		. ./f; run=/var/x
+		log() { :; }
+		next() { # state, seconds in it, changes of the bridge, answer of the server
+			read -r st se ch ans <story || { : >over; return; }
+			sed -i 1d story
+			printf "state %s\nstate_seconds %s\n" $st $se >nijika_pon; echo "changes $ch" >nijika_bridge; }
+		sleep() { next; }
+		alive() { [ ! -e over ]; }
+		ended() { echo ended >result; }
+		pppoe-ctl() { a=$ans; next; echo x >>asked; return $a; }
+		echo "1A 02:00:00:00:00:09 pon0.500" >pppoe_session
+		story() { # the wanted result, the wanted number of questions, the story
+			rm -f over result asked again; : >session; printf "$3" >story; next; guard 1
+			[ "$(cat result 2>/dev/null)" = "$1" ] && [ "$(grep -c x asked)" = "$2" ] || { echo "$4: $(cat result 2>/dev/null) $(grep -c x asked)"; exit 1; }; }
+		story "" 1 "O5 9 1 0\nO5 9 1 0\nO5 11 1 0\nO5 13 1 0\n" "no break"
+		story "" 2 "O5 9 1 0\nO5 9 1 0\nO1 0 1 0\nO5 0 1 0\nO5 1 1 0\nO5 3 1 0\n" "a short break, the session is good"
+		story "" 2 "O5 9 1 0\nO5 9 1 0\nO5 0 1 0\nO5 1 1 0\nO5 3 1 0\n" "a break between two looks"
+		story "" 3 "O5 9 1 0\nO5 9 1 0\nO1 0 1 1\nO5 0 1 1\nO5 3 2 0\nO5 6 2 0\nO5 8 2 0\n" "frames pass after the OLT is done"
+		story ended 4 "O5 9 1 0\nO5 9 1 0\nO1 0 1 1\nO5 0 1 1\nO5 3 1 1\nO5 6 3 1\nO5 9 3 1\nO5 12 3 1\n" "another server"
+		[ -e again ] || { echo "no mark"; exit 1; }
+		story ended 5 "O5 9 1 0\nO5 9 1 0\nO1 0 1 1\nO5 0 1 1\nO5 3 1 1\nO5 6 1 1\nO5 9 1 1\nO5 12 1 1\n" "no answer, no change of the bridge"
+		story "" 1 "O5 9 1 1\nO5 9 1 1\nO1 0 1 1\nO5 0 1 1\nO5 3 1 1\n" "a server that never answers this"
+		story "" 1 "O5 9 1 0\nO5 9 1 0\nO1 0 1 1\nO1 2 1 1\n" "pppd ends during the break"'
+}
+check "PPPoE: asks the server after a break of the line" guard
 
 # The same test as on the PC: byte order and libc
 check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid

@@ -46,9 +46,16 @@ with open(R + '/etc/config/nijika/settings', 'w', encoding='ascii') as f:
     f.write('HALF_BRIDGE=on\nPPPOE_VLAN=500\n' + ''.join(f'{k}={v}\n' for k, v in SECRET.items()))
 with open(R + '/var/log/messages', 'a', encoding='latin1') as f:
     f.write('Jan  1 00:00:09 nijika-luna daemon.info omcid: bad \x1b[31m\xff text\n')
+with open(R + '/proc/nijika_pon_ploam', encoding='ascii') as f:
+    line = f.read().splitlines()[-1].split()
+base = int(line[-1])
+with open(R + '/proc/nijika_pon_ploam', 'a', encoding='ascii') as f:
+    for i, count in enumerate(('00 00 00 00', '00 00 01 02'), 1):
+        f.write(f'5.0{i}0 sent id 7 type 0x08 {count} 0{i} 00 00 00 00 00 count 1 last 5.0{i}0 number {base + i}\n')
 cli('logger', 'once')
 e = events()
-text = [x[3] for x in e if x[2] == 'ploam']
+check('REI only with errors', [x[3] for x in e if ' REI ' in x[3]] == ['Tx REI ONU-ID 7: 00 00 01 02 02 00 00 00 00 00'], e)
+text = [x[3] for x in e if x[2] == 'ploam' and ' REI ' not in x[3]]
 check('PLOAM by name', text[0] == 'Rx Upstream_Overhead ONU-ID 255: 20 00 00 aa ab 59 83 20 00 00' and text[1].startswith('Tx Serial_Number_ONU') and
       text[3].startswith('Rx Ranging_Time ONU-ID 7') and text[5] == 'Tx Password ONU-ID 7: ' + ' '.join(['xx'] * 10) and len(text) == 6, text)
 check('light', any(x[2] == 'optics' and x[3].startswith('Rx -18.51 dBm') for x in e), e)
@@ -62,7 +69,7 @@ if HOOKS:
 n = len(e)
 cli('logger', 'once')
 e = events()
-check('a restart goes on and repeats no PLOAM', e[n][3] == 'restarted' and len([x for x in e if x[2] == 'ploam']) == 6 and int(e[-1][0]) == len(e), e[n:])
+check('a restart goes on and repeats no PLOAM', e[n][3] == 'restarted' and len([x for x in e if x[2] == 'ploam']) == 7 and int(e[-1][0]) == len(e), e[n:])
 
 r = cli('report')
 for k, v in {**SECRET, 'serial': 'TEST12345678', 'serial bytes': '12 34 56 78', 'serial half': '12345678'}.items():

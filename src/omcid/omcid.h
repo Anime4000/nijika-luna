@@ -104,6 +104,8 @@ extern u16 pppoe_vlan;	/* the PPPoE client of this unit has it, 0: none */
 /* What a user can turn, read at the start and again with SIGHUP */
 void onu_options(const char *settings);
 extern bool fake_ok;	/* success for a class that is not known */
+extern struct vlan_mark { u16 vid; u8 pri; } vlan_marks[8];	/* priority of a VLAN on its way up */
+extern int vlan_mark_count;
 extern struct filter_op { u16 id; u8 op; } filter_ops[12];	/* class 84: another operation than that of the OLT */
 extern int filter_op_count;
 extern int uni_port;	/* the LAN port that is the host port, 0: the first one with a service */

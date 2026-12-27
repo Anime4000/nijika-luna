@@ -137,6 +137,10 @@ static void ploam(bool skip)
 		seen = n + 1UL;
 		if (skip)	/* written before this program ended */
 			continue;
+		/* REI: an OLT can ask for one each second, and it has no errors to report most of the time */
+		if (!strcmp(way, "sent") && type == 8 && !strcmp(b[0], "00") && !strcmp(b[1], "00") && !strcmp(b[2], "00") &&
+		    !strcmp(b[3], "00"))
+			continue;
 		event(s * 1000LL + ms, "ploam", "%s %s ONU-ID %u: %s %s %s %s %s %s %s %s %s %s", strcmp(way, "sent") ? "Rx" : "Tx",
 		      ploam_name(!strcmp(way, "sent"), type), id, b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9]);
 	}

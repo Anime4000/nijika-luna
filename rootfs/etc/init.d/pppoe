@@ -102,6 +102,7 @@ usepeerdns
 ${ipv6:-# no IPv6}
 lcp-echo-interval 10
 lcp-echo-failure 4
+lcp-max-terminate 1
 ip-up-script /usr/libexec/nijika/ip-up
 ip-down-script /usr/libexec/nijika/ip-down
 X
@@ -129,6 +130,60 @@ trap 'release; [ -z "$pid" ] || { kill $pid; wait $pid; }; exit 0' TERM INT
 # Without light or before the OLT set up the way, a search for the server only waits, longer each time,
 # and still waits when the line is back
 line_up() { [ ! -e /proc/nijika_pon ] || { grep -qx 'state O5' /proc/nijika_pon && grep -q '^up ' /proc/nijika_bridge; }; }
+# After a break of the line the server may have ended the session, or the fibre is on another one. pppd needs
+# up to 40 s to see it. So when the line is back, the server is asked at once. A break alone ends nothing:
+# after a short one the session goes on, with its address.
+pon() { # state and secs: how long the MAC is in it
+	state="" secs=0
+	while read -r k v; do
+		case $k in state) state=$v ;; state_seconds) secs=$v; break ;; esac
+	done 2>/dev/null </proc/nijika_pon
+}
+changes() { sed -n 's/^changes //p' /proc/nijika_bridge 2>/dev/null; }
+ask() { # 0: the server answers in this session, 1: it does not, 2: not known
+	read -r sid server dev 2>/dev/null </etc/config/nijika/pppoe_session || return 2
+	pppoe-ctl echo "$dev" "$server" "$sid" 64 2>/dev/null
+}
+gone() { # each question takes 3 s. The OLT can need 9 s after O5 before frames pass
+	old=$(changes)
+	for _ in 1 2 3 4; do
+		now=$(changes)
+		ask
+		[ $? = 1 ] || return 1
+		pon
+		[ "$state" = O5 ] || return 1	# the next break
+		[ "$now" = "$old" ] || return 0	# the OLT was done before the question
+	done
+}
+guard() { # $1: pppd
+	until [ -e $run/session ]; do
+		sleep 2
+		kill -0 "$1" 2>/dev/null || return
+	done
+	# Not each server answers such a question
+	ask || return
+	pon
+	before=$secs
+	while sleep 2 && kill -0 "$1" 2>/dev/null; do
+		pon
+		if [ "$state" = O5 ] && [ "$secs" -ge "$before" ]; then
+			before=$secs
+			continue
+		fi
+		until [ "$state" = O5 ]; do
+			sleep 1
+			kill -0 "$1" 2>/dev/null || return
+			pon
+		done
+		before=$secs
+		if [ -e $run/session ] && gone; then
+			log "the line is back and the server does not know the session, new connection"
+			: >$run/again
+			kill "$1" 2>/dev/null
+			return
+		fi
+	done
+}
 wait=5
 while :; do
 	line_up || log "waiting for the PON"
@@ -140,10 +195,13 @@ while :; do
 	end_old
 	pppd nodetach file /var/ppp/options >/dev/null 2>&1 &
 	pid=$!
+	rm -f $run/again
+	guard $pid &
 	wait $pid
 	rc=$?
 	pid=""
 	if [ -e $run/was_up ]; then wait=5; rm -f $run/was_up; fi
+	if [ -e $run/again ]; then rm -f $run/again; continue; fi
 	# 19: the server refused the login. Each time a longer pause, up to 60 s
 	if [ $rc = 19 ]; then
 		log "the server refused the login, next try in $wait s"

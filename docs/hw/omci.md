@@ -91,6 +91,7 @@ In `/etc/config/nijika/settings`, read at the start of `omcid`:
 | `OMCI_FAKE_OK` | default `on`: create, delete, set and get of a class that is not known get "success". Create, delete and set count for the MIB data sync, else the OLT finds another count and starts again. `off`: "unknown managed entity", as in G.988 |
 | `OMCI_OLT` | `huawei` or `other`: no detection of the OLT, for the private classes |
 | `OMCI_FWDOP` | `0x1102:0x02,0xe104:0x00`: for these instances of class 84 another forward operation in the bridge. The OLT reads its own |
+| `VLAN_PBIT` | `400:4,621:5`: the P-bit of these VLANs up, whatever the router sends and the rule of the OLT says. It also names the GEM port. For telephones and adapters that send none, as the ONT of an ISP does it. Default: none. Not for the VLAN of the PPPoE session |
 | `OMCI_REBOOT` | `on`: the OLT can reboot the ONU. Else it gets "not supported" |
 | `OMCI_TRACE` | `on`: all messages with their content go to `/var/log/omci.trace`, at most 512 KB in RAM. They can have passwords |
 

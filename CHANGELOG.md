@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **First run on the line of an ISP**, Unifi, M110, r113, 2026-12-28: O5 5.4 s after light, 593 requests of the OLT answered and none refused,
+  5 T-CONTs, encrypted GEM ports, PPPoE with MTU 1492, IPv6 /56, 2055 Mbit/s down and 1013 up in the speed test of the user.
+- Fixed, not checked on a unit yet: with hardware forwarding on, a broadcast with the tag of another VLAN left on the GEM port of the session, so
+  DHCP on VLAN 209 and 400 had no answer.
+- `VLAN_PBIT`, System > Advanced: the P-bit of a VLAN on its way up, for telephones and adapters that send none.
+- PPPoE: when the line is back after a break, the server is asked at once, and without an answer the session starts again. Before, it took up
+  to 40 s and 5 s more. A short break keeps the session.
+- PON Logger: no line for an REI without errors. The OLT of Unifi asks for one each second.
 - README: logo, tables, wording in the style of the Realtek web GUI.
 - Web UI and CLI: shorter texts, in the style of the Realtek web GUI.
 - For the first publication: README, `docs/install.md`, copyright lines, the address of the toolchain. The history was
