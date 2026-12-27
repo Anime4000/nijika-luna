@@ -18,6 +18,8 @@ ttyS0::askfirst:/bin/login
 ::respawn:/etc/init.d/offload
 ::respawn:/etc/init.d/webd
 ::respawn:/etc/init.d/neighbor
+::respawn:/etc/init.d/ntp
+::respawn:/etc/init.d/telnet
 ::respawn:/etc/init.d/pppoescan
 ::ctrlaltdel:/sbin/reboot
 ::shutdown:/bin/umount -a -r

@@ -32,3 +32,4 @@ cp test/fixtures/ponlog.txt "$to/var/run/nijika/ponlog.first"
 sed -i 's/^\(131\/0x0000 OLT-G[^:]*:\) 00000000/\1 414c434c/' "$to/var/run/omcid.mib"
 # Made up: a class that this ONT does not have
 [ ! -e "$to/var/run/omcid.stats" ] || echo 'me 1024 fake 3 0 0 -' >>"$to/var/run/omcid.stats"
+printf 'server 162.159.200.1\nstratum 3\noffset_ms 12\nat %s\n' "$(($(cut -d. -f1 "$to/proc/uptime") - 200))" >"$to/var/run/nijika/ntp"

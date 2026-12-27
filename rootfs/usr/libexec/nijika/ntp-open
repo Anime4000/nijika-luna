@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
+#
+# With the PPPoE Half-Bridge on, the firewall drops what is not for it. The answers of an NTP server and of LAN_DNS
+# come in at the host port, before its rules. Called before each question, since it writes its rules again.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+let_in() {
+	iptables -w 10 -C INPUT -i eth0 -p udp "$@" -j ACCEPT 2>/dev/null || iptables -w 10 -I INPUT 1 -i eth0 -p udp "$@" -j ACCEPT
+}
+let_in --sport 123 --dport 51123
+for d in $(sed -n 's/^LAN_DNS=//p' /etc/config/nijika/settings 2>/dev/null); do let_in -s "$d" --sport 53; done

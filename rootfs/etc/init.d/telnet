@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
+#
+# Telnet, on the management address only and only with TELNET=on: the password goes over the wire as text.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+grep -qx 'TELNET=on' /etc/config/nijika/settings 2>/dev/null || exec sleep 3600
+addr=$(/usr/libexec/nijika/lan)
+addr=${addr%/*}
+until ip addr show | grep -q "inet $addr/"; do sleep 5; done
+exec telnetd -F -b "$addr:23" -l /bin/login

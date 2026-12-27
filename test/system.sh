@@ -149,6 +149,20 @@ X
 check "the management address changes and comes back, SSH and web follow" lan_change
 check "web listens on the management address only" remote '
 	[ "$(netstat -tln | grep -c ":80 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:80 "'
+check "Telnet is off, and on the management address only when it is on" remote '
+	! netstat -ltn 2>/dev/null | grep -q ":23 " && ! pidof telnetd && nijika set TELNET on >/dev/null && sleep 3 &&
+	pidof telnetd >/dev/null && tr "\0" " " </proc/$(pidof telnetd | cut -d" " -f1)/cmdline | grep -q -- "-b 192.168.1.1:23 " &&
+	nijika set TELNET off >/dev/null && sleep 2 && ! pidof telnetd'
+check "routes: gateway, a static one, and gone again" remote '
+	nijika set LAN_GATEWAY 192.168.1.254 >/dev/null && nijika set LAN_ROUTES 10.9.0.0/16:192.168.1.253 >/dev/null && sleep 1 &&
+	ip route | grep -q "^default via 192.168.1.254 dev eth0" && ip route | grep -q "^10.9.0.0/16 via 192.168.1.253 dev eth0" &&
+	nijika set LAN_GATEWAY "" >/dev/null && nijika set LAN_ROUTES "" >/dev/null && sleep 1 && ! ip route | grep -q via'
+check "DNS and time zone reach the C library" remote '
+	nijika set LAN_DNS "192.168.1.250 192.168.1.251" >/dev/null && nijika set TIMEZONE -03:30 >/dev/null && sleep 1 &&
+	[ "$(grep -c nameserver /etc/resolv.conf)" = 2 ] && [ "$(date -d @1800000000 "+%H:%M %z")" = "04:30 -0330" ] &&
+	nijika set TIMEZONE "" >/dev/null && nijika set LAN_DNS "" >/dev/null && sleep 1 && [ "$(date -d @1800000000 "+%H:%M %z")" = "16:00 +0800" ]'
+check "NTP: the service runs, and without a way the clock stays" remote '
+	sleep 3; for p in $(pidof nijika); do tr "\0" " " </proc/$p/cmdline; echo; done | grep -qx "nijika ntp " && [ ! -e /var/run/nijika/ntp ]'
 check "LLDP and MNDP: the service runs and takes requests" remote '
 	ps | grep -q "[n]ijika announce" && [ "$(sed 1d /proc/net/packet | grep -c " 0800 ")" -ge 1 ]'
 check "nijika on the command line" remote 'nijika status | grep -q "^Firmware Version" && [ "$(nijika get OFFLOAD)" = off ]'

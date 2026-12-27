@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
+#
+# NTP client. It sends nothing before there is a way to a server. NTP=off keeps it off.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+until [ -S /dev/log ]; do sleep 1; done
+if grep -qx 'NTP=off' /etc/config/nijika/settings 2>/dev/null; then exec sleep 3600; fi
+mkdir -p /var/run/nijika
+exec nijika ntp

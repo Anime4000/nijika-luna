@@ -156,6 +156,14 @@ static bool cpu_reason(const char *engine, char *to, size_t room)
 	return to[0];
 }
 
+/* The start of a session is a time of the clock. It began in 1970 with the device, and NTP moves it */
+static long long since(long long start, long long now)
+{
+	long long s = start <= now ? now - start : (long long)time(NULL) - start;
+
+	return s < 0 ? 0 : s;
+}
+
 /* The files of pppoe-half-bridge and of ip-up */
 static void session_json(struct out *o)
 {
@@ -171,7 +179,7 @@ static void session_json(struct out *o)
 	put(o, ",");
 	put_key(o, "gateway", up && line_value(s, "GW", '=', v, sizeof(v)) ? v : NULL);
 	put(o, ",\"mtu\":%d,", up && line_value(s, "MTU", '=', v, sizeof(v)) ? atoi(v) : 0);
-	put(o, "\"seconds\":%lld,", up && line_value(s, "SINCE", '=', v, sizeof(v)) && atoll(v) <= now ? now - atoll(v) : 0);
+	put(o, "\"seconds\":%lld,", up && line_value(s, "SINCE", '=', v, sizeof(v)) ? since(atoll(v), now) : 0);
 	put_key(o, "dns", up && line_value(p, "DNS", '=', v, sizeof(v)) ? v : NULL);
 	put(o, ",");
 	put_key(o, "prefix", up && line_value(x, "PD", '=', v, sizeof(v)) ? v : NULL);
@@ -331,6 +339,8 @@ void status_json(struct out *o)
 	put(o, "\"sent\":%ld}", line_value(q, "sent", ' ', v, sizeof(v)) ? atol(v) : 0);
 	put(o, ",");
 	session_json(o);
+	put(o, ",");
+	time_json(o);
 	put(o, "}");
 	free(r);
 	free(m);
@@ -338,6 +348,31 @@ void status_json(struct out *o)
 	free(a);
 	free(c);
 	free(q);
+}
+
+/* The routes in use, without those of the subnets of the devices: [[network, length, gateway, device], ...] */
+void routes_json(struct out *o)
+{
+	char *t = read_file("/proc/net/route", 16384), *line;
+	bool any = false;
+
+	put(o, "{\"routes\":[");
+	for (line = t ? strchr(t, '\n') : NULL; line && *++line; line = strchr(line, '\n')) {
+		char dev[16], net[INET_ADDRSTRLEN], gw[INET_ADDRSTRLEN];
+		unsigned int to, via, mask;
+
+		/* Addresses as they are in the memory of the CPU */
+		if (sscanf(line, "%15s %x %x %*x %*d %*d %*d %x", dev, &to, &via, &mask) != 4)
+			continue;
+		put(o, "%s[\"%s\",%d,", any ? "," : "", inet_ntop(AF_INET, &to, net, sizeof(net)), __builtin_popcount(mask));
+		put_json(o, via ? inet_ntop(AF_INET, &via, gw, sizeof(gw)) : "");
+		put(o, ",");
+		put_json(o, dev);
+		put(o, "]");
+		any = true;
+	}
+	put(o, "]}");
+	free(t);
 }
 
 static const char *mode_name(int m)

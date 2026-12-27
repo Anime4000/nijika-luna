@@ -451,6 +451,8 @@ do_rootfs() {
 	ln -s /var/tmp "$r/tmp"
 	ln -s /var/config "$r/etc/config"
 	ln -s /var/etc/shadow "$r/etc/shadow"
+	ln -s /var/etc/resolv.conf "$r/etc/resolv.conf"
+	ln -s /var/etc/TZ "$r/etc/TZ"
 	ln -s /var/etc/motd "$r/etc/motd"
 	root_password "$r/etc/shadow.default"
 	chmod 755 "$r"/etc/init.d/*

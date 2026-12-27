@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* The pages with settings. Each field is made from the table of the unit, /api/settings. */
-import { api, card, change, el, head, note, tabs } from './app.js';
+import { api, card, change, el, every, head, note, rows, tabs } from './app.js';
 import { Mib, filterVlans, hex4 } from './service.js';
+import { time } from './status.js';
 
 const LABEL = { HALF_BRIDGE: 'Enable', PPPOE_VLAN: 'VLAN ID', PPPOE_USER: 'User Name', PPPOE_PASSWORD: 'Password', PPPOE_MTU: 'MTU',
   PPPOE_PADT: 'PADT Before Connect', HALF_BRIDGE_IPV6: 'IPv6 Prefix Delegation', HALF_BRIDGE_DNS: 'DNS Server', HALF_BRIDGE_SUBNET: 'Routed IPv4 Prefix',
   HALF_BRIDGE_LEASE: 'Lease Time', HALF_BRIDGE_RECONF: 'Use Reconfigure', OFFLOAD: 'Hardware Forwarding',
-  LAN_MAC: 'UNI MAC Address', LAN_IP: 'IP Address', LAN_MASK: 'Subnet Mask', NEIGHBOR: 'Neighbor Discovery (MNDP, LLDP)', HOST_EEPROM: 'Host-side EEPROM', HOST_MODE: 'SerDes', HOST_PAUSE: 'Flow Control (Tx)',
+  LAN_MAC: 'UNI MAC Address', LAN_IP: 'IP Address', LAN_MASK: 'Subnet Mask', NEIGHBOR: 'Neighbor Discovery (MNDP, LLDP)', LAN_GATEWAY: 'Default Gateway', LAN_DNS: 'DNS Server', NTP: 'NTP Client', NTP_SERVER: 'NTP Server', TIMEZONE: 'Time Zone', TELNET: 'Telnet', HOST_EEPROM: 'Host-side EEPROM', HOST_MODE: 'SerDes', HOST_PAUSE: 'Flow Control (Tx)',
   ONT_VENDOR: 'Vendor ID', ONT_MODEL: 'ONU Model', ONT_SWVER1: 'Software Version 1', ONT_SWVER2: 'Software Version 2', ONT_HWVER: 'Hardware Version',
   ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_PORT: 'UNI Port', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', OMCI_FAKE_OK: 'OMCI Fake OK', OMCI_OLT: 'OLT Type', VLAN_PBIT: 'Upstream P-bit', OMCI_FWDOP: 'Forward Operation', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password / SLID',
   LOID: 'LOID', LOID_PASSWD: 'LOID Password' };
@@ -68,6 +69,48 @@ export async function host(page) {
 
 /* Up to 10 characters go to the OLT as they are, 20 hex digits as their 10 bytes */
 const formatOf = v => !v ? 'Factory value' : /^[0-9a-fA-F]{20}$/.test(v) ? 'HEX, 10 bytes' : v.length <= 10 ? `ASCII, ${v.length} characters` : 'Invalid length';
+/* ---- Route: for the device itself */
+function staticRoutes(s) {
+  const list = (s.value || '').split(',').filter(Boolean).map(r => { const at = r.indexOf(':'); return [r.slice(0, at), r.slice(at + 1)]; }), body = el('tbody'), error = el('p', { class: 'bad' });
+  const save = () => { const v = list.map(r => r.join(':')).join(','); change(s, v === (s.value || '') ? undefined : v); };
+  const show = () => body.replaceChildren(...(list.length ? list.map((r, i) => el('tr', {}, el('td', {}, r[0]), el('td', {}, r[1]), el('td', {}, el('button', { type: 'button', onclick: () => { list.splice(i, 1); show(); save(); } }, 'Delete')))) :
+    [el('tr', {}, el('td', { colspan: 3 }, 'No static route.'))]));
+  const net = el('input', { placeholder: '10.0.0.0/8', 'aria-label': 'Destination', size: 18 }), gw = el('input', { placeholder: '192.168.1.254', 'aria-label': 'Gateway', size: 15 });
+  const add = el('button', { type: 'button', onclick: () => {
+    const a = net.value.trim(), b = gw.value.trim(), ip = /^(\d{1,3}\.){3}\d{1,3}$/;
+    error.textContent = !/^(\d{1,3}\.){3}\d{1,3}\/\d{1,2}$/.test(a) ? 'Invalid destination, A.B.C.D/N required.' : !ip.test(b) ? 'Invalid gateway.' : list.length >= 8 ? 'Max. 8 routes.' : list.some(r => r[0] === a) ? 'Duplicate destination.' : '';
+    if (error.textContent) return;
+    list.push([a, b]);
+    net.value = gw.value = '';
+    show(); save();
+  } }, 'Add');
+  show();
+  return card('Static Route', el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['Destination', 'Gateway', ''].map(t => el('th', {}, t)))), body)), el('p', { class: 'row' }, net, ' ', gw, ' ', add), error);
+}
+
+export async function route(page) {
+  const [{ by }, j] = await Promise.all([settings(), api('route')]);
+  page.append(...head('Route', 'This page is used to configure the routes of the device itself. Traffic of the router and of the VLANs is not affected.'),
+    card('Gateway', field(by.LAN_GATEWAY, { placeholder: 'None' }), field(by.LAN_DNS, { placeholder: 'None' })), staticRoutes(by.LAN_ROUTES),
+    card('Routing Table', el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, ['Destination', 'Gateway', 'Interface'].map(t => el('th', {}, t))),
+      j.routes.map(([net, len, gw, dev]) => el('tr', {}, el('td', {}, len ? `${net}/${len}` : 'default'), el('td', {}, gw || 'On-link'), el('td', {}, dev)))))));
+}
+
+/* ---- Time */
+export async function clock(page) {
+  const { by } = await settings(), box = el('div');
+  const read = async () => {
+    const t = (await api('status')).time;
+    box.replaceChildren(rows([['System Time', t.now ? `${t.now} (UTC${t.zone})` : 'Not synchronized', t.now ? '' : 'warn'], ['State', !t.ntp ? 'Disabled' : t.server ? 'Synchronized' : 'No reply from server', !t.ntp ? '' : t.server ? 'good' : 'warn'],
+      t.server && ['Server', t.server], t.server && ['Stratum', t.stratum], t.server && ['Last Offset', Math.abs(t.offset_ms) > 1e9 ? 'Initial synchronization' : `${t.offset_ms} ms`], t.server && ['Last Reply', `${time(t.age)} ago`]]));
+  };
+  await read();
+  page.append(...head('Time / NTP', 'This page is used to configure the system time and the NTP client.'), card('Status', box),
+    card('NTP', field(by.NTP), field(by.NTP_SERVER), field(by.TIMEZONE)),
+    el('p', { class: 'mute' }, 'The NTP server is reached through the default gateway, refer to ', el('a', { href: '#route' }, 'Route'), '. In PPPoE Half-Bridge mode the router is used as NTP server when no other server replies.'));
+  return every(5, read);
+}
+
 export async function auth(page) {
   const [{ by }, st] = await Promise.all([settings(), api('status')]), chip = el('span', { class: 'chip' }, formatOf(by.GPON_PLOAM_PASSWD.value));
   const ploam = field(by.GPON_PLOAM_PASSWD, { after: [chip] });
@@ -219,5 +262,5 @@ export async function advanced(page) {
     card('OMCI', field(by.OMCI_FAKE_OK), field(by.OMCI_OLT), field(by.OMCI_REBOOT)),
     upstreamPbit(by.VLAN_PBIT, j),
     forwardOperation(by.OMCI_FWDOP, new Mib(m.entities)),
-    card('LAN Discovery', field(by.NEIGHBOR)));
+    card('LAN Discovery', field(by.NEIGHBOR)), card('Remote Access', field(by.TELNET)));
 }

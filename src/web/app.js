@@ -54,9 +54,9 @@ export async function api(name, form) {
 const PAGES = {
   Status: { overview: ['Device Status', status.overview], vlan: ['VLAN Status', service.vlans], topology: ['OMCI Topology', service.topology],
     qos: ['QoS Mapper', service.qos], session: ['PPPoE Half-Bridge', halfbridge.status] },
-  Network: { host: ['LAN Port', config.host], halfbridge: ['PPPoE Half-Bridge', config.halfBridge] },
+  Network: { host: ['LAN Port', config.host], route: ['Route', config.route], halfbridge: ['PPPoE Half-Bridge', config.halfBridge] },
   GPON: { auth: ['ONT Authentication', config.auth], ont: ['ONT Identity', config.ont], logger: ['PON Logger', ponlog.logger] },
-  System: { flash: ['Flash Layout', flash.layout], firmware: ['Firmware Update', flash.firmware], advanced: ['Advanced', config.advanced], password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License / Notice', about.license] },
+  System: { flash: ['Flash Layout', flash.layout], firmware: ['Firmware Update', flash.firmware], time: ['Time / NTP', config.clock], advanced: ['Advanced', config.advanced], password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License / Notice', about.license] },
 };
 
 /* Not in the menu: opened from another page */

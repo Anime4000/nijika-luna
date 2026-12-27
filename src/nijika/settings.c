@@ -34,6 +34,16 @@ const struct setting settings[] = {
 	{ "LAN_MAC", 'm', "", 0, 0, COST_REBOOT, "UNI MAC address. Empty: factory value" },
 	{ "LAN_IP", 'i', "192.168.1.1", 0, 0, COST_INTERNET, "Management IP address" },
 	{ "LAN_MASK", 'k', "255.255.255.0", 8, 30, COST_INTERNET, "Subnet mask or prefix length, 8-30" },
+	{ "LAN_GATEWAY", 'i', "", 0, 0, COST_NONE, "Default gateway of the device, in the LAN subnet. Used by NTP and management, not by router traffic" },
+	{ "LAN_DNS", 'a', "", 0, 60, COST_NONE, "DNS servers of the device, space separated, max. 3" },
+	{ "LAN_ROUTES", 'r', "", 0, 0, COST_NONE, "Static routes of the device, A.B.C.D/N:gateway, comma separated, max. 8" },
+	{ "NTP", 'c', "on|off", 0, 0, COST_NONE, "NTP client" },
+	{ "NTP_SERVER", 'w', "162.159.200.1 216.239.35.0", 0, 200, COST_NONE,
+	  "NTP servers, IP address or host name, space separated, max. 3. Host name: DNS server required" },
+	{ "TIMEZONE", 'c', "+08:00|-12:00|-11:00|-10:00|-09:00|-08:00|-07:00|-06:00|-05:00|-04:00|-03:30|-03:00|-02:00|-01:00|+00:00|+01:00|+02:00|"
+	  "+03:00|+03:30|+04:00|+04:30|+05:00|+05:30|+05:45|+06:00|+06:30|+07:00|+09:00|+09:30|+10:00|+11:00|+12:00|+13:00|+14:00", 0, 0, COST_NONE,
+	  "Offset to UTC" },
+	{ "TELNET", 'c', "off|on", 0, 0, COST_NONE, "Telnet on the management IP address, port 23. Not encrypted" },
 	{ "NEIGHBOR", 'c', "on|off", 0, 0, COST_NONE,
 	  "Announce name and IP address by MNDP and LLDP on the LAN port" },
 	{ "HOST_EEPROM", 'c', "on|off", 0, 0, COST_NONE,
@@ -303,6 +313,56 @@ static bool marks_right(const char *v)
 	return false;
 }
 
+/* 10.0.0.0/8:192.168.1.254, more with a comma. each: called with the network, its mask and the gateway */
+static const char *routes_error(const char *v, uint32_t ip, uint32_t mask)
+{
+	static const char *const form = "invalid format, A.B.C.D/N:gateway[,...] required, max. 8";
+	int n;
+
+	for (n = 0; n < 8; n++) {
+		char net[16], gw[16];
+		unsigned char a[4], b[4];
+		int len, used = 0;
+		uint32_t wide;
+
+		if (sscanf(v, "%15[0-9.]/%2d:%15[0-9.]%n", net, &len, gw, &used) != 3 || inet_pton(AF_INET, net, a) != 1 ||
+		    inet_pton(AF_INET, gw, b) != 1 || len < 0 || len > 32 || !host_address(ipv4(b)))
+			return form;
+		if (!len)
+			return "default route: use LAN_GATEWAY";
+		wide = 0xffffffffu << (32 - len);
+		if (ipv4(a) & ~wide)
+			return "not the network address of the prefix";
+		if (mask && (ipv4(b) & mask) != (ip & mask))
+			return "gateway not in the LAN subnet";
+		if (mask && ((ipv4(a) ^ ip) & mask & wide) == 0)
+			return "overlaps the LAN subnet";
+		v += used;
+		if (!*v)
+			return NULL;
+		if (*v++ != ',')
+			return form;
+	}
+	return form;
+}
+
+/* Host names or addresses with one space between them. They go to a resolver and never to a shell */
+static bool names_right(const char *v)
+{
+	int n = 1, len = 0;
+
+	for (; *v; v++) {
+		if (*v == ' ') {
+			if (!len || ++n > 3)
+				return false;
+			len = 0;
+		} else if (++len > 63 || !(isalnum((unsigned char)*v) || *v == '.' || (*v == '-' && len > 1))) {
+			return false;
+		}
+	}
+	return len > 0;
+}
+
 const char *setting_error(const struct setting *s, const char *v)
 {
 	size_t n = strlen(v), i;
@@ -341,6 +401,10 @@ const char *setting_error(const struct setting *s, const char *v)
 		return k < s->low || k > s->high ? "invalid subnet mask" : NULL;
 	case 'p':
 		return prefix_error(s, v);
+	case 'r':
+		return routes_error(v, 0, 0);
+	case 'w':
+		return names_right(v) ? NULL : "invalid host name";
 	case 'b':	/* 400:4,621:5 */
 		return marks_right(v) ? NULL : "invalid format, VLAN:P-bit[,...] required, max. 8";
 	case 'f':	/* 0x1102:0x02,0xe104:0x00 */
@@ -371,14 +435,15 @@ const char *setting_error(const struct setting *s, const char *v)
  * gateway address of the Half-Bridge is not in it, and the routed prefix neither */
 static const char *lan_error(const struct change *c, int n)
 {
-	static const char *const keys[] = { "LAN_IP", "LAN_MASK", "HALF_BRIDGE_SUBNET" };
-	char v[3][64], *slash;
+	static const char *const keys[] = { "LAN_IP", "LAN_MASK", "HALF_BRIDGE_SUBNET", "LAN_GATEWAY", "LAN_ROUTES" };
+	char v[5][320], *slash;
+	const char *error;
 	unsigned char b[4];
 	uint32_t ip, mask, net, wide;
 	bool ours = false;
 	int i, k, len;
 
-	for (k = 0; k < 3; k++) {
+	for (k = 0; k < 5; k++) {
 		setting_get(keys[k], v[k], sizeof(v[k]));
 		for (i = 0; i < n; i++)
 			if (!strcmp(c[i].s->key, keys[k])) {
@@ -398,6 +463,11 @@ static const char *lan_error(const struct change *c, int n)
 		return "LAN_IP: network or broadcast address";
 	if ((ip & mask) == (0xc6336401u & mask))	/* 198.51.100.1 */
 		return "LAN_IP: subnet of the Half-Bridge gateway 198.51.100.1";
+	if (v[3][0] && (inet_pton(AF_INET, v[3], b) != 1 || (ipv4(b) & mask) != (ip & mask) || ipv4(b) == ip))
+		return "LAN_GATEWAY: not another address of the LAN subnet";
+	error = v[4][0] ? routes_error(v[4], ip, mask) : NULL;
+	if (error)
+		return !strncmp(error, "gateway", 7) ? "LAN_ROUTES: gateway not in the LAN subnet" : !strncmp(error, "overlaps", 8) ? "LAN_ROUTES: overlaps the LAN subnet" : error;
 	slash = strchr(v[2], '/');
 	if (!slash)
 		return NULL;
@@ -507,8 +577,8 @@ void settings_json(struct out *o)
 
 void settings_apply(const struct change *c, int n)
 {
-	const char *argv[8] = { "/usr/libexec/nijika/apply" };
-	bool half = false, host = false, offload = false, lan = false, omci = false;
+	const char *argv[12] = { "/usr/libexec/nijika/apply" };
+	bool half = false, host = false, offload = false, lan = false, omci = false, route = false, ntp = false, telnet = false;
 	char v[64];
 	int i, a = 1;
 
@@ -519,6 +589,12 @@ void settings_apply(const struct change *c, int n)
 			offload = true;
 		else if (!strncmp(c[i].s->key, "UNI_", 4) || !strcmp(c[i].s->key, "VLAN_PBIT") || (!strncmp(c[i].s->key, "OMCI_", 5) && c[i].s->cost != COST_REBOOT))
 			omci = true;
+		else if (!strcmp(c[i].s->key, "LAN_GATEWAY") || !strcmp(c[i].s->key, "LAN_DNS") || !strcmp(c[i].s->key, "LAN_ROUTES") || !strcmp(c[i].s->key, "TIMEZONE"))
+			route = true;
+		else if (!strncmp(c[i].s->key, "NTP", 3))
+			ntp = true;
+		else if (!strcmp(c[i].s->key, "TELNET"))
+			telnet = true;
 		else if (!strcmp(c[i].s->key, "LAN_IP") || !strcmp(c[i].s->key, "LAN_MASK"))
 			lan = true;
 		else if (c[i].s->cost == COST_INTERNET)
@@ -537,6 +613,12 @@ void settings_apply(const struct change *c, int n)
 		argv[a++] = "host";
 	if (omci)
 		argv[a++] = "omci";
+	if (route)
+		argv[a++] = "route";
+	if (route || ntp)
+		argv[a++] = "ntp";
+	if (telnet || lan)
+		argv[a++] = "telnet";
 	if (a > 1 && !root_dir[0])
 		run_program(argv);
 }

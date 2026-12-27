@@ -22,6 +22,7 @@
 | GET `/api/status` | yes | see below |
 | GET `/api/halfbridge` | yes | `half_bridge` as in the status, `subnet`, `addresses`, `lease_time`, `reconfigure`, `part`, `leases`, `prefixes` |
 | GET `/api/vlans` | yes | VLANs, their UNI and GEM ports, `lan` (the LAN port that is the host port), rules of the switch, result of the discovery |
+| GET `/api/route` | yes | `routes`: the routing table of the device, `[network, length, gateway, interface]` |
 | GET `/api/hood` | yes | for "Under the Hood": `pon`, `counters`, `host`, `nic` (the `/proc` files of the drivers, no serial number), `bridge` (queues `[queue, T-CONT, weight]`, up `[flow, GEM, queue]`, down `[row, GEM, type]`), `irqs`, `module` (SFF-8472, limits as high and low alarm, high and low warning), `omci` (requests by type and class, `answer`: `known`, `fake`, `refused`) |
 | GET `/api/mib` | yes | OMCI entities as `[class, id, [attributes], [[attribute, row], ...], set]`, values in hex. `set`: the attributes that the OLT wrote with a Set, bit 15 is attribute 1 |
 | GET `/api/settings` | yes | table of the settings, ONT presets |
@@ -93,6 +94,15 @@ it come back. The CLI has no trial.
 - All of it needs the session. 409 when it is not possible: another write, a running slot that is not committed, no checked image.
 - The flasher is the one of this system. The `fwu.sh` in the file is not executed.
 - `switch` checks the checksum of the kernel first, as U-Boot does. No power cut leaves both copies of the U-Boot environment bad.
+
+## Time, routes, Telnet
+
+- `status` has `time`: `now` (null before the first answer), `zone`, `ntp`, `server`, `stratum`, `offset_ms`, `age` (s).
+- `nijika ntp` asks the servers of `NTP_SERVER`, then with the Half-Bridge on the router itself, at its WAN address. The way is `LAN_GATEWAY`. The unit has
+  no NAT and no address of its own in the Internet, so in both modes a router has to pass its packets on.
+- The clock starts in 1970. Before the first step the client moves the times in the files of the Half-Bridge, so no lease and no prefix looks as ended.
+- `LAN_GATEWAY`, `LAN_ROUTES`, `LAN_DNS` are for the unit itself. A change is a trial, as the management address.
+- Telnet is off. `TELNET=on`: on the management address only, not on 198.51.100.1.
 
 ## PPPoE discovery
 

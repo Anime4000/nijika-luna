@@ -67,7 +67,7 @@ export async function overview(page) {
   page.append(...head('Device Status', 'This page shows the current status of the device.'),
     el('div', { class: 'cards even' },
       card('SFP', list('d', [['host', 'Hostname'], ['board', 'Board'], ['cpu', 'Architecture'], ['fw', 'Firmware Version'], ['kernel', 'Kernel Version'], ['slot', 'Active Image'],
-        ['up', 'Uptime'], ['load', 'Load Average'], ['mem', 'Memory Usage']]), el('div', { class: 'bar' }, memory)),
+        ['up', 'Uptime'], ['time', 'System Time'], ['load', 'Load Average'], ['mem', 'Memory Usage']]), el('div', { class: 'bar' }, memory)),
       card('ONT', list('o', [['ip', 'IP Address'], ['mask', 'Subnet Mask'], ['mac', 'MAC Address'], ['lan', 'Interface Speed'], ['sn', 'SN'], ['model', 'ONU Model'], ['olt', 'OLT']]),
         el('p', { class: 'ends' }, el('span', {}, 'VLAN'), el('span', {}, 'Provisioned by OLT')), vlans)),
     card('PON', el('div', { class: 'pon' }, stick.s, el('div', { class: 'stats' }, stat('state', 'ONU State', 'Up'), stat('rx', 'Rx Power', '1490 nm, downstream', light.el), stat('tx', 'Tx Power', '1310 nm, upstream'),
@@ -82,7 +82,7 @@ export async function overview(page) {
     const used = d.memory_total - d.memory_free, percent = d.memory_total ? 100 * used / d.memory_total : 0;
     const busy = last && d.cpu_total > last.device.cpu_total ? 100 * (1 - (d.cpu_idle - last.device.cpu_idle) / (d.cpu_total - last.device.cpu_total)) : null;
     set('dhost', d.hostname); set('dboard', d.board && `${d.board.toUpperCase()} (RTL9601D)`); set('dcpu', d.cpu); set('dfw', d.version); set('dkernel', d.kernel && 'Linux ' + d.kernel);
-    set('dslot', d.slot); set('dup', time(d.uptime)); set('dload', d.load && d.load.replace(/ /g, ', ') + (busy == null ? '' : ` (${busy.toFixed(0)}%)`));
+    set('dslot', d.slot); set('dup', time(d.uptime)); set('dtime', s.time.now || 'Not synchronized'); set('dload', d.load && d.load.replace(/ /g, ', ') + (busy == null ? '' : ` (${busy.toFixed(0)}%)`));
     set('dmem', `${used}K / ${d.memory_total}K (${percent.toFixed(0)}%)`);
     memory.style.width = percent + '%';
     set('oip', o.ip); set('omask', o.mask); set('omac', o.mac); set('olan', h.link ? MODES[h.mode] || h.mode : 'Link down', h.link ? '' : 'bad'); set('osn', o.serial); set('omodel', d.ont);

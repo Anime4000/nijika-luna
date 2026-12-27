@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
+#
+# The routes, DNS servers and the time zone of the settings, for this unit itself. The traffic of the router does not
+# use them. Those of the run before go first.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+value() { sed -n "s/^$1=//p" /etc/config/nijika/settings 2>/dev/null | head -n 1; }
+log() { logger -t route "$*" 2>/dev/null || echo "route: $*" >/dev/kmsg; }
+mkdir -p /var/run/nijika /var/etc
+have=/var/run/nijika/routes
+if [ -f $have ]; then
+	while read -r to via; do ip route del "$to" via "$via" dev eth0 2>/dev/null; done <$have
+fi
+: >$have
+add() {
+	if ip route add "$1" via "$2" dev eth0; then echo "$1 $2" >>$have; else log "$1 via $2 is not possible"; fi
+}
+gw=$(value LAN_GATEWAY)
+[ -z "$gw" ] || add default "$gw"
+for r in $(value LAN_ROUTES | tr ',' ' '); do add "${r%:*}" "${r#*:}"; done
+for d in $(value LAN_DNS); do echo "nameserver $d"; done >/var/etc/resolv.conf
+# POSIX has the sign the other way round: +08:00 is <+0800>-08:00
+z=$(value TIMEZONE)
+z=${z:-+08:00}
+name=${z%:*}${z#*:}
+case $z in -*) echo "<$name>+${z#-}" ;; *) echo "<$name>-${z#+}" ;; esac >/var/etc/TZ

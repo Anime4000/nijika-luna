@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
-# Uses changed settings without a reboot: apply [lan] [halfbridge | offload] [host] [omci]. Called by nijika and webd.
+# Uses changed settings without a reboot: apply [lan] [halfbridge | offload] [host] [omci] [route] [ntp]
+# [telnet]. Called by nijika and webd.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 param=/sys/module/nijika_host/parameters
 value() { sed -n "s/^$1=//p" /etc/config/nijika/settings 2>/dev/null | head -n 1; }
@@ -34,8 +35,23 @@ for part in "$@"; do
 		for a in $old; do [ "$a" = "$new" ] || ip addr del "$a" dev eth0; done
 		# In the same subnet the new one goes with the old one
 		ip -4 addr show dev eth0 | grep -q "inet $new " || ip addr add "$new" dev eth0
+		/usr/libexec/nijika/route
 		killall webd 2>/dev/null
 		kill "$(cat /var/run/dropbear.pid)" 2>/dev/null
+		;;
+	route)
+		/usr/libexec/nijika/route
+		;;
+	ntp)
+		for p in $(pidof nijika); do
+			[ "$(tr '\0' ' ' 2>/dev/null <"/proc/$p/cmdline")" != "nijika ntp " ] || kill "$p"
+		done
+		rm -f /var/run/nijika/ntp
+		wake
+		;;
+	telnet)
+		killall telnetd 2>/dev/null
+		wake
 		;;
 	omci)
 		killall -HUP omcid 2>/dev/null

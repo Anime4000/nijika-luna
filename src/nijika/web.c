@@ -405,9 +405,9 @@ static void login(struct out *o, const struct field *f, int n)
 static void apply_all(void)
 {
 	const struct change c[] = { { setting_find("HALF_BRIDGE"), "" }, { setting_find("HOST_MODE"), "" },
-		{ setting_find("LAN_IP"), "" } };
+		{ setting_find("LAN_IP"), "" }, { setting_find("LAN_GATEWAY"), "" } };
 
-	settings_apply(c, 3);
+	settings_apply(c, 4);
 }
 
 /* The settings before the trial come back */
@@ -453,7 +453,8 @@ static void save(struct out *o, const struct field *f, int n)
 			cost = c[i].s->cost;
 		/* These can cut off the one who changes them */
 		if (!strcmp(c[i].s->key, "HALF_BRIDGE") || !strcmp(c[i].s->key, "HOST_MODE") ||
-		    !strcmp(c[i].s->key, "LAN_IP") || !strcmp(c[i].s->key, "LAN_MASK"))
+		    !strcmp(c[i].s->key, "LAN_IP") || !strcmp(c[i].s->key, "LAN_MASK") ||
+		    !strcmp(c[i].s->key, "LAN_GATEWAY") || !strcmp(c[i].s->key, "LAN_ROUTES"))
 			trial = true;
 	}
 	if (!n) {
@@ -747,6 +748,8 @@ static void api(struct out *o, struct request *r)
 		return;
 	} else if (!strcmp(what, "capture")) {
 		capture_json(&j);
+	} else if (!strcmp(what, "route")) {
+		routes_json(&j);
 	} else if (!strcmp(what, "flash")) {
 		flash_json(&j);
 	} else if (!strcmp(what, "log")) {

@@ -63,6 +63,7 @@ void settings_apply(const struct change *c, int n);	/* starts the services again
 /* ---- status.c ---- */
 void status_json(struct out *o);
 void status_print(void);
+void routes_json(struct out *o);
 bool dbm(long nw, char *to, size_t room);
 
 /* ---- mib.c ---- */
@@ -99,6 +100,14 @@ void logger_fill(int n);
 void logger_lines(struct out *o, unsigned long after);
 void report(struct out *o);		/* all of it as text, personal data masked */
 void report_mask(struct out *o, const char *text, char *const secret[], int n);
+
+/* ---- ntp.c ---- */
+int ntp_main(void);
+const char *ntp_ask(const char *name, char *to, size_t room);	/* test build only */
+void ntp_move(long long seconds);	/* the times in the files of the Half-Bridge, before the clock jumps */
+void time_json(struct out *o);
+const char *ntp_parse(const unsigned char *p, size_t n, const unsigned char *cookie, long long sent, long long got,
+		      long long *add, int *stratum);
 
 /* ---- hood.c ---- */
 void hood_json(struct out *o);

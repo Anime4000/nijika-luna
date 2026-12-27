@@ -109,6 +109,7 @@ if [ -e /sys/class/net/eth0 ]; then
 		ip addr add $addr dev eth0
 	fi
 	ip link set eth0 up
+	/usr/libexec/nijika/route
 	log "management address ${addr%/*} on eth0"
 	# The device of the PON has the same MAC address: the PPPoE server and the routing engine get
 	# that of the unit. Here, since the kernel takes no other one after a program turned it on.

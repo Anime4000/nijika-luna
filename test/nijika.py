@@ -111,6 +111,10 @@ for key, value in (('HALF_BRIDGE', 'yes'), ('PPPOE_VLAN', '0'), ('PPPOE_VLAN', '
                    ('OMCI_FWDOP', '0x1102'), ('OMCI_FWDOP', '0x1102:0x22'), ('OMCI_FWDOP', '0x1102:0x02,'), ('OMCI_FWDOP', '1102:02'), ('OMCI_FWDOP', ','.join(['0x1102:0x02'] * 13)), ('OMCI_OLT', 'nokia'),
                    ('VLAN_PBIT', '400'), ('VLAN_PBIT', '400:8'), ('VLAN_PBIT', '0:4'), ('VLAN_PBIT', '4095:4'), ('VLAN_PBIT', '400:4,'), ('VLAN_PBIT', '400: 4'), ('VLAN_PBIT', '400:44'), ('VLAN_PBIT', ' 400:4'),
                    ('VLAN_PBIT', '-1:4'), ('VLAN_PBIT', '40000:4'), ('VLAN_PBIT', ','.join(['400:4'] * 9)),
+                   ('LAN_GATEWAY', '192.168.2.1'), ('LAN_GATEWAY', '192.168.1.1'), ('LAN_GATEWAY', 'x'), ('LAN_ROUTES', '10.0.0.0/8'), ('LAN_ROUTES', '10.0.0.1/8:192.168.1.2'), ('LAN_ROUTES', '0.0.0.0/0:192.168.1.2'),
+                   ('LAN_ROUTES', '10.0.0.0/8:192.168.2.2'), ('LAN_ROUTES', '192.168.1.128/25:192.168.1.2'), ('LAN_ROUTES', '192.168.0.0/16:192.168.1.2'), ('LAN_ROUTES', '10.0.0.0/8:192.168.1.2,'), ('LAN_ROUTES', '10.0.0.0/33:192.168.1.2'),
+                   ('LAN_ROUTES', '10.0.0.0/8:192.168.1.2;reboot'), ('LAN_ROUTES', ','.join(f'10.{i}.0.0/16:192.168.1.2' for i in range(9))), ('LAN_DNS', '1.1.1.1;x'), ('NTP_SERVER', 'a b c d'), ('NTP_SERVER', 'a;reboot'),
+                   ('NTP_SERVER', '-x'), ('NTP_SERVER', 'a  b'), ('NTP_SERVER', '$(x)'), ('TIMEZONE', '+08:15'), ('TELNET', 'yes'),
                    ('ONT_PRESET', 'x'), ('PPPOE_USER', 'a\nPON=off'), ('PPPOE_USER', 'a' * 129), ('PON', 'off'), ('GPON_PLOAM_PASSWD', '12345678901'),
                    ('GPON_PLOAM_PASSWD', 'g' * 20), ('LAN_MAC', '02:00:00:00:01'), ('LAN_MAC', '01:00:00:00:00:01'), ('LAN_MAC', '0:200000000001'), ('LAN_MAC', '000000000000'),
                    ('LAN_IP', '192.168.1'), ('LAN_IP', '192.168.1.255'), ('LAN_IP', '192.168.1.0'), ('LAN_IP', '127.0.0.1'), ('LAN_IP', '224.0.0.1'), ('LAN_IP', '198.51.100.9'),
@@ -126,7 +130,7 @@ check('a value is saved, other lines stay', cli('set', 'PPPOE_VLAN', '621') and 
 check('only root reads the file', os.stat(R + '/etc/config/nijika/settings').st_mode & 0o777 == 0o600)
 for key, value, kept in (('LAN_MAC', '02-00-5E-00-53-0A', '02:00:5e:00:53:0a'), ('LAN_MAC', '02005e00530b', '02:00:5e:00:53:0b'), ('LAN_MASK', '16', '255.255.0.0'), ('LAN_MASK', '/24', '255.255.255.0'),
                          ('LAN_MASK', '255.255.255.128', '255.255.255.128'), ('LAN_IP', '10.0.0.1', '10.0.0.1'), ('HALF_BRIDGE_SUBNET', '203.0.113.8/29', '203.0.113.8/29'), ('GPON_PLOAM_PASSWD', '0123456789abcdefABCD', '0123456789abcdefABCD'),
-                         ('ONT_PRESET', 'custom', 'custom'), ('OMCI_FWDOP', '0x1102:0x02,0xe104:0x00', '0x1102:0x02,0xe104:0x00'), ('VLAN_PBIT', '400:4,621:0', '400:4,621:0'), ('ONT_MODEL', 'My ONT', 'My ONT'), ('ONT_VENDOR', 'ZTEG', 'ZTEG')):
+                         ('ONT_PRESET', 'custom', 'custom'), ('OMCI_FWDOP', '0x1102:0x02,0xe104:0x00', '0x1102:0x02,0xe104:0x00'), ('VLAN_PBIT', '400:4,621:0', '400:4,621:0'), ('NTP_SERVER', 'time.example 192.0.2.1', 'time.example 192.0.2.1'), ('TIMEZONE', '-03:30', '-03:30'), ('TELNET', 'on', 'on'), ('ONT_MODEL', 'My ONT', 'My ONT'), ('ONT_VENDOR', 'ZTEG', 'ZTEG')):
     check(f'kept as {kept}', cli('set', key, value) and f'\n{key}={kept}\n' in settings() and settings().count(key + '=') == 1, settings())
 check('custom: the model is that of the settings', json.loads(cli('json', 'status'))['device']['ont'] == 'My ONT')
 check('custom: a value that is not set is that of the default ONT', cli('get', 'ONT_SWVER1') == 'V5R019C00S105\n' and '* custom' in cli('ont'))
@@ -196,6 +200,52 @@ else:
     check('damaged entities', True)
 with open(R + '/var/run/omcid.mib', 'w', encoding='ascii') as f:
     f.write(good)
+
+# ---- NTP
+s = json.loads(cli('json', 'status'))
+check('time: what the client wrote', s['time']['server'] == '162.159.200.1' and s['time']['stratum'] == 3 and s['time']['offset_ms'] == 12 and 190 < s['time']['age'] < 260 and s['time']['ntp'] is True, s['time'])
+if sys.byteorder == 'big' or 'qemu' in ' '.join(sys.argv):
+    check('routes', json.loads(cli('json', 'route'))['routes'] == [['0.0.0.0', 0, '192.168.1.254', 'eth0'], ['10.0.0.0', 8, '192.168.1.2', 'eth0'], ['192.168.1.0', 24, '', 'eth0']], cli('json', 'route'))
+if '--test-build' in os.environ.get('NIJIKA_TEST', ''):
+    MARK8 = '1122334455667788'
+
+    def answer(sec=1800000000, first=0x24, stratum=2, mark=MARK8, later=0):
+        t = lambda x: ((x + 2208988800) & 0xffffffff).to_bytes(4, 'big') + b'\x80\0\0\0'
+        return (bytes([first, stratum, 6, 0xe9]) + bytes(20) + bytes.fromhex(mark) + t(sec) + t(sec + later)).hex()
+
+    def ntp(a, sent=5000000, got=5040000):
+        return cli('ntp', a, MARK8, str(sent), str(got)).strip()
+
+    check('NTP: the step from 1970', ntp(answer()) == f'{1800000000500000 - 5020000} 2', ntp(answer()))
+    check('NTP: a clock that is right', ntp(answer(), 1800000000500000, 1800000000500000) == '0 2')
+    check('NTP: after 2036, the next era', ntp(answer(2085978497)) == f'{2085978497500000 - 5020000} 2', ntp(answer(2085978497)))
+    for name, a in (('short', answer()[:90]), ('another mark', answer(mark='00' * 8)), ('a question', answer(first=0x23)), ('not synchronized', answer(first=0xe4)),
+                    ('stratum 0', answer(stratum=0)), ('stratum 16', answer(stratum=16)), ('1999', answer(930000000)), ('2150', answer(5680000000)), ('sent before it came', answer(later=-5))):
+        check(f'NTP: refused, {name}', not ntp(a)[:1].isdigit() and not ntp(a).startswith('-'), ntp(a))
+    HBD = R + '/var/run/halfbridge/'
+    os.makedirs(HBD, exist_ok=True)
+    keep = {}
+    for f, t in (('leases', '300 02:00:00:00:00:02 100.64.0.2 0 router\n0 02:00:00:00:00:03 100.64.0.3 1 -\n'), ('leases6', '310 00030001020000000002 00000001 2001:db8::/56 fe80::2 0\n'),
+                 ('keep6', '2001:db8::/56 0000001A\n310 0003 00000001 2001:db8::/56 fe80::2 0\n'), ('lifetimes6', '400 500\n'), ('state', 'ST=up\nWANIP=100.64.0.2\nSINCE=20\nMTU=1492\n'),
+                 ('../nijika/prefix', 'PD=2001:db8::/56\nPREF=400\nVALID=500\nDNS=2001:db8::53\n')):
+        if os.path.exists(HBD + f):
+            with open(HBD + f, encoding='ascii') as x:
+                keep[f] = x.read()
+        with open(HBD + f, 'w', encoding='ascii') as x:
+            x.write(t)
+    cli('ntp', 'move', '1000')
+    after = {}
+    for f in ('leases', 'leases6', 'keep6', 'lifetimes6', 'state', '../nijika/prefix'):
+        with open(HBD + f, encoding='ascii') as x:
+            after[f] = x.read()
+        if f in keep:
+            with open(HBD + f, 'w', encoding='ascii') as x:
+                x.write(keep[f])
+        else:
+            os.unlink(HBD + f)
+    check('NTP: the times of the Half-Bridge move with the clock', after == {'leases': '1300 02:00:00:00:00:02 100.64.0.2 0 router\n0 02:00:00:00:00:03 100.64.0.3 1 -\n',
+          'leases6': '1310 00030001020000000002 00000001 2001:db8::/56 fe80::2 0\n', 'keep6': '2001:db8::/56 0000001A\n1310 0003 00000001 2001:db8::/56 fe80::2 0\n', 'lifetimes6': '1400 1500\n',
+          'state': 'ST=up\nWANIP=100.64.0.2\nSINCE=1020\nMTU=1492\n', '../nijika/prefix': 'PD=2001:db8::/56\nPREF=1400\nVALID=1500\nDNS=2001:db8::53\n'}, after)
 
 # ---- the answer of a PPPoE server
 if '--test-build' in os.environ.get('NIJIKA_TEST', ''):

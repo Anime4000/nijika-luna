@@ -24,7 +24,7 @@ static int usage(void)
 	     "  flash update <file> Verify an image and write it to the other slot\n"
 	     "  flash switch        Boot the other slot once\n"
 	     "  flash commit        Set the running slot as default\n"
-	     "  json <object>       JSON output: status, vlans, mib, settings, halfbridge, flash, hood");
+	     "  json <object>       JSON output: status, vlans, mib, settings, halfbridge, flash, hood, route");
 	return 2;
 }
 
@@ -73,6 +73,8 @@ static int json(const char *what)
 		half_bridge_json(&o);
 	else if (!strcmp(what, "flash"))
 		flash_json(&o);
+	else if (!strcmp(what, "route"))
+		routes_json(&o);
 	else if (!strcmp(what, "hood") && (mib_load() || true))	/* omcid writes its statistics with the MIB */
 		hood_json(&o);
 	else if (!strcmp(what, "vlans") && (mib_load() || true))
@@ -165,6 +167,32 @@ int main(int argc, char **argv)
 		fwrite(o.p ? o.p : "", 1, o.n, stdout);
 		return 0;
 	}
+	if (!strcmp(c, "ntp") && argc == 4 && !strcmp(argv[2], "move")) {
+		ntp_move(atoll(argv[3]));
+		return 0;
+	}
+	if (!strcmp(c, "ntp") && argc == 4 && !strcmp(argv[2], "ask")) {	/* a real server: by hand, not in a test */
+		puts(ntp_ask(argv[3], (char[80]){ 0 }, 80));
+		return 0;
+	}
+	if (!strcmp(c, "ntp") && argc == 6) {	/* answer and mark in hexadecimal, sent and got */
+		unsigned char b[2][128] = { { 0 } };
+		size_t n[2], k;
+		unsigned int i, x;
+		long long add = 0;
+		const char *error;
+		int stratum = 0;
+
+		for (i = 0; i < 2; i++)
+			for (n[i] = 0, k = 0; k < sizeof(b[0]) && sscanf(argv[2 + i] + 2 * k, "%2x", &x) == 1; k++)
+				b[i][n[i]++] = (unsigned char)x;
+		error = ntp_parse(b[0], n[0], b[1], atoll(argv[4]), atoll(argv[5]), &add, &stratum);
+		if (error)
+			puts(error);
+		else
+			printf("%lld %d\n", add, stratum);
+		return 0;
+	}
 	if (!strcmp(c, "pado") && argc == 4) {	/* mark and frame, both in hexadecimal */
 		unsigned char b[2][1600] = { { 0 } };
 		char ac[80], service[80];
@@ -191,6 +219,8 @@ int main(int argc, char **argv)
 	}
 	if (!strcmp(c, "announce") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "print"))))
 		return announce("eth0", argc == 3);
+	if (!strcmp(c, "ntp") && argc == 2)
+		return ntp_main();
 	if (!strcmp(c, "logger") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "once"))))
 		return logger_main(argc == 3);
 	if (!strcmp(c, "log") && argc == 2) {

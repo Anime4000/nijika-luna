@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- System > Time / NTP: NTP client, on by default, and the time zone. The first step of the clock moves the times of the leases and of the IPv6 prefix with it.
+  With the Half-Bridge on the router is the last server to ask.
+- Network > Route: default gateway, DNS servers and static routes of the device itself.
+- System > Advanced: Telnet on the management address. Off by default.
 - **Under the Hood**, from the PON card of Device Status: the way of the traffic through the device, live, as bridge or as PPPoE Half-Bridge, by the switch
   or by the CPU, what is taken off a frame, and the data of each part: optics with the limits of the module, PLOAM, OMCI with the classes
   that are not known, queues, SerDes, interrupts. The arrangement follows the drawing of openpon.org.
