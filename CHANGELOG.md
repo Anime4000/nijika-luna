@@ -4,13 +4,15 @@
 
 - Web UI: System > Flash Layout with the partitions, both slots, "Switch to Slot N and Reboot" (one trial boot) and commit
   of the running slot. System > Firmware Update: upload, check, write to the slot that does not run. `nijika flash`,
-  `nijika flash update | switch | commit`, and `nv getenv`, `nv setenv sw_tryactive` as on the stock firmware.
+  `nijika flash update | switch | commit`, and `nv getenv`, `nv setenv sw_tryactive` as on the stock firmware. Checked
+  on the M110: a damaged image is refused, `8270b8c` written to slot 0 in 34 s with the PPPoE session up, slot 1 and the boot
+  loader unchanged, one trial boot by the switch.
 - Web UI: login page with username and password as in OpenWrt, credits below it, a shorter footer on the other pages.
   Only `root` can log in. The API wants `username` too, and `/api/session` tells the version before the login.
 - The version of an image is `nijika-r00-<date>-<commit>`. Its file is still `nijika-luna-test-<date>-<commit>-m110.image`.
 - **PPPoE Half-Bridge turned on after a PPPoE discovery had a random MAC address at the server, and the CPU forwarded at
   about 90 Mbit/s, not the switch.** `pon0` gets the MAC address of the unit at the start now, before a program turns it
-  on. Seen on the M110 with image `eab07fe`. The start script is not checked on a unit yet.
+  on. Seen on the M110 with image `eab07fe`, right with `8270b8c` from slot 0.
 - `tools/router-test.sh`: less than 300 Mbit/s is a failure, `MIN_RATE=` changes that. Before, the fault above passed.
 - PPPoE discovery on an OLT that lets all VLANs pass and names none: `PPPOE_VLAN`, then 500, 400 and 209. CLI and web
   pages say that all VLANs pass. Checked on the M110: `nijika scan` and the web page from RAM, and by itself
