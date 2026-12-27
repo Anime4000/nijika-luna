@@ -22,7 +22,7 @@ qemu-system-mips -M malta -m 64 -display none -vga none -no-reboot \
 	-serial "pipe:$t/serial" -monitor none \
 	-kernel "$kernel" -drive "file=$t/disk,format=raw,if=ide,snapshot=on" \
 	-append "console=ttyS0 root=/dev/sda ro panic=-1" \
-	-netdev "user,id=n,net=192.168.1.0/24,host=192.168.1.2,restrict=on,hostfwd=tcp:127.0.0.1:2222-192.168.1.1:22" \
+	-netdev "user,id=n,net=192.168.1.0/24,host=192.168.1.2,restrict=on,hostfwd=tcp:127.0.0.1:2222-192.168.1.1:22,hostfwd=tcp:127.0.0.1:2280-192.168.1.1:80" \
 	-device pcnet,netdev=n,romfile= >"$t/qemu" 2>&1 &
 qemu=$!
 # A second system beside it, with the argument of the boot test. Its end is a reboot.
@@ -92,6 +92,45 @@ check "a wrong password is refused" wrong_password
 check "the right password is accepted" remote true
 check "SSH listens on the management address only" remote '
 	[ "$(netstat -tln | grep -c ":22 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:22 "'
+web() { # web <path> [form]: as a browser at the management address does it
+	python3 - "$t/cookie" "$@" <<'X'
+import gzip, os, sys, urllib.error, urllib.request
+jar, path, form = sys.argv[1], sys.argv[2], sys.argv[3].encode() if len(sys.argv) > 3 else None
+head = {'Host': '192.168.1.1', 'Origin': 'http://192.168.1.1', 'X-Nijika': '1'}
+if os.path.exists(jar):
+    head['Cookie'] = open(jar).read()
+try:
+    r = urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:2280' + path, form, head), timeout=20)
+except urllib.error.HTTPError as e:
+    r = e
+b = r.read()
+if r.headers['Set-Cookie']:
+    open(jar, 'w').write(r.headers['Set-Cookie'].split(';')[0])
+print((gzip.decompress(b) if r.headers['Content-Encoding'] == 'gzip' else b).decode())
+X
+}
+web_page() { web / | grep -q '<title>Nijika Luna' && web /gpl-2.0.txt | grep -q 'GNU GENERAL PUBLIC LICENSE'; }
+check "web: the pages and the license come" web_page
+web_login() {
+	web /api/status | grep -q 'login required' && web /api/login password=wrong | grep -q 'invalid password' &&
+		web /api/login password=test-1234 | grep -q '"ok":true' && web /api/status | grep -q '"version":"'
+}
+check "web: sign-in with the password of root" web_login
+web_save() {
+	web /api/settings OFFLOAD=off | grep -q '"ok":true' && web /api/settings OFFLOAD=maybe | grep -q 'invalid value' &&
+		remote 'grep -qx OFFLOAD=off /etc/config/nijika/settings'
+}
+check "web: a setting is saved, a wrong one is refused" web_save
+web_apply() { # a change of the Half-Bridge: the servers start again, this session stays
+	local i
+	remote '(sleep 1; /usr/libexec/nijika/apply halfbridge) >/dev/null 2>&1 & sleep 6; echo still here' | grep -q 'still here' || return 1
+	for ((i = 0; i < 15; i++)); do web /api/session 2>/dev/null | grep -q '"hostname":"nijika-luna"' && break; sleep 1; done
+	[ $i -lt 15 ] && remote_retry true
+}
+check "services start again after a change, an SSH session stays" web_apply
+check "web listens on the management address only" remote '
+	[ "$(netstat -tln | grep -c ":80 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:80 "'
+check "nijika on the command line" remote 'nijika status | grep -q "^Firmware Version" && [ "$(nijika get OFFLOAD)" = off ]'
 check "no watchdog here: its service waits" remote '
 	[ ! -e /dev/watchdog ] && ps | grep -q "[i]nit.d/watchdog"'
 check "no OMCI here: its service waits" remote '

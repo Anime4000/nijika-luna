@@ -1,0 +1,11 @@
+on 1
+state O5
+state_seconds 183422
+laser 1
+laser_driver 0x6a
+serial TEST12345678
+password 0
+los 0
+lof 0
+onu_id 7
+alloc_ids 263 264 284 285 286

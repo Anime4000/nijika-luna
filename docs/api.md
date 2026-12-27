@@ -1,0 +1,61 @@
+# Web API of webd
+
+`webd` and `nijika` are one program (`src/nijika`). `nijika json <object>` gives the same JSON.
+
+## Access
+
+- Listens on 192.168.1.1:80, with the Half-Bridge enabled also on 198.51.100.1:80. Bound to `eth0`: a connection
+  from the PON or from `ppp0` gets no answer. `WEB=off` in the settings disables it.
+- `Host` must be one of these addresses.
+- POST needs `Origin` with the same host and the header `X-Nijika`. Body: `application/x-www-form-urlencoded`,
+  at most 8 KB with the head.
+- Session: cookie `nijika`, `HttpOnly`, `SameSite=Strict`, 30 minutes without a request, 4 at most.
+- Password: that of root in `/etc/shadow`. After 3 wrong ones a pause of 2 s, doubled each time, 60 s at most.
+
+## Requests
+
+| Request | Session | Content |
+|---|---|---|
+| GET `/api/session` | no | `signed_in`, `hostname`, `no_password` (null without a session), `confirm_seconds` |
+| POST `/api/login` | no | `password` |
+| POST `/api/logout` | yes | |
+| GET `/api/status` | yes | see below |
+| GET `/api/vlans` | yes | VLANs, their UNI and GEM ports, rules of the switch, result of the discovery |
+| GET `/api/mib` | yes | OMCI entities as `[class, id, [attributes], [[attribute, row], ...]]`, values in hex |
+| GET `/api/settings` | yes | table of the settings, ONT presets |
+| POST `/api/settings` | yes | `KEY=value`, more than one. All are saved or none. Empty value: default |
+| POST `/api/confirm`, `/api/revert` | yes | ends the trial |
+| POST `/api/scan` | yes | starts the PPPoE discovery. 409 with the Half-Bridge enabled |
+| POST `/api/password` | yes | `old`, `new` |
+| GET `/api/log` | yes | kernel log, text |
+| POST `/api/reboot` | yes | |
+
+An error is `{"error": "..."}` with 400, 401, 403, 404, 405, 409, 413, 429 or 500.
+
+## Status
+
+Each value is read. What is not there is `null`.
+
+| Object | Values |
+|---|---|
+| `device` | `hostname`, `version`, `board`, `kernel`, `load`, `slot`, `uptime` (s), `ont`, `memory_total`, `memory_free` (kB) |
+| `pon` | `state`, `state_seconds`, `onu_id`, `rx_dbm`, `tx_dbm`, `temperature_mc`, `bias_ua`, `supply_uv`, `bip_bits`, `fec_lost_words`, `alloc_ids` |
+| `host` | `mode`, `set`, `state`, `sync`, `signal`, `link`, `pause`, `changed` (s), `reason` |
+| `omci` | `received`, `sent` |
+| `half_bridge` | `on`, `up`, `address`, `gateway`, `mtu`, `seconds`, `dns`, `prefix`, `dns6`, `router`, `hardware`, `hardware6` |
+
+## Settings
+
+The table is in `src/nijika/settings.c`: key, kind, range, cost, help. A key that is not in it is refused. `cost` is
+`none`, `service`, `internet` or `reboot`. The PPPoE and the PLOAM password go in and never out.
+
+`HALF_BRIDGE` and `HOST_MODE` start a trial: without `/api/confirm` in 120 s, or after a restart, the settings before
+it come back. The CLI has no trial.
+
+## PPPoE discovery
+
+`/etc/init.d/pppoescan` runs it once, when the VLANs of the OLT are the same for 5 s. For each VLAN: the kernel gives
+it to the CPU, 3 PADI at most with 1 s each, no login. Only one VLAN of the PON can go to the CPU, so it does not run
+with the Half-Bridge enabled. Result: `/var/run/nijika/scan`.
+
+The OMCI data has no serial number, password or account: `src/nijika/mib.c` has the list of classes.

@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""nijika and webd on recorded data: test/nijika.py <omcid command> -- <nijika command...>
+
+For the build of this PC with the sanitizers and -DNIJIKA_TEST, and for the MIPS one in qemu.
+"""
+import json
+import os
+import random
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+
+here = os.path.dirname(os.path.abspath(__file__))
+at = sys.argv.index('--')
+OMCID, NIJIKA = sys.argv[1:at], sys.argv[at + 1:]
+tmp = tempfile.TemporaryDirectory()
+R = tmp.name + '/r'
+passed = failed = 0
+
+
+def check(name, ok, more=''):
+    global passed, failed
+    if ok:
+        passed += 1
+    else:
+        failed += 1
+        print('FAIL ', name, str(more)[:400])
+
+
+def cli(*args, code=0):
+    p = subprocess.run(NIJIKA + ['-R', R, *args], capture_output=True, text=True, timeout=30)
+    if 'Sanitizer' in p.stderr or 'runtime error' in p.stderr or p.returncode < 0:
+        check('no error of the sanitizers ' + ' '.join(args), False, p.stderr)
+    return p.stdout if p.returncode == code else None
+
+
+def settings():
+    with open(R + '/etc/config/nijika/settings', encoding='utf-8') as f:
+        return f.read()
+
+
+def unit(session):
+    shutil.rmtree(R, ignore_errors=True)
+    subprocess.run(['sh', here + '/web_root.sh', R, session, *OMCID], check=True)
+
+
+unit('unifi')
+os.mkdir(R + '/www')
+TEST = b'the page'
+with open(R + '/www/index.html.gz', 'wb') as f:
+    f.write(TEST)
+
+# ---- the command line
+check('VLANs of the Unifi session', cli('vlan') == ' 209  PPTP VEIP\n 400  VEIP\n 500  PPTP VEIP\n', cli('vlan'))
+j = json.loads(cli('json', 'vlans'))
+way = {(v['vid'], w['uni']): [g['gem'] for g in w['gems'] if not g['down_only']] for v in j['vlans'] for w in v['ways'] if w['gems'] and not w['gems'][0]['down_only']}
+check('the GEM port of each VLAN and port', way == {(209, 'PPTP'): [284], (209, 'VEIP'): [285], (400, 'VEIP'): [283], (500, 'PPTP'): [263], (500, 'VEIP'): [264]}, way)
+check('the scan of the file', [(r['vid'], r['answer'], r['name']) for r in j['scan']['results']] ==
+      [(209, 'none', None), (400, 'none', None), (500, 'server', 'BNG-EXAMPLE-1')] and j['scan']['refused'])
+mib = cli('json', 'mib')
+classes = {e[0] for e in json.loads(mib)['entities']}
+check('no identity in the entities', not classes & {256, 257, 131, 134, 148, 157, 340} and {262, 268, 171, 84} <= classes, classes)
+s = json.loads(cli('json', 'status'))
+check('status', s['pon']['state'] == 'O5' and s['pon']['rx_dbm'] == -18.51 and s['half_bridge']['address'] == '100.64.0.2' and s['device']['slot'] == 0)
+check('no serial number in the status', 'TEST12345678' not in json.dumps(s))
+check('status as text', 'Rx Power         : -18.51 dBm\n' in cli('status'))
+check('no scan while the Half-Bridge is on', cli('scan', code=1) is not None)
+for key, value in (('HALF_BRIDGE', 'yes'), ('PPPOE_VLAN', '0'), ('PPPOE_VLAN', '4095'), ('PPPOE_VLAN', '5x'), ('PPPOE_VLAN', '007'),
+                   ('HALF_BRIDGE_DNS', '1.1.1.1; reboot'), ('HALF_BRIDGE_DNS', '1.1.1.1 '), ('HOST_MODE', '3'), ('GPON_SN', 'abcd12345678'),
+                   ('ONT_PRESET', 'x'), ('PPPOE_USER', 'a\nPON=off'), ('PPPOE_USER', 'a' * 129), ('PON', 'off'), ('GPON_PLOAM_PASSWD', '12345678901')):
+    before = settings()
+    check(f'refused: {key}={value!r}', cli('set', key, value, code=1) is not None and settings() == before)
+with open(R + '/etc/config/nijika/settings', 'a', encoding='utf-8') as f:
+    f.write('OWN_KEY=stays\n')
+check('a value is saved, other lines stay', cli('set', 'PPPOE_VLAN', '621') and 'PPPOE_VLAN=621\n' in settings() and 'OWN_KEY=stays\n' in settings() and settings().count('PPPOE_VLAN') == 1)
+check('only root reads the file', os.stat(R + '/etc/config/nijika/settings').st_mode & 0o777 == 0o600)
+check('back to the default', cli('set', 'PPPOE_VLAN') and 'PPPOE_VLAN' not in settings())
+check('odd characters stay as they are', cli('set', 'PPPOE_PASSWORD', 'a"$(x)`\\ =&%') and 'PPPOE_PASSWORD=a"$(x)`\\ =&%\n' in settings())
+check('no secret comes out', 'a"$(x)' not in cli('settings') + cli('get', 'PPPOE_PASSWORD') + cli('json', 'settings'))
+unit('lab')
+check('a line without VLANs', cli('vlan') == 'No VLAN configured by OLT\n' and json.loads(cli('json', 'vlans'))['have'])
+os.unlink(R + '/var/run/omcid.mib')
+check('no data yet', json.loads(cli('json', 'vlans')) and json.loads(cli('json', 'mib')) == {'entities': []})
+shutil.rmtree(R + '/proc')
+shutil.rmtree(R + '/var/run')
+s = json.loads(cli('json', 'status'))
+check('nothing there: null and not a made-up value', s['pon']['rx_dbm'] is None and s['pon']['state'] is None and s['half_bridge']['address'] is None, s)
+unit('unifi')
+with open(R + '/var/run/omcid.mib', encoding='ascii') as f:
+    good = f.read()
+rnd = random.Random(1)
+for i in range(60):    # a damaged file: any answer, but a complete one
+    b = bytearray(good.encode())
+    for _ in range(40):
+        b[rnd.randrange(len(b))] = rnd.choice(b' \n:/0fx9' + bytes([255]))
+    with open(R + '/var/run/omcid.mib', 'wb') as f:
+        f.write(b[:rnd.randrange(len(b))])
+    if not all(json.loads(cli('json', x) or 'null') for x in ('vlans', 'mib')):
+        check('damaged entities', False, i)
+        break
+else:
+    check('damaged entities', True)
+with open(R + '/var/run/omcid.mib', 'w', encoding='ascii') as f:
+    f.write(good)
+
+# ---- the answer of a PPPoE server
+if '--test-build' in os.environ.get('NIJIKA_TEST', ''):
+    MARK = '4e' * 8
+
+    def tag(kind, data):
+        return kind.to_bytes(2, 'big') + len(data).to_bytes(2, 'big') + data
+
+    def pado(tags, code=7, length=None, session=0):
+        return (b'\2\0\0\0\0\1\2\0\0\0\0\2\x88\x63\x11' + bytes([code]) + session.to_bytes(2, 'big') +
+                (len(tags) if length is None else length).to_bytes(2, 'big') + tags).hex()
+
+    mark = tag(0x103, bytes.fromhex(MARK))
+    right = tag(0x101, b'') + tag(0x102, b'BNG 1<b>') + mark
+    check('PADO', cli('pado', MARK, pado(right)) == 'BNG_1<b>|\n', cli('pado', MARK, pado(right)))
+    for name, frame in (('without our mark', pado(tag(0x102, b'x'))), ('PADS', pado(right, 0x65)), ('longer than the frame', pado(right, length=200)),
+                        ('a tag past the end', pado(right[:-3])), ('in a session', pado(right, session=5)), ('short', pado(right)[:30])):
+        check('no PADO: ' + name, cli('pado', MARK, frame, code=1) is not None)
+    for i in range(200):
+        b = bytearray(bytes.fromhex(pado(right)))
+        b[rnd.randrange(14, len(b))] = rnd.randrange(256)
+        cli('pado', MARK, b.hex())
+
+# ---- the server
+with socket.socket() as p:
+    p.bind(('127.0.0.1', 0))
+    PORT = p.getsockname()[1]
+ME = f'127.0.0.1:{PORT}'
+err = open(tmp.name + '/err', 'w+', encoding='utf-8')
+webd = subprocess.Popen(NIJIKA + ['webd', '-R', R, '-l', ME, '-w', R + '/www'], stderr=err)
+os.makedirs(R + '/www', exist_ok=True)
+with open(R + '/www/index.html.gz', 'wb') as f:
+    f.write(TEST)
+
+
+def raw(data, slow=False):
+    for _ in range(100):
+        try:
+            c = socket.create_connection(('127.0.0.1', PORT), 5)
+            break
+        except ConnectionRefusedError:
+            time.sleep(.05)
+    out = b''
+    with c:
+        try:
+            for part in ([data[i:i + 7] for i in range(0, len(data), 7)] if slow else [data]):
+                c.sendall(part)
+            while (b := c.recv(65536)):
+                out += b
+        except (ConnectionResetError, BrokenPipeError, socket.timeout):
+            pass
+    return out
+
+
+def ask(path, form=None, cookie=None, head=None, method=None, slow=False):
+    h = {'Host': ME}
+    body = b''
+    if form is not None:
+        body = urllib.parse.urlencode(form).encode()
+        h |= {'Origin': 'http://' + ME, 'X-Nijika': '1', 'Content-Length': str(len(body))}
+    if cookie:
+        h['Cookie'] = cookie
+    h |= head or {}
+    a = raw((f"{method or ('GET' if form is None else 'POST')} {path} HTTP/1.1\r\n" + ''.join(f'{k}: {v}\r\n' for k, v in h.items() if v is not None) + '\r\n').encode() + body, slow)
+    top, _, rest = a.partition(b'\r\n\r\n')
+    return int(top.split()[1]) if top else 0, top.decode('latin-1'), rest
+
+
+def data(a):
+    return json.loads(a[2])
+
+
+a = ask('/')
+check('the first page', a[0] == 200 and a[2] == TEST and 'Content-Encoding: gzip' in a[1] and "default-src 'none'" in a[1], a)
+for path in ('/../etc/shadow', '/%2e%2e/etc/shadow', '/etc/shadow', '/.html', '/index.html.gz', '/x.html', '//index.html', '/index.html/', '/api/', '/api/nothing'):
+    check('no page ' + path, ask(path)[0] in (401, 404), ask(path)[:1])
+for path in ('status', 'settings', 'vlans', 'mib', 'log'):
+    check(f'{path} needs a session', ask('/api/' + path)[0] == 401)
+check('a change needs a session', ask('/api/settings', {'HALF_BRIDGE': 'off'})[0] == 401 and ask('/api/reboot', {})[0] == 401)
+check('no password: not told before the sign-in', data(ask('/api/session'))['no_password'] is None)
+a = ask('/api/login', {'password': ''})
+cookie = a[1].split('Set-Cookie: ')[1].split(';')[0]
+check('signed in', a[0] == 200 and 'HttpOnly' in a[1] and 'SameSite=Strict' in a[1])
+check('no password: told after it', data(ask('/api/session', cookie=cookie))['no_password'] is True)
+check('a request in small pieces', ask('/api/status', cookie=cookie, slow=True)[0] == 200)
+check('no other name for this unit', ask('/api/status', cookie=cookie, head={'Host': 'evil.example'})[0] == 403)
+for name, h in (('without an origin', {'Origin': None}), ('from another origin', {'Origin': 'http://evil.example'}), ('without the mark', {'X-Nijika': None})):
+    check('no change ' + name, ask('/api/settings', {'OFFLOAD': 'off'}, cookie, h)[0] == 403 and 'OFFLOAD' not in settings())
+check('a change', ask('/api/settings', {'OFFLOAD': 'off', 'PPPOE_USER': '\xfc & \xf6=1'}, cookie)[0] == 200 and 'OFFLOAD=off\nPPPOE_USER=\xfc & \xf6=1\n' in settings())
+check('all or nothing', ask('/api/settings', {'OFFLOAD': 'on', 'PPPOE_VLAN': '9999'}, cookie)[0] == 400 and 'OFFLOAD=off' in settings())
+check('no key twice', ask('/api/settings', [('OFFLOAD', 'on'), ('OFFLOAD', 'off')], cookie)[0] == 400)
+check('no secret by the API', b'not-a-real-one' not in ask('/api/settings', cookie=cookie)[2])
+check('no scan with the Half-Bridge on', ask('/api/scan', {}, cookie)[0] == 409)
+
+# The change that can cut off the user: back without an answer
+before = settings()
+a = data(ask('/api/settings', {'HALF_BRIDGE': 'off'}, cookie))
+check('a trial', a['confirm_seconds'] > 0 and 'HALF_BRIDGE=off' in settings())
+if a['confirm_seconds'] < 10:
+    time.sleep(a['confirm_seconds'] + 2)
+    check('nobody confirmed: back', settings() == before and data(ask('/api/session', cookie=cookie))['confirm_seconds'] == 0, settings())
+else:
+    ask('/api/revert', {}, cookie)
+    check('taken back', settings() == before, settings())
+ask('/api/settings', {'HALF_BRIDGE': 'off'}, cookie)
+check('confirmed', ask('/api/confirm', {}, cookie)[0] == 200 and not os.path.exists(R + '/etc/config/nijika/settings.before'))
+time.sleep(4 if a['confirm_seconds'] < 10 else 0)
+check('and it stays', 'HALF_BRIDGE=off' in settings())
+
+# Password
+other = ask('/api/login', {'password': ''})[1].split('Set-Cookie: ')[1].split(';')[0]
+check('too short a password', ask('/api/password', {'old': '', 'new': 'short'}, cookie)[0] == 400)
+check('a password', ask('/api/password', {'old': '', 'new': 'a long one: \xfc'}, cookie)[0] == 200)
+with open(R + '/etc/config/nijika/shadow', encoding='utf-8') as f:
+    line = f.read()
+check('SHA-512, for root', line.startswith('root:$6$') and line.endswith(':0:0:99999:7:::\n'), line[:8])
+check('the other session ended, this one not', ask('/api/status', cookie=other)[0] == 401 and ask('/api/status', cookie=cookie)[0] == 200)
+shutil.copy(R + '/etc/config/nijika/shadow', R + '/etc/shadow')
+check('the old password is wrong now', ask('/api/login', {'password': ''})[0] == 401)
+check('the new one is right', ask('/api/login', {'password': 'a long one: \xfc'})[0] == 200)
+codes = [ask('/api/login', {'password': 'guess'})[0] for _ in range(5)]
+check('a pause after wrong passwords', codes[0] == 401 and codes[-1] == 429, codes)
+check('log out', ask('/api/logout', {}, cookie)[0] == 200 and ask('/api/status', cookie=cookie)[0] == 401)
+
+# Requests that are wrong
+H = f'Host: {ME}\r\n'.encode()
+for name, r, want in (('no host', b'GET / HTTP/1.1\r\n\r\n', 400), ('no version', b'GET /\r\n' + H + b'\r\n', 400), ('no path', b'GET\r\n' + H + b'\r\n', 400),
+                      ('two lengths', b'POST /api/login HTTP/1.1\r\n' + H + b'Content-Length: 1\r\nContent-Length: 2\r\n\r\nab', 400),
+                      ('a negative length', b'POST /api/login HTTP/1.1\r\n' + H + b'Content-Length: -1\r\n\r\n', 400),
+                      ('chunks', b'POST /api/login HTTP/1.1\r\n' + H + b'Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n', 400),
+                      ('a body that is too long', b'POST /api/login HTTP/1.1\r\n' + H + b'Content-Length: 99999\r\n\r\n', 413),
+                      ('a head that is too long', b'GET / HTTP/1.1\r\n' + H + b'X: ' + b'a' * 9000 + b'\r\n\r\n', 413),
+                      ('another method', b'DELETE / HTTP/1.1\r\n' + H + b'\r\n', 405), ('a zero', b'GET /\0 HTTP/1.1\r\n' + H + b'\r\n', 400)):
+    a = raw(r)
+    check('wrong request: ' + name, not a or a.startswith(b'HTTP/1.1 %d' % want), a[:60])
+whole = b'POST /api/login HTTP/1.1\r\n' + H + f'Origin: http://{ME}\r\nX-Nijika: 1\r\nContent-Length: 10\r\n\r\npassword=%'.encode()
+for i in range(250):
+    b = bytearray(whole)
+    for _ in range(rnd.randrange(1, 5)):
+        k = rnd.randrange(len(b))
+        b[k:k + rnd.randrange(3)] = rnd.randbytes(rnd.randrange(3))
+    with socket.create_connection(('127.0.0.1', PORT), 5) as c:
+        c.sendall(b)
+check('alive after 250 broken requests', webd.poll() is None and ask('/')[0] == 200)
+idle = [socket.create_connection(('127.0.0.1', PORT), 5) for _ in range(20)]
+time.sleep(11)
+check('20 connections that say nothing do not stop it', ask('/')[0] == 200)
+for c in idle:
+    c.close()
+webd.kill()
+webd.wait()
+err.seek(0)
+text = err.read()
+check('no error of the sanitizers in webd', 'Sanitizer' not in text and 'runtime error' not in text, text[:600])
+print(f'nijika: {passed} passed, {failed} failed')
+sys.exit(failed > 0)

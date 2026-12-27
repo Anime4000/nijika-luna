@@ -29,6 +29,12 @@ fi
 mkdir -p /etc/config/nijika
 chmod 700 /etc/config/nijika
 
+# A change that nobody confirmed on the web pages, and then a restart: the settings before it
+if [ -e /etc/config/nijika/settings.before ]; then
+	mv /etc/config/nijika/settings.before /etc/config/nijika/settings &&
+		log "the last change was not confirmed, the settings before it are back"
+fi
+
 # The password: the one of the user, else the one of the image
 umask 077
 if [ -s /etc/config/nijika/shadow ]; then

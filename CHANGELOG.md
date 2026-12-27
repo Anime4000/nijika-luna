@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Web UI: `webd` and its pages, 98 KB in the rootfs together with the CLI. Status, VLAN Status, OMCI Topology, QoS
+  Mapper, PPPoE Half-Bridge, LAN Port, ONT Identity, System Log, About, License. Not tested on a unit yet.
+- `nijika`: status, vlan, scan, ont, serdes, settings, get, set, json.
+- PPPoE discovery on each VLAN that the OLT set up, once after the start and on request. Not with the Half-Bridge
+  on. Not tested on a unit yet.
+- The image has the license texts of dropbear, ppp and pppoe-half-bridge, and the GPL.
+- `omcid`: SIGHUP reads the VLAN of the PPPoE client again, and the MIB file is written whole.
+- `./build.sh preview`: the MIPS `webd` with recorded data on this PC.
 - Docs: the commit hashes of the images follow the rewritten history. A unit flashed before that shows the
   old hash in its version.
 - `HOST_PAUSE=on`: a full switch asks the host to wait with PAUSE frames. Off by default. No effect on

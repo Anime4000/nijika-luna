@@ -55,7 +55,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -229,5 +229,18 @@ check "offload: which session goes to the switch" offload
 
 # The same test as on the PC: byte order and libc
 check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid
+check "nijika and webd as on the PC" python3 test/nijika.py qemu-mips-static build/rootfs/sbin/omcid -- \
+	qemu-mips-static build/rootfs/sbin/nijika
+
+# A change that nobody confirmed, and then a restart
+unconfirmed() {
+	sed -n '/^if \[ -e .*settings.before/,/^fi/p' rootfs/etc/init.d/rcS >"$t/root/root/before"
+	shell 'mount -t tmpfs none /var && mkdir -p /var/config/nijika && cd /var/config/nijika || exit 1
+		log() { :; }
+		echo HALF_BRIDGE=on >settings; . /root/before; grep -q on settings || exit 1
+		echo HALF_BRIDGE=off >settings.before; . /root/before
+		grep -q off settings && [ ! -e settings.before ]'
+}
+check "rcS: settings that nobody confirmed go back" unconfirmed
 
 finish "test level 3"

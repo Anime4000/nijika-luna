@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/*
+ * nijika: the command line and, as webd, the web server. Both use the same settings and the
+ * same status. docs/api.md
+ *
+ * out.c       text that grows, and JSON     settings.c  the table of settings
+ * status.c    what the unit does now        mib.c       the OMCI entities and the VLANs
+ * scan.c      PPPoE servers of each VLAN    web.c       HTTP, sign-in, the API
+ * main.c      the commands
+ */
+#ifndef NIJIKA_H
+#define NIJIKA_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* ---- out.c ---- */
+struct out { char *p; size_t n, room; bool failed; };
+void put(struct out *o, const char *format, ...) __attribute__((format(printf, 2, 3)));
+void put_bytes(struct out *o, const char *p, size_t n);
+void put_json(struct out *o, const char *text);		/* with its quotes, all of it escaped */
+void put_key(struct out *o, const char *key, const char *text);	/* "key":"text", null for NULL */
+
+extern const char *root_dir;		/* empty on a unit, a directory in the tests */
+const char *in_root(const char *path);	/* one at a time */
+char *read_file(const char *path, size_t most);	/* NULL: not there. The caller frees it */
+bool write_file(const char *path, const char *text, unsigned int mode);	/* whole or not at all */
+/* The value of the line "<key><gap><value>" of a text: false when it has none */
+bool line_value(const char *text, const char *key, char gap, char *to, size_t room);
+long long uptime(void);			/* seconds */
+
+/* ---- settings.c ---- */
+enum cost { COST_NONE, COST_SERVICE, COST_INTERNET, COST_REBOOT };
+struct setting {
+	const char *key;
+	char kind;		/* c choice, n number, t text, a IP addresses, s secret text */
+	const char *choices;	/* c: with | between them. The first one is the default */
+	int low, high;		/* n: the range. t, s: the length */
+	enum cost cost;
+	const char *help;
+};
+extern const struct setting settings[];
+const struct setting *setting_find(const char *key);
+bool setting_get(const char *key, char *to, size_t room);	/* false: not set, to has the default */
+const char *setting_error(const struct setting *s, const char *value);	/* NULL: good */
+struct change { const struct setting *s; const char *value; };	/* value "" takes it out */
+const char *settings_save(const struct change *c, int n);	/* NULL: saved */
+void ont_print(void);
+void settings_json(struct out *o);
+extern const char *const cost_name[];
+void settings_apply(const struct change *c, int n);	/* starts the services again that need it */
+
+/* ---- status.c ---- */
+void status_json(struct out *o);
+void status_print(void);
+bool dbm(long nw, char *to, size_t room);
+
+/* ---- mib.c ---- */
+bool mib_load(void);			/* asks omcid for it. False: there is none */
+int mib_vlans(uint16_t *to, int room);	/* those of the OLT, in order */
+void mib_json(struct out *o);		/* no identity, no password */
+void vlans_json(struct out *o);
+void vlans_print(void);
+
+/* ---- scan.c ---- */
+const char *scan_refused(void);		/* NULL: it may run */
+int scan_run(bool once);		/* once: waits for the VLANs of the OLT first */
+bool scan_running(void);
+void scan_json(struct out *o);
+/* PADO: the names of the server and the service. False: another frame */
+bool pado_parse(const unsigned char *p, size_t n, const unsigned char *uniq, char *ac, char *service, size_t room);
+
+/* ---- web.c ---- */
+int web_main(int argc, char **argv);
+
+int run_program(const char *const argv[]);	/* its exit status. No shell */
+#endif

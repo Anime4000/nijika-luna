@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* nijika <command>, and the web server when the program is called webd */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "nijika.h"
+
+static int usage(void)
+{
+	puts("Usage: nijika <command> [argument]\n\n"
+	     "  status              Show device, PON, LAN port and Half-Bridge status\n"
+	     "  vlan                Show VLANs provisioned by the OLT\n"
+	     "  scan                PPPoE discovery on each VLAN (Half-Bridge disabled)\n"
+	     "  ont [preset]        Show or set the ONT preset\n"
+	     "  serdes [mode]       Show or set the LAN SerDes mode: auto, 1, 4, 6, 8\n"
+	     "  settings            Show all parameters\n"
+	     "  get <KEY>           Show a parameter\n"
+	     "  set <KEY> [value]   Set a parameter. No value: restore default\n"
+	     "  json <object>       JSON output: status, vlans, mib, settings");
+	return 2;
+}
+
+static int change(const char *key, const char *value)
+{
+	const struct setting *s = setting_find(key);
+	struct change c = { s, value };
+	const char *error = s ? setting_error(s, value) : "unknown parameter";
+
+	if (error) {
+		fprintf(stderr, "%s: %s\n", key, error);
+		return 1;
+	}
+	error = settings_save(&c, 1);
+	if (error) {
+		fprintf(stderr, "%s\n", error);
+		return 1;
+	}
+	settings_apply(&c, 1);
+	puts(s->cost == COST_REBOOT ? "OK, reboot required" : "OK");
+	return 0;
+}
+
+static int list(void)
+{
+	const struct setting *s;
+	char v[256];
+
+	for (s = settings; s->key; s++) {
+		bool have = setting_get(s->key, v, sizeof(v));
+
+		printf("%-20s %s%s\n", s->key, s->kind == 's' ? (have ? "(set)" : "") : v, have ? "" : " (default)");
+	}
+	return 0;
+}
+
+static int json(const char *what)
+{
+	struct out o = { 0 };
+
+	if (!strcmp(what, "status"))
+		status_json(&o);
+	else if (!strcmp(what, "settings"))
+		settings_json(&o);
+	else if (!strcmp(what, "vlans") && (mib_load() || true))
+		vlans_json(&o);
+	else if (!strcmp(what, "mib") && (mib_load() || true))
+		mib_json(&o);
+	else
+		return usage();
+	if (o.failed || !o.p)
+		return 1;
+	puts(o.p);
+	return 0;
+}
+
+int main(int argc, char **argv)
+{
+	const char *me = strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0], *c;
+	const struct setting *s;
+	char v[256];
+
+	if (!strcmp(me, "webd"))
+		return web_main(argc, argv);
+	/* For the tests: all files below this directory, and nothing is started again */
+	if (argc > 2 && !strcmp(argv[1], "-R")) {
+		root_dir = argv[2];
+		argv += 2;
+		argc -= 2;
+	}
+	c = argc > 1 ? argv[1] : "";
+#ifdef NIJIKA_TEST
+	if (!strcmp(c, "pado") && argc == 4) {	/* mark and frame, both in hexadecimal */
+		unsigned char b[2][1600] = { { 0 } };
+		char ac[80], service[80];
+		size_t n[2], k;
+		unsigned int i, x;
+
+		for (i = 0; i < 2; i++)
+			for (n[i] = 0, k = 0; k < sizeof(b[0]) && sscanf(argv[2 + i] + 2 * k, "%2x", &x) == 1; k++)
+				b[i][n[i]++] = (unsigned char)x;
+		if (!pado_parse(b[1], n[1], b[0], ac, service, sizeof(ac)))
+			return 1;
+		printf("%s|%s\n", ac, service);
+		return 0;
+	}
+#endif
+	if (!strcmp(c, "webd"))
+		return web_main(argc - 1, argv + 1);
+	if (!strcmp(c, "status") && argc == 2)
+		return status_print(), 0;
+	if (!strcmp(c, "vlan") && argc == 2)
+		return mib_load(), vlans_print(), 0;
+	if (!strcmp(c, "scan") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "once"))))
+		return scan_run(argc == 3);
+	if (!strcmp(c, "json") && argc == 3)
+		return json(argv[2]);
+	if (!strcmp(c, "settings") && argc == 2)
+		return list();
+	if (!strcmp(c, "ont") && argc == 3)
+		return change("ONT_PRESET", argv[2]);
+	if (!strcmp(c, "ont") && argc == 2)
+		return ont_print(), 0;
+	if (!strcmp(c, "serdes") && argc == 3)
+		return change("HOST_MODE", argv[2]);
+	if (!strcmp(c, "serdes") && argc == 2) {
+		char *t = read_file("/proc/nijika_host", 1024);
+
+		fputs(t ? t : "LAN port driver not available\n", stdout);
+		free(t);
+		return 0;
+	}
+	if (!strcmp(c, "set") && (argc == 3 || argc == 4))
+		return change(argv[2], argc == 4 ? argv[3] : "");
+	if (!strcmp(c, "get") && argc == 3 && (s = setting_find(argv[2]))) {
+		bool have = setting_get(argv[2], v, sizeof(v));
+
+		puts(s->kind == 's' ? (have ? "(set)" : "(not set)") : v);
+		return 0;
+	}
+	return usage();
+}

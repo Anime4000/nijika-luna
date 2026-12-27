@@ -1,0 +1,4 @@
+<6>[    0.466253] nijika-switch: started, 1471 steps
+<6>[    3.345603] nijika-gpon: 3.264 O4 to O5, ranging_time, ONU-ID 7
+<6>[    8.443554] nijika-bridge: 6 queues, 5 flows up, 7 GEM ports down, 24 rules, 0 wait
+<6>[   11.202667] nijika-host: stay in mode 4, host found

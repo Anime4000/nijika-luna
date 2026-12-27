@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Sign-in, menu, the pages by their name behind #, and the one save bar. docs/api.md
+ * Text of the unit, the OLT or a server goes into the page as text only, never as HTML.
+ */
+import * as status from './status.js';
+import * as service from './service.js';
+import * as config from './config.js';
+import * as about from './about.js';
+
+export const $ = id => document.getElementById(id);
+
+export function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  e.append(...kids.flat(Infinity).filter(k => k != null && k !== false));
+  return e;
+}
+
+export const card = (title, ...kids) => el('section', { class: 'card' }, title && el('h2', {}, title), kids);
+export const rows = list => el('dl', {}, list.filter(Boolean).map(([k, v, c]) => [el('dt', {}, k), el('dd', { class: c }, v ?? '-')]));
+export const head = (title, text) => [el('h1', {}, title), el('p', {}, text)];
+
+export class Refused extends Error {}
+export async function api(name, form) {
+  const r = await fetch('/api/' + name, form ? { method: 'POST', headers: { 'X-Nijika': '1' }, body: new URLSearchParams(form) } : {});
+  if (r.status === 401 && name !== 'login') { signIn(); throw new Refused('signed out'); }
+  if (name === 'log') return r.text();
+  const j = await r.json();
+  if (!r.ok) throw new Refused(j.error || 'error ' + r.status);
+  return j;
+}
+
+const PAGES = {
+  Status: { overview: ['Device Status', status.overview], vlan: ['VLAN Status', service.vlans], topology: ['OMCI Topology', service.topology],
+    qos: ['QoS Mapper', service.qos] },
+  Network: { halfbridge: ['PPPoE Half-Bridge', config.halfBridge], host: ['LAN Port', config.host] },
+  GPON: { ont: ['ONT Identity', config.ont] },
+  System: { password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License', about.license] },
+};
+
+/* ---- notes above the page */
+export function note(id, text, kind, ...buttons) {
+  $('note-' + id)?.remove();
+  if (text) $('notes').append(el('div', { class: 'note ' + (kind || ''), id: 'note-' + id }, el('span', {}, text), buttons));
+}
+
+/* ---- changed settings of the page, one bar for all */
+let changed = {};
+const COST = { none: 'No service impact.', service: 'Service restart.', internet: 'WAN interruption.', reboot: 'Reboot required.' };
+export function change(setting, value) {
+  if (value === undefined) delete changed[setting.key]; else changed[setting.key] = { value, cost: setting.cost };
+  const all = Object.values(changed), order = Object.keys(COST);
+  $('savebar').hidden = !all.length;
+  $('savetext').textContent = `${all.length} unapplied change${all.length === 1 ? '' : 's'}. ` + (all.length ? COST[order[Math.max(...all.map(c => order.indexOf(c.cost)))]] : '');
+}
+function forget() { changed = {}; $('savebar').hidden = true; }
+
+let timer;
+function trial(seconds) {
+  clearInterval(timer);
+  note('trial');
+  if (!seconds) return;
+  const until = Date.now() + seconds * 1000;
+  const show = () => {
+    const left = Math.round((until - Date.now()) / 1000);
+    if (left <= 0) { trial(0); note('saved', 'Confirm timeout. Previous configuration restored.', 'warn'); setTimeout(open, 3000); return; }
+    note('trial', `Configuration not confirmed. Automatic rollback in ${left} s.`, 'warn',
+      el('button', { class: 'main', onclick: async () => { await api('confirm', {}); trial(0); } }, 'Confirm'),
+      el('button', { onclick: async () => { await api('revert', {}); trial(0); note('saved', 'Previous configuration restored.'); setTimeout(open, 3000); } }, 'Rollback'));
+  };
+  timer = setInterval(show, 1000);
+  show();
+}
+
+async function save() {
+  $('save').disabled = true;
+  try {
+    const r = await api('settings', Object.fromEntries(Object.entries(changed).map(([k, c]) => [k, c.value])));
+    forget();
+    note('saved', 'Configuration applied. ' + COST[r.cost], 'good');
+    if (r.confirm_seconds) trial(r.confirm_seconds);
+    open();
+  } catch (e) { note('saved', 'Apply failed: ' + e.message, 'bad'); }
+  $('save').disabled = false;
+}
+
+/* ---- the state in the top bar */
+export function showState(s) {
+  const p = $('pill'), up = s.pon.state === 'O5';
+  p.textContent = (s.pon.state || 'PON N/A') + (s.pon.rx_dbm == null ? ' LOS' : ` ${s.pon.rx_dbm.toFixed(1)} dBm`);
+  p.className = 'pill ' + (up ? 'good' : s.pon.rx_dbm == null ? 'bad' : 'warn');
+  $('version').textContent = s.device.version || '';
+}
+
+/* ---- menu and pages */
+let stop, shown = 0;
+function find(name) {
+  for (const [group, pages] of Object.entries(PAGES)) if (Object.hasOwn(pages, name)) return [group, ...pages[name]];
+  return ['Status', ...PAGES.Status.overview];
+}
+
+function closeMenus() { document.querySelectorAll('nav > div.open').forEach(d => { d.classList.remove('open'); d.firstChild.setAttribute('aria-expanded', 'false'); }); }
+
+function menu() {
+  $('menu').replaceChildren(...Object.entries(PAGES).map(([group, pages]) => {
+    const d = el('div', {}, el('button', { 'aria-expanded': 'false', onclick: ev => {
+      const was = d.classList.contains('open');
+      closeMenus();
+      if (!was) { d.classList.add('open'); ev.currentTarget.setAttribute('aria-expanded', 'true'); }
+    } }, group + ' \u25be'), el('div', { class: 'drop' }, Object.entries(pages).map(([name, [title]]) => el('a', { href: '#' + name }, title))));
+    d.dataset.group = group;
+    return d;
+  }));
+}
+
+export async function open() {
+  const name = location.hash.slice(1) || 'overview', [group, title, make] = find(name), me = ++shown;
+  stop?.();
+  stop = null;
+  forget();
+  closeMenus();
+  $('menu').classList.remove('open');
+  $('burger').setAttribute('aria-expanded', 'false');
+  document.querySelectorAll('nav > div').forEach(d => d.classList.toggle('here', d.dataset.group === group));
+  document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.title = title + ' - Nijika Luna';
+  const page = el('div');
+  try {
+    const end = await make(page);
+    if (me !== shown) { end?.(); return; }
+    stop = end;
+  } catch (e) {
+    if (me !== shown || e.message === 'signed out') return;
+    page.append(card('Error', el('p', {}, 'Request failed: ' + e.message), el('button', { onclick: open }, 'Refresh')));
+  }
+  $('page').replaceChildren(page);
+}
+
+/* Reads again each some seconds while the page is open and in front */
+export function every(seconds, work) {
+  const t = setInterval(() => { if (!document.hidden) work().catch(() => {}); }, seconds * 1000);
+  return () => clearInterval(t);
+}
+
+function signIn(text) {
+  shown++;
+  stop?.();
+  stop = null;
+  $('top').hidden = true;
+  $('savebar').hidden = true;
+  $('notes').replaceChildren();
+  const input = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Password', placeholder: 'Password (root)' });
+  const error = el('p', { class: 'bad', role: 'alert' }, text || '');
+  $('page').replaceChildren(el('form', { class: 'login card', onsubmit: async ev => {
+    ev.preventDefault();
+    try { await api('login', { password: input.value }); start(); } catch (e) { error.textContent = e.message; input.select(); }
+  } }, el('img', { src: 'logo.svg', alt: '', width: 56, height: 56 }), el('h1', {}, 'Nijika Luna'), input, el('button', { class: 'main' }, 'Login'), error));
+  input.focus();
+}
+
+async function start() {
+  const s = await api('session');
+  $('host').textContent = s.hostname || 'Nijika Luna';
+  if (!s.signed_in) { signIn(); return; }
+  $('top').hidden = false;
+  note('password', s.no_password && 'Root password is not set.', 'warn', el('a', { href: '#password' }, 'Set password'));
+  if (s.confirm_seconds) trial(s.confirm_seconds);
+  api('status').then(showState).catch(() => {});
+  open();
+}
+
+menu();
+addEventListener('hashchange', open);
+document.addEventListener('click', ev => { if (!ev.target.closest('nav')) closeMenus(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeMenus(); });
+$('burger').onclick = () => $('burger').setAttribute('aria-expanded', $('menu').classList.toggle('open'));
+$('logout').onclick = async () => { await api('logout', {}).catch(() => {}); signIn(); };
+$('save').onclick = save;
+$('discard').onclick = open;
+$('theme').onclick = () => {
+  const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', r.dataset.theme); } catch { /* only for this visit */ }
+};
+start().catch(e => signIn('Device not reachable: ' + e.message));

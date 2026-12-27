@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Looks once for PPPoE servers, when the OLT has set up its VLANs. Not with the Half-Bridge on:
+# that has the only way from the fibre to the CPU.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+until [ -S /dev/log ] && [ -c /dev/nijika_omci ]; do sleep 5; done
+mkdir -p /var/run/nijika
+if ! grep -qx 'HALF_BRIDGE=on' /etc/config/nijika/settings 2>/dev/null; then
+	nijika scan once >/dev/null 2>&1 && logger -t scan "PPPoE scan: $(grep -c server /var/run/nijika/scan) servers"
+fi

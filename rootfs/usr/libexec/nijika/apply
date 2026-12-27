@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Uses changed settings without a reboot: apply [halfbridge | offload] [host]. Called by nijika and webd.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+param=/sys/module/nijika_host/parameters
+value() { sed -n "s/^$1=//p" /etc/config/nijika/settings 2>/dev/null | head -n 1; }
+# A service with nothing to do is a long sleep. init starts each one again.
+wake() {
+	for p in $(pidof sleep); do
+		[ "$(tr '\0' ' ' 2>/dev/null <"/proc/$p/cmdline")" != "sleep 3600 " ] || kill "$p"
+	done
+}
+for part in "$@"; do
+	case $part in
+	halfbridge)
+		# pppoe ends the session at the server first. init starts each service again, and
+		# omcid takes the VLAN from the settings.
+		killall pppoe 2>/dev/null
+		i=0
+		while pidof pppd >/dev/null && [ $i -lt 8 ]; do sleep 1; i=$((i + 1)); done
+		killall -HUP omcid 2>/dev/null
+		killall halfbridge run-c offload dhcp6c webd 2>/dev/null
+		# The server only, for its addresses. The sessions stay.
+		kill "$(cat /var/run/dropbear.pid)" 2>/dev/null
+		wake
+		;;
+	offload)
+		killall offload 2>/dev/null
+		wake
+		;;
+	host)
+		[ -d $param ] || continue
+		mode=$(value HOST_MODE)
+		echo "${mode:-auto}" >$param/mode
+		[ "$(value HOST_PAUSE)" = on ] && echo 1 >$param/pause || echo 0 >$param/pause
+		;;
+	esac
+done

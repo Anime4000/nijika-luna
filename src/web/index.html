@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nijika Luna</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header id="top" hidden>
+<div class="wide">
+<a class="brand" href="#overview"><img src="logo.svg" alt="" width="30" height="30"><span id="host">Nijika Luna</span></a>
+<button id="burger" class="icon" aria-label="Menu" aria-expanded="false">&#9776;</button>
+<nav id="menu" aria-label="Pages"></nav>
+<span class="gap"></span>
+<a id="pill" class="pill" href="#overview" title="ONU state / Rx power">...</a>
+<button id="theme" class="icon" title="Light or dark" aria-label="Light or dark"><i></i></button>
+<button id="logout">Logout</button>
+</div>
+</header>
+<div id="notes" class="wide" role="status"></div>
+<main id="page" class="wide"></main>
+<div id="savebar" hidden><div class="wide"><span id="savetext"></span><span class="gap"></span>
+<button id="discard">Reset</button><button id="save" class="main">Apply Changes</button></div></div>
+<footer class="wide">
+<span>Nijika Luna <span id="version"></span></span>
+<span>PPPoE Half-Bridge, Open PON Foundation</span>
+<span><a href="#about">About</a> &middot; <a href="#license">GPL-2.0-only</a></span>
+</footer>
+<noscript><p class="wide">JavaScript required. CLI: <code>nijika</code></p></noscript>
+</body>
+</html>

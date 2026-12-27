@@ -20,6 +20,22 @@ Each of these files names its source and what was changed.
   omci.c, bridge.c and src/omcid are written new. The facts come from ITU-T G.988 and from odi_omci.c,
   odi_nic_hw.h, odi_switch_bdgconn.c and src/omci of ODI OSS, which were read and not copied.
 
+luci-theme-footstrap, https://github.com/VizzleTF/luci-theme-footstrap, Apache-2.0
+  The model for the look of the web pages. None of its files is taken: src/web/style.css is written new.
+
+rtl9601-nijika-ui, own earlier pages, GPL-2.0-or-later
+  The idea of the pages Device, OMCI Topology and About. src/web is written new.
+
+Linux, https://www.kernel.org/, GPL-2.0-only
+  The kernel of the image, with kernel/patches and kernel/overlay.
+
+dropbear, https://matt.ucc.asn.au/dropbear/dropbear.html, MIT and others, see its LICENSE
+  In the image, not changed.
+
+uClibc-ng, https://uclibc-ng.org/, LGPL-2.1-or-later
+  The C library in each program of the image, linked static. The complete source of this firmware
+  is there to link them again with another version of it.
+
 busybox, https://busybox.net/, GPL-2.0-only
   In the image, with packages/busybox/0001-ash-read-after-a-signal.patch.
 

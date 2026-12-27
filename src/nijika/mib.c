@@ -1,0 +1,415 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * The OMCI entities, from the file that omcid writes, and the VLANs that the OLT set up. ITU-T
+ * G.988. The file is text of our own program, but its values are those of the OLT: each length
+ * is checked.
+ */
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#include "nijika.h"
+
+#define FILE_NAME "/var/run/omcid.mib"
+
+enum { PPTP = 11, BRIDGE = 45, PORT = 47, FILTER = 84, MAPPER = 130, RULES = 171, TCONT = 262, IW = 266,
+	GEM = 268, QUEUE = 277, MCAST_IW = 281, VEIP = 329 };
+/* What goes to the page. ONU-G, OLT-G, accounts and texts are not in it. */
+static const unsigned short shown[] = { PPTP, BRIDGE, PORT, 53, FILTER, MAPPER, RULES, TCONT, 264, IW, GEM,
+	QUEUE, 278, 280, MCAST_IW, 310, VEIP };
+
+struct ent { unsigned int class, id; const char *val; const char *rows; };
+static struct ent *ents;
+static int count;
+static char *text;
+
+/* omcid makes the file when it gets a signal. Its process number is in /proc. */
+static void ask(void)
+{
+	static const char *const argv[] = { "killall", "-USR1", "omcid", NULL };
+	struct stat before = { 0 }, now;
+	int i, had;
+
+	if (root_dir[0])
+		return;
+	had = !stat(FILE_NAME, &before);
+	if (run_program(argv))
+		return;
+	for (i = 0; i < 20; i++) {
+		struct timespec t = { 0, 50 * 1000000 };
+
+		if (!stat(FILE_NAME, &now) && (!had || now.st_ino != before.st_ino))
+			return;
+		nanosleep(&t, NULL);
+	}
+}
+
+bool mib_load(void)
+{
+	char *line, *next;
+	int room = 0;
+
+	ask();
+	free(text);
+	free(ents);
+	ents = NULL;
+	count = 0;
+	text = read_file(FILE_NAME, 256 * 1024);
+	for (line = text; line && *line; line = next) {
+		unsigned int c, id;
+		char *v;
+
+		next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		if (*line == ' ' || sscanf(line, "%u/0x%x", &c, &id) != 2)
+			continue;
+		v = strchr(line, ':');
+		if (!v)
+			continue;
+		if (count == room) {
+			struct ent *e = realloc(ents, (size_t)(room += 128) * sizeof(*ents));
+
+			if (!e)
+				break;
+			ents = e;
+		}
+		ents[count++] = (struct ent){ c, id, v + 1, next && *next == ' ' ? next : NULL };
+	}
+	return count > 0;
+}
+
+static const struct ent *find(unsigned int class, unsigned int id)
+{
+	int i;
+
+	for (i = 0; i < count; i++)
+		if (ents[i].class == class && ents[i].id == id)
+			return &ents[i];
+	return NULL;
+}
+
+/* The hexadecimal digits of an attribute, counted from 1, and how many there are */
+static const char *digits(const struct ent *e, int attr, size_t *n)
+{
+	const char *p = e ? e->val : "";
+
+	for (;;) {
+		p += strspn(p, " ");
+		*n = strcspn(p, " ");
+		if (!*n || !--attr)
+			return p;
+		p += *n;
+	}
+}
+
+static unsigned int hex(const char *p, size_t n)
+{
+	char one[9] = "";
+
+	memcpy(one, p, n > 8 ? 8 : n);
+	return (unsigned int)strtoul(one, NULL, 16);
+}
+
+static unsigned int num(const struct ent *e, int attr)
+{
+	size_t n;
+	const char *p = digits(e, attr, &n);
+
+	return hex(p, n);
+}
+
+/* The rows of a table are the lines after the entity. The line ends are zeros by now. */
+static const char *row_next(const struct ent *e, const char *row)
+{
+	const char *end = e + 1 < ents + count ? e[1].val : NULL;
+
+	if (!row)
+		return e->rows;
+	row += strlen(row) + 1;
+	return *row == ' ' && (!end || row < end) ? row : NULL;
+}
+
+/* The VLANs of one row of an extended VLAN table: those it adds, or the ones it lets pass */
+static int row_vids(const char *row, uint16_t vid[4])
+{
+	const char *p;
+	unsigned int w[4], i;
+	int n = 0;
+
+	row += strspn(row, " ");
+	if (strncmp(row, "6 ", 2))
+		return 0;
+	p = row + 2;
+	if (strlen(p) < 32)
+		return 0;
+	for (i = 0; i < 4; i++)
+		w[i] = hex(p + 8 * i, 8);
+	for (i = 2; i < 4; i++)		/* priority 15: adds no tag */
+		if ((w[i] >> 16 & 15) != 15 && (w[i] >> 3 & 0x1fff) < 4095)
+			vid[n++] = (uint16_t)(w[i] >> 3 & 0x1fff);
+	if (!n && !(w[2] >> 30))
+		for (i = 0; i < 2; i++)
+			if ((w[i] >> 28) != 15 && (w[i] >> 15 & 0x1fff) < 4095)
+				vid[n++] = (uint16_t)(w[i] >> 15 & 0x1fff);
+	return n;
+}
+
+static bool in_filter(const struct ent *f, unsigned int vid)
+{
+	size_t n;
+	const char *p = digits(f, 1, &n);
+	unsigned int i, used = num(f, 3);
+
+	for (i = 0; i < used && i < 12 && 4 * i + 4 <= n; i++)
+		if ((hex(p + 4 * i, 4) & 0xfff) == vid)
+			return true;
+	return false;
+}
+
+static int add(uint16_t *to, int n, int room, unsigned int vid)
+{
+	int i;
+
+	if (!vid || vid > 4094 || n == room)
+		return n;
+	for (i = 0; i < n && to[i] < vid; i++)
+		;
+	if (i < n && to[i] == vid)
+		return n;
+	memmove(to + i + 1, to + i, (size_t)(n - i) * sizeof(*to));
+	to[i] = (uint16_t)vid;
+	return n + 1;
+}
+
+int mib_vlans(uint16_t *to, int room)
+{
+	int i, k, n = 0;
+
+	for (i = 0; i < count; i++) {
+		const struct ent *e = &ents[i];
+		const char *row = NULL;
+		size_t l;
+
+		if (e->class == FILTER) {
+			const char *p = digits(e, 1, &l);
+			unsigned int used = num(e, 3), j;
+
+			for (j = 0; j < used && j < 12 && 4 * j + 4 <= l; j++)
+				n = add(to, n, room, hex(p + 4 * j, 4) & 0xfff);
+		}
+		while (e->class == RULES && (row = row_next(e, row))) {
+			uint16_t v[4];
+
+			for (k = row_vids(row, v); k > 0; k--)
+				n = add(to, n, room, v[k - 1]);
+		}
+	}
+	return n;
+}
+
+static bool is_uni(const struct ent *port)
+{
+	return num(port, 3) == 1 || num(port, 3) == 11;
+}
+
+/* One GEM port of a way, with the priorities that take it */
+static void gem_json(struct out *o, unsigned int iw, unsigned int pbits, bool multicast, bool *first)
+{
+	const struct ent *w = find(multicast ? MCAST_IW : IW, iw), *g = w ? find(GEM, num(w, 1)) : NULL;
+	const struct ent *t = g ? find(TCONT, num(g, 2)) : NULL;
+
+	if (!g)
+		return;
+	put(o, "%s{\"gem\":%u,\"alloc\":", *first ? "" : ",", num(g, 1));
+	if (t && num(g, 3) != 2 && num(t, 1) < 4096)
+		put(o, "%u", num(t, 1));
+	else
+		put(o, "null");
+	put(o, ",\"pbits\":%u,\"down_only\":%s}", pbits, num(g, 3) == 2 ? "true" : "false");
+	*first = false;
+}
+
+static void gems_json(struct out *o, const struct ent *port)
+{
+	unsigned int type = num(port, 3), to = num(port, 4), i, k, done = 0;
+	const struct ent *m = type == 3 ? find(MAPPER, to) : NULL;
+	bool first = true;
+
+	put(o, "[");
+	if (type == 5 || type == 6)
+		gem_json(o, to, 255, type == 6, &first);
+	for (i = 0; m && i < 8; i++) {
+		unsigned int iw = num(m, 2 + (int)i), bits = 0;
+
+		if (done & 1u << i || iw == 0xffff)
+			continue;
+		for (k = i; k < 8; k++)
+			if (num(m, 2 + (int)k) == iw)
+				bits |= 1u << k;
+		done |= bits;
+		gem_json(o, iw, bits, false, &first);
+	}
+	put(o, "]");
+}
+
+/* Whether the rules of a UNI have this VLAN */
+static bool in_rules(const struct ent *uni_port, unsigned int vid)
+{
+	unsigned int type = num(uni_port, 3) == 1 ? 2 : 10, to = num(uni_port, 4);
+	int i, k;
+
+	for (i = 0; i < count; i++) {
+		const struct ent *e = &ents[i];
+		const char *row = NULL;
+
+		if (e->class != RULES)
+			continue;
+		if (!(num(e, 1) == type && num(e, 7) == to) && !(num(e, 1) == 0 && num(e, 7) == uni_port->id))
+			continue;
+		while ((row = row_next(e, row))) {
+			uint16_t v[4];
+
+			for (k = row_vids(row, v); k > 0; k--)
+				if (v[k - 1] == vid)
+					return true;
+		}
+	}
+	return false;
+}
+
+static void ways_json(struct out *o, unsigned int vid)
+{
+	int i, j;
+	bool first = true;
+
+	put(o, "[");
+	for (i = 0; i < count; i++) {
+		const struct ent *u = &ents[i];
+
+		if (u->class != PORT || !is_uni(u))
+			continue;
+		for (j = 0; j < count; j++) {
+			const struct ent *a = &ents[j], *f;
+
+			if (a->class != PORT || is_uni(a) || num(a, 1) != num(u, 1))
+				continue;
+			f = find(FILTER, a->id);
+			if (f ? !in_filter(f, vid) : !in_rules(u, vid))
+				continue;
+			put(o, "%s{\"uni\":\"%s\",\"uni_id\":%u,\"bridge\":%u,\"port\":%u,\"rule\":%s,\"gems\":",
+			    first ? "" : ",", num(u, 3) == 1 ? "PPTP" : "VEIP", num(u, 4), num(u, 1), a->id,
+			    in_rules(u, vid) ? "true" : "false");
+			gems_json(o, a);
+			put(o, "}");
+			first = false;
+		}
+	}
+	put(o, "]");
+}
+
+void vlans_json(struct out *o)
+{
+	uint16_t v[64];
+	int i, n = mib_vlans(v, 64);
+	char *b = read_file("/var/run/omcid.bridge", 32768), *p, *next, at[16];
+	bool on = setting_get("HALF_BRIDGE", at, sizeof(at)) && !strcmp(at, "on"), first = true;
+
+	if (!setting_get("PPPOE_VLAN", at, sizeof(at)) || !on)
+		at[0] = 0;
+	put(o, "{\"have\":%s,\"half_bridge_vlan\":%s,\"vlans\":[", count ? "true" : "false", at[0] ? at : "null");
+	for (i = 0; i < n; i++) {
+		put(o, "%s{\"vid\":%u,\"ways\":", i ? "," : "", v[i]);
+		ways_json(o, v[i]);
+		put(o, "}");
+	}
+	put(o, "],\"rules\":[");
+	for (p = b; p && *p; p = next) {
+		next = strchr(p, '\n');
+		if (next)
+			*next++ = 0;
+		if (strncmp(p, "rule ", 5))
+			continue;
+		put(o, "%s", first ? "" : ",");
+		put_json(o, p + 5);
+		first = false;
+	}
+	put(o, "],\"scan\":");
+	scan_json(o);
+	put(o, "}");
+	free(b);
+}
+
+void vlans_print(void)
+{
+	uint16_t v[64];
+	int i, j, n = mib_vlans(v, 64);
+
+	if (!n)
+		puts("No VLAN configured by OLT");
+	for (i = 0; i < n; i++) {
+		bool pptp = false, veip = false;
+
+		for (j = 0; j < count; j++) {
+			const struct ent *u = &ents[j];
+			int k;
+
+			if (u->class != PORT || !is_uni(u))
+				continue;
+			for (k = 0; k < count; k++) {
+				const struct ent *a = &ents[k], *f;
+
+				if (a->class != PORT || is_uni(a) || num(a, 1) != num(u, 1))
+					continue;
+				f = find(FILTER, a->id);
+				if (f ? in_filter(f, v[i]) : in_rules(u, v[i]))
+					*(num(u, 3) == 1 ? &pptp : &veip) = true;
+			}
+		}
+		printf("%4u  %s%s%s\n", v[i], pptp ? "PPTP" : "", pptp && veip ? " " : "", veip ? "VEIP" : pptp ? "" : "-");
+	}
+}
+
+/* [class, id, [attributes], [[attribute, row], ...]] for each entity */
+void mib_json(struct out *o)
+{
+	bool first = true;
+	unsigned int k;
+	int i;
+
+	put(o, "{\"entities\":[");
+	for (i = 0; i < count; i++) {
+		const struct ent *e = &ents[i];
+		const char *p = e->val, *row = NULL;
+		bool some = false;
+
+		for (k = 0; k < sizeof(shown) / sizeof(shown[0]) && shown[k] != e->class; k++)
+			;
+		if (k == sizeof(shown) / sizeof(shown[0]))
+			continue;
+		put(o, "%s[%u,%u,[", first ? "" : ",", e->class, e->id);
+		first = false;
+		while (*(p += strspn(p, " "))) {
+			size_t n = strcspn(p, " ");
+
+			/* Only digits go out: a table, or a damaged file, gives an empty text */
+			put(o, "%s\"%.*s\"", some ? "," : "", strspn(p, "0123456789abcdef") == n ? (int)n : 0, p);
+			some = true;
+			p += n;
+		}
+		put(o, "],[");
+		for (some = false; (row = row_next(e, row)); some = true) {
+			const char *h = row + strspn(row, " ");
+			int attr = atoi(h);
+
+			h += strcspn(h, " ");
+			h += strspn(h, " ");
+			put(o, "%s[%d,\"%.*s\"]", some ? "," : "", attr, (int)strspn(h, "0123456789abcdef"), h);
+		}
+		put(o, "]]");
+	}
+	put(o, "]}");
+}

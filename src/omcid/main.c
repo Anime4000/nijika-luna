@@ -9,7 +9,12 @@
  *     -b writes the bridge of the MIB at the end.
  * With OMCID_INJECT at the build, for tests on a unit and never in an image: SIGUSR2 takes the
  *     messages of the file -x as if the OLT had sent them. It does not see them.
- * SIGUSR1 writes the MIB to /var/run/omcid.mib and the bridge to /var/run/omcid.bridge.
+ * omcid -r -m file
+ *     for tests: writes the MIB of the messages to this file at the end.
+ * SIGUSR1 writes the MIB to /var/run/omcid.mib and the bridge to /var/run/omcid.bridge, the MIB
+ *     last. Each file is whole or not there.
+ * SIGHUP reads the VLAN of the PPPoE client again: from /var/run/nijika/scan_vlan while the
+ *     scan runs, else from the settings.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -32,7 +37,7 @@ static int device = -1;
 static bool replay, print_bridge;
 static struct nj_bridge bridge;
 static FILE *trace;
-static volatile sig_atomic_t want_dump, want_end;
+static volatile sig_atomic_t want_dump, want_end, want_vlan;
 
 void note(const char *format, ...)
 {
@@ -102,20 +107,18 @@ static FILE *new_file(const char *file)
 	return f;
 }
 
-static void dump(void)
+static void finish_file(FILE *f, const char *file, const char *to)
 {
-	FILE *f = new_file("/var/run/omcid.bridge");
+	if (fclose(f) || rename(file, to))
+		note("%s: %s", to, strerror(errno));
+}
+
+static void print_mib(FILE *f)
+{
 	const struct me *m;
 	const struct row *r;
 	int a;
 
-	if (f) {
-		plan_print(f, &bridge);
-		fclose(f);
-	}
-	f = new_file("/var/run/omcid.mib");
-	if (!f)
-		return;
 	for (m = mib; m; m = m->next) {
 		const struct class *c = m->class;
 
@@ -137,7 +140,21 @@ static void dump(void)
 			hex(f, "", r->data, c->size[r->attr]);
 		}
 	}
-	fclose(f);
+}
+
+static void dump(void)
+{
+	FILE *f = new_file("/var/run/omcid.bridge.new");
+
+	if (f) {
+		plan_print(f, &bridge);
+		finish_file(f, "/var/run/omcid.bridge.new", "/var/run/omcid.bridge");
+	}
+	f = new_file("/var/run/omcid.mib.new");
+	if (f) {
+		print_mib(f);
+		finish_file(f, "/var/run/omcid.mib.new", "/var/run/omcid.mib");
+	}
 }
 
 static int replay_all(void)
@@ -245,6 +262,8 @@ static void on_signal(int number)
 {
 	if (number == SIGUSR1)
 		want_dump = 1;
+	else if (number == SIGHUP)
+		want_vlan = 1;
 #ifdef OMCID_INJECT
 	else if (number == SIGUSR2)
 		want_inject = 1;
@@ -255,11 +274,11 @@ static void on_signal(int number)
 
 int main(int argc, char **argv)
 {
-	const char *settings = "/etc/config/nijika/settings", *path = "/dev/nijika_omci", *to = NULL;
+	const char *settings = "/etc/config/nijika/settings", *path = "/dev/nijika_omci", *to = NULL, *mib_to = NULL;
 	struct sigaction s = { .sa_handler = on_signal };
 	int o;
 
-	while ((o = getopt(argc, argv, "s:t:d:p:rbx:")) != -1) {
+	while ((o = getopt(argc, argv, "s:t:d:p:rbx:m:")) != -1) {
 		switch (o) {
 		case 's': settings = optarg; break;
 		case 't': to = optarg; break;
@@ -267,6 +286,7 @@ int main(int argc, char **argv)
 		case 'p': proc_dir = optarg; break;
 		case 'r': replay = true; break;
 		case 'b': print_bridge = true; break;
+		case 'm': mib_to = optarg; break;
 #ifdef OMCID_INJECT
 		case 'x': inject_file = optarg; break;
 #endif
@@ -279,8 +299,17 @@ int main(int argc, char **argv)
 	if (!onu_setup(settings))
 		note("ONT_PRESET is not known, using %s", ont->name);
 	onu_build();
-	if (replay)
-		return replay_all();
+	if (replay) {
+		FILE *f;
+
+		o = replay_all();
+		f = mib_to ? fopen(mib_to, "w") : NULL;
+		if (f) {
+			print_mib(f);
+			fclose(f);
+		}
+		return o;
+	}
 
 	device = open(path, O_RDWR | O_CLOEXEC);
 	if (device < 0) {
@@ -292,6 +321,7 @@ int main(int argc, char **argv)
 		trace = fopen(to, "w");
 	}
 	sigaction(SIGUSR1, &s, NULL);
+	sigaction(SIGHUP, &s, NULL);
 #ifdef OMCID_INJECT
 	if (inject_file)
 		sigaction(SIGUSR2, &s, NULL);
@@ -308,6 +338,11 @@ int main(int argc, char **argv)
 		if (want_dump) {
 			want_dump = 0;
 			dump();
+		}
+		if (want_vlan) {
+			want_vlan = 0;
+			onu_pppoe_vlan(settings);
+			mib_changes++;	/* makes the bridge again */
 		}
 #ifdef OMCID_INJECT
 		if (want_inject) {

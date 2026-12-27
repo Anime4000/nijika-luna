@@ -1,0 +1,12 @@
+set auto
+mode 4
+state stay
+sync 1
+signal 1
+link 1
+frames 7119206
+good 4
+pause 0
+writes 2
+changed 183430
+reason host found

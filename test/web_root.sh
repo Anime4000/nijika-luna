@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Makes a directory that looks like a running unit, for nijika -R and webd -R: test/web_root.sh
+# <directory> <session: unifi or lab> <omcid command...>. The status is made up, the OMCI
+# entities come from omcid and the recorded session.
+set -e
+to=$1 session=$2
+shift 2
+cd "$(dirname "$0")/.."
+mkdir -p "$to"
+cp -r test/fixtures/web/. "$to/"
+mkdir -p "$to/etc/config/nijika" "$to/var/etc"
+printf 'root::0:0:99999:7:::\n' >"$to/etc/shadow"
+printf 'HALF_BRIDGE=%s\nPPPOE_VLAN=500\nPPPOE_USER=user@isp.example\nPPPOE_PASSWORD=not-a-real-one\nONT_PRESET=dpn-fx3060v\n' \
+	"${HALF_BRIDGE:-on}" >"$to/etc/config/nijika/settings"
+"$@" -r -b -s "$to/etc/config/nijika/settings" -p "$to/proc" -m "$to/var/run/omcid.mib" \
+	<"test/fixtures/omci-$session.txt" 2>/dev/null | grep -vE '^[0-9a-f]{96}$' >"$to/var/run/omcid.bridge" || true

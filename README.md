@@ -18,6 +18,10 @@ stage are in `CLAUDE.md`, section 4.
 | 5. Bridge | frames pass between the host port and a router behind the lab OLT, with and without a VLAN tag, and no setting is needed. 1177 Mbit/s up, 2036 Mbit/s down. VLAN tags are added, removed and changed. Open: several T-CONTs and encryption on a unit, multicast, and the Unifi line |
 | 6. Half-Bridge | started, `docs/half-bridge.md`. The unit holds a PPPoE session with a lab server. A router behind it gets the address and has Internet, and the hardware routes: 939 Mbit/s up and 895 down with 1500 bytes, 940 and 910 with 1492. IPv6 goes through the hardware too. With faster links in the lab: 1179 up and 2055 down, IPv6 1159 and 1990. Large bursts up lose packets, see `docs/half-bridge-ipv6.md` |
 
+Web UI and CLI: `webd` and `nijika`, one program. Device Status, VLAN Status, OMCI Topology, QoS Mapper, PPPoE
+Half-Bridge, LAN Port, ONT Identity, System Log, About, License. Tested with recorded data, not on a unit yet.
+`./build.sh preview` shows them on this PC. API: `docs/api.md`.
+
 ## Build
 
 ```

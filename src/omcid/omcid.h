@@ -80,6 +80,7 @@ extern const struct ont onts[];
 extern const struct ont *ont;
 extern bool reboot_allowed;
 bool onu_setup(const char *settings);	/* false: the settings name no known ONT */
+void onu_pppoe_vlan(const char *settings);
 void onu_build(void);			/* the entities of the ONU, after a MIB reset */
 void onu_refresh(struct me *me);	/* the values that change by themselves */
 struct optics { int temp_mc, supply_uv, bias_ua, tx_nw, rx_nw; };
