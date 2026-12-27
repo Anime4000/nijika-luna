@@ -22,7 +22,25 @@ gid=${SUDO_GID:-$SUDO_UID}
 ns=nijika-router t=$(mktemp -d)
 ip netns list | grep -q "^$ns\b" && { echo "the namespace $ns exists: ip netns del $ns"; exit 2; }
 dhcp=""
-trap '[ -z "$dhcp" ] || kill $dhcp; ip netns pids $ns | xargs -r kill; ip netns del $ns; rm -rf "$t" log/router.sock' EXIT
+# The unit has one address and one prefix, and the next router gets them only when they are given back
+finish() {
+	if [ -n "$dhcp" ]; then
+		# shellcheck disable=SC2086 # more than one
+		kill $dhcp
+		# Only the clients of this namespace
+		for p in $(ip netns pids $ns); do
+			if [ "$(cat "/proc/$p/comm")" = busybox ]; then kill "$p"; fi
+		done
+		ip netns exec $ns busybox udhcpc -i hb0 -n -f -t 3 -T 1 -R -s /bin/true >/dev/null 2>&1 &
+		sleep 1.5
+		kill $!
+		ip netns exec $ns python3 tools/release6.py hb0
+	fi 2>/dev/null
+	ip netns pids $ns | xargs -r kill
+	ip netns del $ns
+	rm -rf "$t" log/router.sock
+}
+trap finish EXIT
 trap 'exit 0' INT TERM
 cat >"$t/lease" <<'X'
 #!/bin/sh

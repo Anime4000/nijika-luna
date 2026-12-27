@@ -251,7 +251,13 @@ X
 own6="" peer6=""
 if ra; then
 	echo "ok    IPv6: default route to the unit, fe80::1"
-	check "DHCPv6 gives a prefix" dhcp6 prefix1
+	# A router before this one can have it for up to 300 s more
+	for _ in $(seq 24); do
+		dhcp6 prefix1 >/dev/null 2>&1 && break
+		[ -n "${waited:-}" ] || echo "      no prefix yet, another router may have it: waiting up to 5 minutes"
+		waited=1
+	done
+	check "DHCPv6 gives a prefix" [ -s "$t/prefix1" ]
 	if [ -s "$t/prefix1" ]; then
 		cat "$t/prefix1"
 		own6=$(sed 's/[0-9a-f]*\/.*/1/' "$t/prefix1")
