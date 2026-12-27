@@ -267,7 +267,8 @@ M110, 2026-12-27, a test kernel from the RAM, a router at 2.5 Gbit/s with bursts
 - With one direction alone the rates stay: 1178 up and 2054 down. With 448 more, a full upload has a delay of 3.7 ms
   and not 1.8, and the download was 1991. So 256 is the better value.
 - Bursts of 704 packets of 100 or 500 bytes lose the same as before, 50 to 60 percent.
-- The driver does not set this yet.
+- `switch.c` sets 256 more in all six after the recorded start, and again after that of the GPON MAC, which writes
+  0x2311c and 0x23120.
 
 This corrects "Rate" above for bursts: they get lost in the ONU.
 

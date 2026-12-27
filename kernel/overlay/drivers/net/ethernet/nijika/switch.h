@@ -17,5 +17,9 @@ int nj_switch_wait(u32 off, u32 mask, u32 want, unsigned int delay_us,
 		   unsigned int timeout_us, u32 *last);
 /* False when the start of the switch failed: no register may be used then */
 bool nj_switch_ready(void);
+/* The buffer limits. The recorded start of the GPON MAC writes two of them again, so gpon.c
+ * calls this after it.
+ */
+void nj_switch_limits(void);
 
 #endif

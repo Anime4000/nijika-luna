@@ -47,6 +47,18 @@
 #define PON_TO_CPU	(0x7f0 | BIT(3))
 #define CPU_TO_PON	(BIT(2) << 11)
 
+/* Pages of 128 bytes in use at which the switch stops to take frames, and below which it goes
+ * on. The recorded start has 256 less in each. The queue to the PON fills when a host sends at
+ * 2.5 Gbit/s, and then a burst of 95 full frames lost some. docs/hw/bridge.md, "Bursts up".
+ * A burst meets the last two, the others must stay above them.
+ */
+#define PAGES(on, off)	((on) << 16 | (off))
+static const struct { u32 off, val; } limits[] = {
+	{ 0x2311c, PAGES(0x330, 0x324) }, { 0x23120, PAGES(0x316, 0x307) },
+	{ 0x230dc, PAGES(0x300, 0x2f4) }, { 0x230e4, PAGES(0x300, 0x2f4) },
+	{ 0x230e0, PAGES(0x2e6, 0x2d7) }, { 0x230e8, PAGES(0x2e6, 0x2d7) },
+};
+
 /* tools/switch-table.py makes the table */
 enum { DO_REG, DO_SOC, DO_VLAN_ROW, DO_VLAN_FILL, DO_CLS_FILL };
 struct step {
@@ -166,6 +178,14 @@ static int __init play(void __iomem *soc)
 	return ret;
 }
 
+void nj_switch_limits(void)
+{
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(limits); i++)
+		nj_switch_write(limits[i].off, limits[i].val);
+}
+
 static int __init switch_init(void)
 {
 	void __iomem *soc = ioremap(SOC_BASE, SOC_SIZE);
@@ -179,6 +199,7 @@ static int __init switch_init(void)
 		pr_err("nijika-switch: a table row was not written (%d), no network\n", ret);
 		return ret;
 	}
+	nj_switch_limits();
 	/* The tables of the routing engine have no defined content, so it is off. */
 	nj_switch_update(L3_CONTROL, L3_ON, 0);
 	/* Nothing from the fibre comes to the CPU, and no broadcast of the CPU goes to

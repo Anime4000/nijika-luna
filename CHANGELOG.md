@@ -6,8 +6,8 @@
   server. M110: 1178 Mbit/s up and 2060 down, IPv6 1142 and 1930. It also shows packets lost at the port of the server.
 - IPv6 name servers from the server of the session reach the router, tested on an M110. The new client
   starts from the flash there.
-- Measured: bursts of more than about 90 packets up at 2.5 Gbit/s lose packets in the
-  switch of the unit. A higher buffer limit helps, it is not in the driver yet.
+- The switch takes 256 pages more before it drops frames. Bursts of a 2.5 Gbit/s host lose fewer packets on the way
+  up: of 132 packets none, before 18.
 - Both router tests give their address and prefix back at the end.
 - `dhcp6c`: name servers that a router cannot reach are left out, and a renewal without name servers keeps the ones
   before. On an M110 a router behind the unit reached the Internet over IPv6, with name servers from

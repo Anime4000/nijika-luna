@@ -284,6 +284,7 @@ static int nj_switch_wait(u32 off, u32 mask, u32 want, unsigned int d, unsigned 
 	return (v & mask) == want ? 0 : -ETIMEDOUT;
 }
 static bool nj_switch_ready(void) { return true; }
+static void nj_switch_limits(void) { nj_switch_write(0x2311c, 1); nj_switch_write(0x23120, 1); }
 #define NIJIKA_SWITCH_H		/* the functions above are the switch */
 
 #include "../../kernel/overlay/drivers/net/ethernet/nijika/gpon_cam.c"
@@ -493,6 +494,7 @@ int main(void)
 	/* A good start after a power cut, with random rows */
 	klog[0] = 0; power_cut(); light(false);
 	CHECK(turn("1") == 0 && on && lit() && rows_in_use() == 0);
+	CHECK(r[0x2311c / 4] == 1 && r[0x23120 / 4] == 1);	/* no recorded value after ours */
 	CHECK(tables.before.gem == 128 && tables.before.alloc == 32 && tables.before.mcast == 256 &&
 	      tables.before.type == 128 && tables.passes == 1);
 	CHECK(sfp.low[127] == 3 && sfp.page_writes % 2 == 0);

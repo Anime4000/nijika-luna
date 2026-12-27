@@ -72,6 +72,10 @@ int main(void)
 		sum |= cls[i][0] | cls[i][1] | (i < 256 ? action[i][0] | action[i][1] | action[i][2] : 0);
 	CHECK(sum == 0 && rows == 2 + 4095 + 2 * 512 + 256 && soc_writes == 4);
 	CHECK(core[L3_CONTROL / 4] == 4);
+	/* The buffer limits: 256 pages more than the recorded ones, in order, each on above off */
+	CHECK(core[0x230e0 / 4] == 0x01e601d7 + 0x01000100 && core[0x230e8 / 4] == core[0x230e0 / 4]);
+	CHECK(core[0x230dc / 4] == 0x020001f4 + 0x01000100 && core[0x230e4 / 4] == core[0x230dc / 4]);
+	CHECK(core[0x2311c / 4] == 0x02300224 + 0x01000100 && core[0x23120 / 4] == 0x02160207 + 0x01000100);
 	/* The PON port to the CPU, and the CPU to the PON port: closed. The rest open. */
 	CHECK((core[ISOLATION_2_3 / 4] & 0x7ff) == 0x007);
 	CHECK((core[ISOLATION_2_3 / 4] >> 11 & 0x7ff) == 0x7fb);

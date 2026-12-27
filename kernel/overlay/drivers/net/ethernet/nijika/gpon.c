@@ -687,6 +687,7 @@ static int start(void)
 			nj_switch_write(NJ_GPON_PONMAC_IRQ_ENABLE_OFF, 0);
 			goto out;
 		}
+		nj_switch_limits();
 		nj_switch_write(NJ_GPON_PONMAC_IRQ_ENABLE_OFF, MAC_IRQ_ON);
 		mac_started = true;
 		mac_starts++;

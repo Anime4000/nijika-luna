@@ -345,7 +345,7 @@ that takes 0.53 of the rate. Nothing comes late or out of order.
 | Behind the OLT, at the switch | 231 |
 
 Nothing gets lost after that switch port. The loss is in the switch of the unit, whose queue to the PON is full. A
-higher limit takes a third of the loss away, `hw/bridge.md`, "Bursts up". The driver does not set it yet.
+higher limit takes a third of the loss away, `hw/bridge.md`, "Bursts up". The driver sets it.
 
 Both router tests give the prefix back at the end, with `tools/release6.py`. One run had no IPv6 because the test
 before it still had the prefix.
