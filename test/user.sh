@@ -325,6 +325,18 @@ discovery() { # one time for the VLANs of an OLT, again for other ones
 }
 check "PPPoE discovery: one time for the VLANs of an OLT" discovery
 
+ntp_open() { # the answer of an NTP server comes before the rules of the Half-Bridge, also after those came again
+	shell 'mount -t tmpfs none /var && mkdir /var/x && cd /var/x
+		echo "LAN_DNS=192.0.2.53" >settings; echo HALFBRIDGE_IN >rules
+		iptables() { # -w 10 -D|-I INPUT [1] rule
+			shift 2; op=$1; shift 2; [ "$op" = -D ] || shift
+			grep -vxF -e "$*" rules >r; [ "$op" = -D ] || { echo "$*"; cat r; } >r2; [ "$op" = -D ] && mv r rules || mv r2 rules; }
+		sed "s#/etc/config/nijika/#/var/x/#" /usr/libexec/nijika/ntp-open | grep -v "^export" >f
+		. ./f; { echo HALFBRIDGE_IN; grep -v HALF rules; } >n; mv n rules; . ./f
+		[ "$(sed -n "\$p" rules)" = HALFBRIDGE_IN ] && [ "$(grep -c . rules)" = 3 ] && grep -q -- "--sport 123 --dport 51123" rules && grep -q -- "-s 192.0.2.53 --sport 53" rules || { cat rules; exit 1; }'
+}
+check "NTP: its rule is above those of the Half-Bridge" ntp_open
+
 # The same test as on the PC: byte order and libc
 check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid
 check "nijika and webd as on the PC" python3 test/nijika.py qemu-mips-static build/rootfs/sbin/omcid -- \
