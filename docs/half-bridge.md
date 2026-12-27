@@ -56,7 +56,7 @@ from the ISP network, so the page writes it as text only.
 ## First session
 
 M110 on the lab OLT, 2026-12-27. Kernel, `omcid`, `pppd` and `iptables` in the RAM, rootfs of image
-`17b46cd`. PPPoE server of a router behind the OLT on VLAN 500. Logs: `log/ppp4-20261227.*`.
+`e7d9739`. PPPoE server of a router behind the OLT on VLAN 500. Logs: `log/ppp4-20261227.*`.
 
 | Item | Result |
 |---|---|
@@ -148,7 +148,7 @@ Checked on the M110, 2026-12-27, kernel and programs in the RAM, logs `log/hb2-2
 
 - The start of a kernel from the RAM takes over a minute, and this server ends a dead session after 20 s.
   So in the last case the old session was gone before the PADT.
-- **Power cut**, 2026-12-27, image `a47e2ff` in slot 0 of the M110, settings on the config partition, no
+- **Power cut**, 2026-12-27, image `b394bdf` in slot 0 of the M110, settings on the config partition, no
   command after the start. The power of the media converter was off for some seconds while the session was
   up. The next session came 10 s after the start of the kernel, about 24 s after the last answer of the
   unit, with the same address, at the first try. Logs: `log/powercut-20261227.txt`,
@@ -217,7 +217,7 @@ TCP connection (SYN) go over the CPU, both ways, and all others stay in the swit
 | A packet of 1500 bytes with DF | goes to the CPU, which answers with ICMP "too big". **It came from 192.168.1.1**, so the check of the script failed. The route to the router names 198.51.100.1 now, and the kernel takes that address. Tested below |
 | The same without DF | split by the CPU, arrives |
 
-- **From the flash**, image `5eb2eb7` in slot 0, nothing started by hand, 1492 bytes: all of
+- **From the flash**, image `a248d62` in slot 0, nothing started by hand, 1492 bytes: all of
   `tools/router-test.sh` passes, 938 Mbit/s up and 819 down. The answer "too big" comes from 198.51.100.1 with
   MTU 1492. The engine took the session by itself. Logs: `log/flash2-20261227.txt`,
   `log/router-test-flash-1492-20261227.txt`.
@@ -232,7 +232,7 @@ TCP connection (SYN) go over the CPU, both ways, and all others stay in the swit
 
 ## Size
 
-Measured with `tools/kernel-size.sh` on the kernel of commit `9860e8d`, uImage in bytes, 1,359,872
+Measured with `tools/kernel-size.sh` on the kernel of commit `082512f`, uImage in bytes, 1,359,872
 can be used:
 
 | Kernel | uImage | More | Free |

@@ -165,7 +165,7 @@ time bit 15 of 0x225b0, in turn. The seventh try starts the whole MAC again, wit
 until it is ready. After six tries it waits 10 s between two. The log has the number of tries. **Not
 proven on a unit yet.**
 
-Without a pull the receiver is stable: the same M110 with image `36e3b2c` ran for 100 minutes on the
+Without a pull the receiver is stable: the same M110 with image `c8aa4f5` ran for 100 minutes on the
 lab OLT, polled 697 times. LOS and LOF were 0 each time and no try was needed. The OLT deactivated
 the ONU 478 times, because OMCI has no answer yet. Each time after 12.0 s in O5, and each time the
 ONU was back in O5, after 0.27 s to 1.3 s. This says nothing about the fault after a pull.
@@ -259,7 +259,7 @@ with queue 64 and flow 64.
   OMCI modules has 534 writes to this block, and all but three give the value that is there
   already: 0xf023e4 = 0x10000, 0xf020e4 = 0x206, 0xf023e0 = 1. This firmware does these three before
   the start of the MAC.
-- `observed` without them, image `846ce27` on an M110: the OLT asks, `omcid` answers, the network
+- `observed` without them, image `ff72885` on an M110: the OLT asks, `omcid` answers, the network
   device takes each answer, and the OLT asks the same again until it gives up after 12 s.
 
 ### Keys
@@ -318,7 +318,7 @@ As in G.984.3, table 10-1. What this chip or ODI OSS adds:
 
 ## First start on a unit
 
-M110 of the user in a media converter at 2.5G, image `ec9b716` in slot 0, no fibre, 2026-12-26.
+M110 of the user in a media converter at 2.5G, image `38c4b49` in slot 0, no fibre, 2026-12-26.
 Started and stopped by `/sys/module/nijika_gpon/parameters/on`.
 
 | Item | Result |
@@ -345,7 +345,7 @@ Started and stopped by `/sys/module/nijika_gpon/parameters/on`.
 
 ## First O5
 
-The same M110, image `ec9b716` in slot 0, started after a power cut, on a lab OLT with fibre and
+The same M110, image `38c4b49` in slot 0, started after a power cut, on a lab OLT with fibre and
 attenuator, 2026-12-26. The OLT software shows the ONU in the state "Omci".
 
 | Item | Result |
@@ -367,7 +367,7 @@ attenuator, 2026-12-26. The OLT software shows the ONU in the state "Omci".
 
 ## Nine pulls of the fibre
 
-The same M110 and lab OLT, image `36e3b2c`, 2026-12-26. Dark for 5 to 17 s each time. Logs:
+The same M110 and lab OLT, image `c8aa4f5`, 2026-12-26. Dark for 5 to 17 s each time. Logs:
 `log/pulls2-20261226/`, `log/pulls2-all.txt`.
 
 | Item | Result |

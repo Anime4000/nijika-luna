@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Docs: the commit hashes of the images follow the rewritten history. A unit flashed before that shows the
+  old hash in its version.
 - `HOST_PAUSE=on`: a full switch asks the host to wait with PAUSE frames. Off by default. No effect on
   the loss with the adapter of the lab.
 - `tools/router-test2.sh`: speed above 1 Gbit/s, with a second PC behind the PPPoE server and the CPU load of that
@@ -52,11 +54,11 @@
   `physmap-flash` in slot 1 and `rtk_spi_nor_mtd` in slot 0. A fixed name works in one slot only.
 - `docs/hw/flash.md`: partitions, U-Boot and boot slots as read on a unit with stock 230303.
 - Serial console: byte access to the UART, as the HSGQ sticks need it. The first trial boot
-  on a unit had no output and ended in a watchdog reset. The second trial, image a122690, comes up to the login on the serial port.
+  on a unit had no output and ended in a watchdog reset. The second trial, image dac2ad2, comes up to the login on the serial port.
 - Early console: no lost characters. The limit for the wait was used up by a long log.
 - Boot test: `nijika.boottest=<seconds>` on the kernel command line reports the state, runs for
   that time and reboots. `tools/boot-test.py` does it many times from the U-Boot prompt.
-- Stage 2 passed on an M110 with image 644c677: 20 boots of 20, log clock off by 1 ppm over
+- Stage 2 passed on an M110 with image 1951265: 20 boots of 20, log clock off by 1 ppm over
   5 minutes.
 - Network: eth0 on the host port. The network driver is adapted from ODI OSS (Andre Ziviani,
   commit 6aa82124), the start of the switch is its recorded register table. The way between the
@@ -65,12 +67,12 @@
   `/etc/config/nijika/settings` (auto, 1, 4, 6, 8) and the state in `/proc/nijika_host`. The
   SGMII modes 3 and 7 are not tried yet.
 - Log: klogd waits for syslogd. Before, the kernel log of the boot could be missing in logread.
-- First network trial on an M110, image 1e122cc: 2.5G host found 11 s after the kernel start,
+- First network trial on an M110, image f7cd61c: 2.5G host found 11 s after the kernel start,
   ping without loss, SSH answers.
 - Test images have an empty root password, with a warning at the login. `ROOT_PW` sets one.
-- Host port, rate change test passed on an M110 with image 1e122cc: four changes between 2.5G and
+- Host port, rate change test passed on an M110 with image f7cd61c: four changes between 2.5G and
   1G, ping back after 8 to 17 s, limit 40 s.
-- Host port tests passed on an M110 with image 82a66fb: fall back from a fixed mode after 60 s,
+- Host port tests passed on an M110 with image 4ae8204: fall back from a fixed mode after 60 s,
   no write in mode 8 (short run), none by a restart of services or a save of settings.
 - Host port, silent host test passed on an M110: 16 minutes without a frame, no write.
 - Host port: the start value 6 does not lead to mode 6 any more. The detection uses it only when
@@ -80,7 +82,7 @@
 - Host port, start value test passed on an M110: mode 4 with each value from 0 to 7.
 - Host port: the mode of a host that sends its first frame late is kept for the next boot too.
 - `tools/host-soak.sh`: long run of the host port over SSH.
-- Host port, mode 8 for 24 h on an M110 with image 77e3c1b: no write, no ping without an answer.
+- Host port, mode 8 for 24 h on an M110 with image 8396ecb: no write, no ping without an answer.
   The part with a loss of the PON is open until stage 4.
 - `docs/hw/board-v2802rh-clone.md`: pins, parts and straps of a DIY ONT box, read in its design
   files. Not checked on a unit. Its 4 MB flash is too small for this firmware.
@@ -93,13 +95,13 @@
   Off without `PON=on`. Tested against a register model and a recorded activation, not on a unit.
 - Settings `PON`, `GPON_SN` and `GPON_PLOAM_PASSWD`. The kernel is 8,820 bytes larger.
 - `docs/hw/gpon.md`: the order of the start corrected.
-- PON, first start on an M110 without a fibre, image ec9b716: laser driver known, MAC ready, state
+- PON, first start on an M110 without a fibre, image 38c4b49: laser driver known, MAC ready, state
   O1 with loss of signal, values of the module, stop and start. The host port was not disturbed.
-- PON: O5 on a lab OLT with an M110, image ec9b716, 0.7 s after the start, also after a power cut. No
+- PON: O5 on a lab OLT with an M110, image 38c4b49, 0.7 s after the start, also after a power cut. No
   line errors. Without OMCI the OLT ends it after 12 s.
 - PON: recovery of a receiver that finds no frames after a fibre was plugged in. Seen after the second
   of two pulls. Tested with a model, not on a unit yet.
-- PON: 100 minutes on the lab OLT with an M110, image 36e3b2c, without a pull: no LOS, no LOF, back in
+- PON: 100 minutes on the lab OLT with an M110, image c8aa4f5, without a pull: no LOS, no LOF, back in
   O5 after each of 478 deactivations. The recovery of the receiver was not needed and stays open.
 - PON: nine fibre pulls on the same unit. Back in O5 in 0.25 to 4.2 s after the six with good light.
   Three had weak light, about -28 dBm, and stayed in O3. The receiver was never stuck, so its recovery
@@ -120,7 +122,7 @@
 - Bridge on an M110 with the lab OLT: frames pass in both directions, with and without a VLAN tag,
   20000 pings of 1500 bytes without a loss. The rate was not measured.
 - The PON starts by itself at the end of the boot. `PON=off` in the settings keeps it off. Before, it
-  needed `PON=on`. On an M110 with empty settings, image 17b46cd in slot 0: traffic to the router behind
+  needed `PON=on`. On an M110 with empty settings, image e7d9739 in slot 0: traffic to the router behind
   the lab OLT 11 s after the start of the kernel, without a command.
 - `docs/hw/bridge.md`: what the recorded OLTs of four ISPs use, and what is missing for them. A log line
   when VEIP and PPTP want the same VLAN with and without its tag.

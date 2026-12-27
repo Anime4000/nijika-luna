@@ -1,6 +1,6 @@
 # Switch core and network device
 
-**Checked on a unit.** M110 of the user, image `1e122cc`, 2026-12-25, in a media converter at
+**Checked on a unit.** M110 of the user, image `f7cd61c`, 2026-12-25, in a media converter at
 2.5G, 1G to the PC. The start of the switch, the table engine and the network device work: 1500
 pings of 1472 bytes and 700 of 5000 bytes with no loss, 0.3 to 0.7 ms. The SSH handshake works
 too. Not checked: the closed way to the PON, because there was no fibre, and a long full load.
