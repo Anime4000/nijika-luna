@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Test level 2: each program of the rootfs, and vmlinux, against the ISA lists of
 # the toolchain. The programs must pass isa-allowlist. The kernel must pass

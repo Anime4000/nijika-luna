@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """Gives a prefix of udhcpc6 back to the DHCPv6 server: tools/release6.py <interface>
 
 For the router tests, inside their network namespace. The udhcpc6 of busybox 1.36 crashes when

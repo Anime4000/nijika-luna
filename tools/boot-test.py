@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """Boots slot 0 or 1 of a unit again and again from the U-Boot prompt.
 
     tools/boot-test.py --log log/boots.txt --count 20

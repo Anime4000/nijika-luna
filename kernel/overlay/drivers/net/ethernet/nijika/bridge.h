@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora) */
 #ifndef NJ_BRIDGE_H
 #define NJ_BRIDGE_H
 #include <linux/types.h>

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * The classes of ITU-T G.988 that this ONU knows. For each attribute: the size in bytes,
  * then what the OLT may do: r read, w read and write, c also in a Create, s read and in a

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * The drawing of the stick with the light in and out, and the scale of the received light.
  *

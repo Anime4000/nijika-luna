@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* The instances of the managed entities, with their values and tables. */
 #include <stdlib.h>
 #include <string.h>

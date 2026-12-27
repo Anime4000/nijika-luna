@@ -2,16 +2,19 @@
 
 ## Unreleased
 
+- For the first publication: README, `docs/install.md`, copyright lines, the address of the toolchain. The history was written again from
+  `dd70a6d` on, without two MAC addresses in a test, so the hashes after it are new.
+- MNDP and LLDP four times in the first 10 s after the link came: a media converter lost the first one.
 - `OMCI_FAKE_OK`, **on by default**: success for a class that is not supported, as many users set it on the stock firmware. A supported
   class gets its real answer, and what was answered counts for the MIB data sync. The log says "class not known".
 - System > Advanced: OMCI Fake OK, OLT type (`OMCI_OLT`), another forward operation for a VLAN filter of the OLT (`OMCI_FWDOP`, class 84),
   OMCI reboot, MNDP and LLDP. These and the UNI settings have an effect without a reboot, the OLT type not.
-  Checked on the M110, `91d621e` from RAM: MNDP at the start, after a new address and on request, also with the Half-Bridge on; forward
+  Checked on the M110, `3f7c47c` from RAM: MNDP at the start, after a new address and on request, also with the Half-Bridge on; forward
   operation without a new session. Not checked: WinBox, a switch with LLDP, an OLT that sends a class that is not known.
 - MNDP and LLDP on the LAN port, `NEIGHBOR`, on by default: WinBox, `/ip neighbor` of a MikroTik and any switch with LLDP show the IP
   address of the unit, also when it is in another subnet. At once after a change of the address, and as an answer to a request. Never on the
   PON, and with no serial number or account. From rtl9601-nijika-luna.
-- Checked on the M110, `29cc0f4` from slot 0 on the lab line: LAN1 as the host port, PPPoE scan with the session in the switch, and the
+- Checked on the M110, `d55625c` from slot 0 on the lab line: LAN1 as the host port, PPPoE scan with the session in the switch, and the
   session 7.3 s after O5 when the PON was off for 65 s. `tools/router-test.sh` with 0 failed, Mbit/s IPv4
   941 up and 941 down, IPv6 924 up and 927 down. Not checked: a line of Maxis or TIME.
 - `omcid`: VLAN tagging operation, class 78, modes 1 and 2 of G.988. It was in the MIB and had no effect.
@@ -21,7 +24,7 @@
 - `omcid`: a service on LAN2 to LAN4 reaches the host port. The first PPTP with a way to the PON is used, or the one of the new
   setting `UNI_PORT`. Before, only LAN1 was: an ISP on the fibre of another one, as Maxis on Unifi, had no Internet.
 - PPPoE discovery beside an active session: a second VLAN is opened to the CPU, for discovery frames only. The session and its
-  routes in the switch stay, and the bridge of that VLAN goes on. Checked on the M110, `9342dc5` from RAM: same session and same
+  routes in the switch stay, and the bridge of that VLAN goes on. Checked on the M110, `a3236bf` from RAM: same session and same
   route during the scan, and an answer over the second VLAN.
 - `tools/stock-mib.txt`: lines to paste into a telnet session of the stock firmware, which print the OMCI service data of an
   ISP line for a test session. Only reads. Used on a stock stick.
@@ -33,7 +36,7 @@
   without), the steps of the registration with what fails, all events in one list, and a report for download with the personal
   data masked. `nijika log`, `nijika report`. Checked on the M110 from RAM: the whole activation, a stop and start of the PON,
   a report of 93 KB in 0.4 s with no serial number, account or MAC address in it, complete 20 min after light. The same from
-  slot 0, image `22bf38c`. Not checked on a unit: a fibre pull and the 5 min without light.
+  slot 0, image `12c44f7`. Not checked on a unit: a fibre pull and the 5 min without light.
 - Kernel: `/proc/nijika_pon_ploam` counts a repeated message, so the activation stays in the list.
 - Web UI: cards side by side have the same height. Credits on the About page by project.
 - Web UI: System > Flash Layout with the partitions, both slots, "Switch to Slot N and Reboot" (one trial boot) and commit

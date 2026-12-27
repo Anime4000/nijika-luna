@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora) */
 /* What the files of this directory call in one another. */
 #ifndef __RTL9602C_H
 #define __RTL9602C_H

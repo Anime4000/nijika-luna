@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 # shellcheck shell=sh
 #
 # Result lines of the tests, for ". test/lib.sh". A skipped test is no pass: the

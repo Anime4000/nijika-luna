@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Test of the gate itself: isa.sh must refuse a program and a kernel with an
 # instruction that is not allowed. Part of test level 2.

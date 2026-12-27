@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* Status > Device Status, System > System Log. The cards follow the Device page of rtl9601-nijika-ui and
  * the status page of Peter-PON */
 import { api, card, el, every, head, rows, showState } from './app.js';

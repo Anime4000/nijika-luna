@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * Test of host.c with a model of the SerDes and of a host at the other end. Time is
  * simulated, one tick is 100 ms.

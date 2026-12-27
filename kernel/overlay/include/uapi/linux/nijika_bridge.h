@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only WITH Linux-syscall-note */
+/* SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora) */
 /*
  * The bridge between the host port and the PON, as omcid wants it: one list with all of it.
  * An ioctl of /dev/nijika_omci. docs/hw/bridge.md

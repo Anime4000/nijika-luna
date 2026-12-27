@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # ./build.sh preview: the MIPS webd of the image under qemu, with recorded data, on
 # http://127.0.0.1:8080 (PORT=). No password, and nothing is started or scanned. Ctrl-C ends it.

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora) */
 /*
  * What the drivers use of the kernel, for a build with the compiler of the PC. Each
  * driver test includes the driver as a source file and gives readl() and writel(),

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """Makes a session for test/fixtures from a recording of OMCI messages.
 
     tools/omci-session.py <recording>  >test/fixtures/omci-<name>.txt

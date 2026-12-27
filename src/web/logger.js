@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* PON Logger: the capture, the steps of the registration, the events. The model is the page of Peter-PON. */
 import { api, card, el, head } from './app.js';
 

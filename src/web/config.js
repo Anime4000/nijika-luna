@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* The pages with settings. Each field is made from the table of the unit, /api/settings. */
 import { api, card, change, el, head, note, tabs } from './app.js';
 import { Mib, filterVlans, hex4 } from './service.js';

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """The flash of an M110 as files, for nijika -R and webd -R: test/flash_files.py <directory>
 
 Slot 0 has an image of this firmware, slot 1 another firmware. The contents are made up."""

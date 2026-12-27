@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * Lab tool for the routing engine: one table entry, classifier row, address or register for
  * each line written to /proc/nijika_l34_lab. Only for a test kernel, NIJIKA_L34_LAB is off in

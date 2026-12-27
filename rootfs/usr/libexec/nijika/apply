@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Uses changed settings without a reboot: apply [lan] [halfbridge | offload] [host] [omci]. Called by nijika and webd.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin

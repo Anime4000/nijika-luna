@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* nijika <command>, and the web server when the program is called webd */
 #include <stdio.h>
 #include <stdlib.h>

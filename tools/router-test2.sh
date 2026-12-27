@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Speed of a unit with PPPoE Half-Bridge beyond 1 Gbit/s, with a second PC behind the server.
 #

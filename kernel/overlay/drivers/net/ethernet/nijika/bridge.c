@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * The bridge: takes the whole list of omcid, compares it with what is in the hardware and
  * writes the differences. Facts: docs/hw/bridge.md.

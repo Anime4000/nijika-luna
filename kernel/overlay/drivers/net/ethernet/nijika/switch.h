@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora) */
 /* The switch core, for the drivers of this directory. */
 #ifndef NIJIKA_SWITCH_H
 #define NIJIKA_SWITCH_H

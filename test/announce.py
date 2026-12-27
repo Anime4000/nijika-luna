@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """The LLDP and MNDP frames: test/announce.py <nijika command...>
 
 A reader of its own for both, after IEEE 802.1AB and what RouterOS sends."""

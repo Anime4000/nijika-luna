@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """The output of tools/stock-mib.txt as the messages of an OLT, for test/omcid.py and the preview.
 
     tools/stock-mib-session.py <PuTTY log> <text for the head of the file> > test/fixtures/omci-<name>.txt

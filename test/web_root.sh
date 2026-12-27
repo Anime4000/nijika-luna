@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Makes a directory that looks like a running unit, for nijika -R and webd -R: test/web_root.sh
 # <directory> <session: unifi or lab> <omcid command...>. The status is made up, the OMCI

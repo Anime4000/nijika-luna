@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 # The ONT identities. One row is one ONT that this firmware can report to the OLT. tools/presets.py
 # makes src/omcid/presets.h from it at build time. No row changes the GPON serial number.
 #

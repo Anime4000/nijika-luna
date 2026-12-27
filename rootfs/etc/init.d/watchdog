@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Kicks the watchdog. The kernel does it alone for the first 120 s only, so a boot in
 # which init never comes to this line ends in a reset. When this program ends and does not

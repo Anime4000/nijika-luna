@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Test level 4 boots the rootfs with another kernel. It would hide a file system that
 # the unit kernel does not have. So: each file system that a script mounts, and the one

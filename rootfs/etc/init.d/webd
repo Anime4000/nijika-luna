@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # The web pages, on the host port only: the management address, and with the PPPoE Half-Bridge
 # also the gateway address. WEB=off keeps them off. init starts it again when it ends.

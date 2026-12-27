@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * PON Logger: "nijika logger" is a service that writes what happens on the line, one text line for each
  * event, to three files in RAM. The report is all of it and the state now, with the personal data

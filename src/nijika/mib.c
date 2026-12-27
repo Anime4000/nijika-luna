@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * The OMCI entities, from the file that omcid writes, and the VLANs that the OLT set up. ITU-T
  * G.988. The file is text of our own program, but its values are those of the OLT: each length

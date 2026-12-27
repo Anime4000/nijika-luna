@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* Sign-in, menu, the pages by their name behind #, and the one save bar. docs/api.md
  * Text of the unit, the OLT or a server goes into the page as text only, never as HTML.
  */

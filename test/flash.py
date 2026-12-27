@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """Boot slots, the U-Boot environment and the firmware update: test/flash.py <nijika command...>
 
 The flash is the files of flash_files.py. With NIJIKA_TEST=--test-build the program can stop

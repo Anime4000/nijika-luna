@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """nijika and webd on recorded data: test/nijika.py <omcid command> -- <nijika command...>
 
 For the build of this PC with the sanitizers and -DNIJIKA_TEST, and for the MIPS one in qemu.

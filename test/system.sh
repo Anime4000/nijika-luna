@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Test level 4: the squashfs of the image with its init and services, in
 # qemu-system-mips -M malta with the test kernel of the toolchain. It says nothing

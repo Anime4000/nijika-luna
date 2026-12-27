@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Test of image/fwu.sh with files in the place of the flash. The shell that runs this
 # file also runs the flasher, so the same test works on the PC and with the MIPS

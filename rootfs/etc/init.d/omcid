@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Answers the OMCI messages of the OLT. init starts it again when it ends. OMCI_TRACE=on
 # in the settings keeps the messages with their content in /var/log, for a test only.

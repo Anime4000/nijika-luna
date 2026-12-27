@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Test level 3: the MIPS programs with qemu-mips-static, in a copy of the staged
 # rootfs. bubblewrap makes the root directory, so no root rights are needed. A

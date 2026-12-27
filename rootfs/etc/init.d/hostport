@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Keeps the last good mode of the host port for the next boot. It writes to the flash
 # only when the mode is another one. The detection itself is in the kernel.

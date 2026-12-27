@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """Checks presets/ont.tsv and presets/vendor-me.tsv and writes them as C data.
 
     tools/presets.py <ont.tsv> <presets.h> [<vendor-me.tsv> <vendor_me.h>]

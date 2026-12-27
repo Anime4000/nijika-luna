@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * From the MIB to the list for the kernel: queues, GEM ports and rules. docs/hw/bridge.md
  *

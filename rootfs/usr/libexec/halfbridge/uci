@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Answers "uci -q get halfbridge.main.<option>" for pppoe-half-bridge, from the settings of
 # this firmware. An option without an answer gets the default of that project.

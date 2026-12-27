@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora) */
 /* The tables of the GPON MAC, see docs/hw/gpon.md, "Tables for GEM ports and Alloc-IDs". */
 #ifndef NIJIKA_GPON_CAM_H
 #define NIJIKA_GPON_CAM_H

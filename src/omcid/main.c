@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * omcid [-s settings] [-t trace] [-d device]
  *     answers the OLT. -t writes each message to a file, with all its content: it can have

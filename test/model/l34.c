@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * Test of l34.c. The model has the tables of docs/hw/l34.md behind the command register, the
  * L2 table and the classifier rows. The words checked here are those that forwarded on a unit.

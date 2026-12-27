@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora) */
 /* The routing engine: one PPPoE session, one router behind the host port. docs/hw/l34.md */
 #ifndef NJ_L34_H
 #define NJ_L34_H

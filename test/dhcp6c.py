@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """The DHCPv6 client against a server made here: test/dhcp6c.py <program...>
 
 The program is built with -DDHCP6C_TEST: its socket is file number 3, and a second lasts 20 ms.

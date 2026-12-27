@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* What the unit does now. Each value is read, none is made up: what is not there is null. */
 #include <arpa/inet.h>
 #include <math.h>

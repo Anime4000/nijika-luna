@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * /proc/nijika_l34_route: the service "offload" writes here which session the routing engine
  * takes over, "off" gives it back to the CPU. docs/half-bridge.md

@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # The PPPoE session of the Half-Bridge. init starts this again when it ends.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin

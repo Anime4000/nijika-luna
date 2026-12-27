@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # LLDP and MNDP on the host port, never on the PON: a router, a switch and WinBox show the address of
 # this unit. The program reads NEIGHBOR=off itself.

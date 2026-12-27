@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 # In this order: the switch starts before its users
 obj-$(CONFIG_NIJIKA_NET) += switch.o host.o nic.o
 obj-$(CONFIG_NIJIKA_GPON) += gpon.o gpon_fsm.o gpon_hw.o gpon_isr.o gpon_init.o gpon_ploam.o \

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """Makes the C tables of the switch and the GPON driver from kernel/tables.
 
     tools/switch-table.py <kernel/tables> <output directory>

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * The routing engine of the switch, for the PPPoE Half-Bridge: the address of the session is a
  * route without NAT to the router, and the engine adds and removes the PPPoE header. Entries

@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # PPPoE Half-Bridge: gives the address of the PPPoE session to the router on the host port.
 # The programs are those of pppoe-half-bridge. init starts this again when it ends.

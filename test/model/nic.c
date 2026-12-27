@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* Test of nic_hw.h: where a frame of the CPU may go, and what a received one says. */
 #include "kernel.h"
 

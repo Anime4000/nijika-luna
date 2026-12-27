@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * Watchdog of the Realtek RTL9602C, and its only software reset. Facts:
  * docs/hw/soc.md, found by ODI OSS (commit 6aa82124, Andre Ziviani).

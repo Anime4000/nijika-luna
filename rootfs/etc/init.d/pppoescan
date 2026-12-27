@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # Looks once for PPPoE servers, when the OLT has set up its VLANs. Not with the Half-Bridge on: its
 # VLAN is known then, and a server gets no question that nobody asked for.

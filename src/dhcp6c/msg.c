@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * DHCPv6 messages: RFC 8415, name servers RFC 3646. All of a received message is untrusted:
  * each length is checked against what is left before it is used.

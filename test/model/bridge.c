@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * Test of bridge.c with switch_tbl.c, switch_cf.c and switch_qos.c. The model has the tables
  * and the queue registers. classify() sends a frame through the rows as docs/hw/bridge.md

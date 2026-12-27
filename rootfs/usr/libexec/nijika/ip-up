@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # pppd runs this when a session has its address: the session goes to a file, which the adapter
 # nijika-luna of pppoe-half-bridge reads. pppd starts it by a file number, so $0 is not its name.

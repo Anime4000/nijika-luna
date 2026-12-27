@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * Host port: the SerDes to the SFP cage, and the detection of its mode. Facts and
  * register values: docs/hw/host-serdes.md. Rules: CLAUDE.md, "Host port".

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * What the OLT set up by OMCI, ITU-T G.988: VLAN Status and QoS Mapper. topology.js has the drawing
  * of the entities. The lanes from the OLT over the SFP to the host follow the Connection page of

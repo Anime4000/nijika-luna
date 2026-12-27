@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* The messages: G.988, 11.2 and annex A. The baseline format has 32 bytes of content. The extended
  * one, device identifier 0x0b, has its length in the header and up to EXT_BODY bytes here. An OLT
  * uses it only when the ONU2-G of the ONT says so. */

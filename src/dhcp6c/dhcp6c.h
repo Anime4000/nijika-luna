@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora) */
 /* DHCPv6 client for one delegated prefix (RFC 8415). docs/half-bridge-ipv6.md */
 #ifndef DHCP6C_H
 #define DHCP6C_H

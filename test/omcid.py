@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """omcid without an OLT: messages in, answers out.
 
     test/omcid.py <command...>      for example a build for the PC, or qemu and the MIPS one

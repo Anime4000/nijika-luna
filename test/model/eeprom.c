@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* Test of eeprom.c: what the host can read and when, against a model of the slave and of the module */
 #include "kernel.h"
 

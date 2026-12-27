@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * Looks for a PPPoE server on each VLAN that the OLT set up: a PADI goes out, and the answer PADO
  * has the name of the server (RFC 2516). No login.

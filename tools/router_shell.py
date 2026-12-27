@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """Runs shell commands from a local socket. Part of router-lab.sh.
 
 With the socket and a command as arguments it is the other side: it sends the command and

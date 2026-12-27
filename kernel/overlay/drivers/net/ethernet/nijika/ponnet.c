@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * pon0: the PON side for the PPPoE client of this unit, on one VLAN. docs/half-bridge.md
  * A search for servers can have a second VLAN, for discovery frames only.

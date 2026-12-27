@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # SSH server, on the management address only. With the PPPoE Half-Bridge also on its gateway
 # address, where the firewall lets in the router only. init starts it again when it ends.

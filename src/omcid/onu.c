@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * What this ONU is and has: the identity from the settings, and the entities that exist
  * after a MIB reset. docs/hw/omci.md has the reason for values that are not zero.

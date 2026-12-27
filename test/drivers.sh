@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # The drivers against a model of their registers, with the compiler of the PC and the
 # sanitizers. A pass says that the driver does what docs/hw says, not that docs/hw is

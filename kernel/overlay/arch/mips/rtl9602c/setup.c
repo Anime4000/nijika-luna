@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * Board setup for the Realtek RTL9602C. Facts: docs/hw/soc.md, most of them found
  * by ODI OSS (commit 6aa82124, Andre Ziviani), whose board file does the same steps.

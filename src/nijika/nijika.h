@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora) */
 /*
  * nijika: the command line and, as webd, the web server. Both use the same settings and the
  * same status. docs/api.md

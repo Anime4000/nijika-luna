@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * Test of the GPON driver, all of its files, with a model of the MAC, the optical module and
  * the laser line. Time is simulated. test/fixtures/gpon-activation.txt has the writes of the

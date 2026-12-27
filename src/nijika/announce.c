@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
  * LLDP and MNDP: a router, a switch or WinBox lists this unit with its addresses, whatever subnet they are
  * in. For the user who does not know the address any more. nijika announce, on the host port only.
@@ -27,7 +28,7 @@
 #include <unistd.h>
 #include "nijika.h"
 
-enum { IP4_MAX = 6, FRAME_MAX = 1514, EVERY = 30, LLDP_TTL = 120 };
+enum { IP4_MAX = 6, FRAME_MAX = 1514, EVERY = 30, FIRST = 4, FIRST_EVERY = 3, LLDP_TTL = 120 };
 #define CAP_BRIDGE 0x0004	/* 802.1AB, table 8-4 */
 
 struct facts {
@@ -403,7 +404,7 @@ int announce(const char *dev, bool print)
 	long long next = 0, answered = -10;
 	unsigned int seq = 0;
 	bool link = false, on = false, asked = false;
-	int out, in, n;
+	int out, in, n, burst = 0;
 
 	if (print) {
 		if (!facts_read(&f, dev))
@@ -451,8 +452,11 @@ int announce(const char *dev, bool print)
 			continue;
 		}
 		/* At once: the link came, it was turned on, another address, or a request. Not more than one in 2 s */
-		if (!on || !link || memcmp(f.ip4, was.ip4, sizeof(f.ip4)) || memcmp(f.mac, was.mac, 6))
+		if (!on || !link || memcmp(f.ip4, was.ip4, sizeof(f.ip4)) || memcmp(f.mac, was.mac, 6)) {
 			next = 0;
+			/* The other side can need some seconds after its link came: a media converter, a bridge */
+			burst = FIRST;
+		}
 		if (asked && now - answered >= 2)
 			next = 0;
 		asked = asked && next;
@@ -460,7 +464,8 @@ int announce(const char *dev, bool print)
 		if (now < next)
 			continue;
 		was = f;
-		next = now + EVERY;
+		next = now + (burst > 1 ? FIRST_EVERY : EVERY);
+		burst -= burst > 0;
 		answered = now;
 		to.sll_ifindex = (int)f.ifindex;
 		n = lldp_frame(&f, LLDP_TTL, b, sizeof(b));

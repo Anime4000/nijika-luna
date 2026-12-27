@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /* Status > PPPoE Half-Bridge: the session, what the router got, its leases */
 import { api, card, el, every, head, rows } from './app.js';
 import { forwarding, time } from './status.js';

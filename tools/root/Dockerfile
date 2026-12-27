@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # The build root: a pinned Debian with the host tools for the build and the
 # tests. build.sh gives the arguments from sources.conf.
