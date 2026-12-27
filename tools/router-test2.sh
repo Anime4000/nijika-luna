@@ -33,11 +33,13 @@ sudo -u "$SUDO_USER" mkdir -p log
 chown "$SUDO_USER" log/router-test2.txt
 exec > >(tee log/router-test2.txt) 2>&1
 n() { ip netns exec $ns "$@"; }
-# The unit has one address, and the next router gets it only when this one gives it back
+# The unit has one address and one prefix, and the next router gets them only when
+# this one gives them back
 give_back() {
 	ip netns exec $ns busybox udhcpc -i hb0 -n -f -t 3 -T 1 -R -s /bin/true >/dev/null 2>&1 &
 	sleep 1.5
 	kill $! 2>/dev/null && wait $! 2>/dev/null
+	[ ! -s "$t/a6" ] || n python3 tools/release6.py hb0 >/dev/null 2>&1
 }
 bad=0
 
@@ -125,15 +127,16 @@ else:
 sys.exit(bad)
 X
 }
-run() { # run <text> <seconds> <way>=<address> ...: way is up or down, seen from the router
-	local what=$1 sec=$2 p=5401 cmd="" files=() pids=() one way
+run() { # run <text> <seconds> <way>=<address> ...: way is up, down or up@<Mbit/s>, seen from the router
+	local what=$1 sec=$2 p=5401 cmd="" files=() pids=() one way more
 	shift 2
 	for one in "$@"; do
 		way=${one%%=*}
 		n iperf3 -s -1 -J -B "${one#*=}" -p $p >"$t/$p.json" 2>&1 &
 		pids+=($!)
 		files+=("$way=$t/$p.json")
-		cmd="$cmd${cmd:+ & }start /b iperf3 -c ${one#*=} -p $p -P 4 -t $sec$([ "$way" = down ] || echo ' -R')"
+		case $way in down) more="" ;; up) more=" -R" ;; *) more=" -R -b $((${way#*@} / 4))M" ;; esac
+		cmd="$cmd${cmd:+ & }start /b iperf3 -c ${one#*=} -p $p -P 4 -t $sec$more"
 		p=$((p + 1))
 	done
 	sleep 0.5
@@ -156,6 +159,8 @@ run() { # run <text> <seconds> <way>=<address> ...: way is up or down, seen from
 run "IPv4 up" "$time" "up=$own4"
 run "IPv4 down" "$time" "down=$own4"
 run "IPv4 both ways" "$time" "up=$own4" "down=$own4"
+# A full upload can delay the acknowledgements of the download. With room beside it, it does not.
+run "IPv4 both ways, upload with a limit" "$time" "up@800=$own4" "down=$own4"
 if [ -n "$own6" ]; then
 	run "IPv6 up" "$time" "up=$own6"
 	run "IPv6 down" "$time" "down=$own6"

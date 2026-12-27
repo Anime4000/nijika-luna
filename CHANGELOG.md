@@ -3,10 +3,10 @@
 ## Unreleased
 
 - `tools/router-test2.sh`: speed above 1 Gbit/s, with a second PC behind the PPPoE server and the CPU load of that
-  server. M110: 1177 Mbit/s up and 1552 down, IPv6 1161 and 1558. It also shows packets lost at the port of the server.
+  server. M110: 1178 Mbit/s up and 2060 down. It also shows packets lost at the port of the server.
 - IPv6 name servers from the server of the session reach the router, tested on an M110. The new client
   starts from the flash there.
-- Both router tests give their address back at the end.
+- Both router tests give their address and prefix back at the end.
 - `dhcp6c`: name servers that a router cannot reach are left out, and a renewal without name servers keeps the ones
   before. On an M110 a router behind the unit reached the Internet over IPv6, with name servers from
   `HALF_BRIDGE_DNS`.

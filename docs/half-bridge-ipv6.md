@@ -306,8 +306,15 @@ ends during that run, `log/crs305-20261227.txt`:
 | CPU of the switch | 0 to 4 percent | the same |
 
 The switch has flow control off and does not obey the pause frames, so the module drops what it cannot hold, about 0.9
-percent during a download. TCP goes slower with each loss. So 1.55 Gbit/s is not the limit of the unit, and that limit
-is not known. Both ways together are bound by the same cable: up and down both go to the server over it. Not proven
-yet: a faster download with flow control on.
+percent during a download. TCP goes slower with each loss.
+
+**With receive flow control on for that one port of the switch**, `log/router-test2-fc-20261227.txt`: IPv4 down
+**2060 Mbit/s**, before 1537. The server got all but one of 5.0 million packets, and the switch lost none itself. So
+the limit was the module. No core of the server was above 60 percent. IPv6 did not run: the test before had not
+given its prefix back. Both tests do that now, with `tools/release6.py`.
+
+Both ways together stay at 1162 up and 419 down, so the module is not the reason for that. A full upload that delays
+the acknowledgements of the download would explain it. Not proven yet: `tools/router-test2.sh` has a run with a
+limited upload for it.
 
 After that: the Unifi line.

@@ -28,11 +28,13 @@ exec > >(tee log/router-test.txt) 2>&1
 [ -z "${SUDO_UID:-}" ] || chown "$SUDO_UID:${SUDO_GID:-0}" log log/router-test.txt 2>/dev/null
 
 n() { ip netns exec $ns "$@"; }
-# The unit has one address, and the next router gets it only when this one gives it back
+# The unit has one address and one prefix, and the next router gets them only when
+# this one gives them back
 give_back() {
 	ip netns exec $ns busybox udhcpc -i hb0 -n -f -t 3 -T 1 -R -s /bin/true >/dev/null 2>&1 &
 	sleep 1.5
 	kill $! 2>/dev/null && wait $! 2>/dev/null
+	[ ! -s "$t/prefix1" ] || n python3 tools/release6.py hb0 >/dev/null 2>&1
 }
 bad=0
 check() { # check <text> <command...>

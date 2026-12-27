@@ -16,7 +16,7 @@ stage are in `CLAUDE.md`, section 4.
 | 3. Host port | works on an M110: ping, SSH, detection of 1G and 2.5G hosts. 4 of the 8 tests of the host port table in `CLAUDE.md` passed. Mode 8 ran for 24 h without a write or a lost ping, the part with a loss of the PON is open |
 | 4. PON | driver up to state O5 written. An M110 reaches O5 on a lab OLT in 0.7 s. Back in O5 after six of nine fibre pulls, the other three had too little light. Open: once, before these, the receiver found no frames any more after a pull. The recovery for it is not proven. Starts at boot, `PON=off` stops that. Started while three tests of stage 3 wait for another host |
 | 5. Bridge | frames pass between the host port and a router behind the lab OLT, with and without a VLAN tag, and no setting is needed. 1177 Mbit/s up, 2036 Mbit/s down. VLAN tags are added, removed and changed. Open: several T-CONTs and encryption on a unit, multicast, and the Unifi line |
-| 6. Half-Bridge | started, `docs/half-bridge.md`. The unit holds a PPPoE session with a lab server. A router behind it gets the address and has Internet, and the hardware routes: 939 Mbit/s up and 895 down with 1500 bytes, 940 and 910 with 1492. IPv6 goes through the hardware too. With faster links in the lab: 1177 up and 1552 down, IPv6 1161 and 1558 |
+| 6. Half-Bridge | started, `docs/half-bridge.md`. The unit holds a PPPoE session with a lab server. A router behind it gets the address and has Internet, and the hardware routes: 939 Mbit/s up and 895 down with 1500 bytes, 940 and 910 with 1492. IPv6 goes through the hardware too. With faster links in the lab: 1178 up and 2060 down. IPv6 was measured with a loss in the lab, 1161 and 1558 |
 
 ## Build
 
