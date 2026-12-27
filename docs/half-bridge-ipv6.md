@@ -206,8 +206,23 @@ IPv4 address. Rules:
   firewall drops a wrong source.
 - With less than 1500 bytes the TCP SYN of IPv6 go over the CPU, as those of IPv4.
 
-Tested on the M110, 2026-12-27, kernel from the RAM and the service started by hand, a PC as the router
-(`tools/router-lab.sh`). **Not yet from the flash, and `tools/router-test.sh` was not run with it.**
+**All of `tools/router-test.sh` passes** on the M110, 2026-12-27, image `d0eb611` from slot 0, 1500 bytes. The
+service took the router and its prefix into the engine by itself. Log: `log/router-test-ipv6hw-flash-20261227.txt`.
+
+| Case | IPv6 | IPv4 |
+|---|---|---|
+| TCP up | 898 Mbit/s | 939 |
+| TCP down | 813 Mbit/s | 871 |
+| Both up at the same time | 702 Mbit/s over 8 s | 359 over 5 s of it |
+| Largest MSS allowed, both ways | 1440 | 1460 |
+| Packet with another source address | does not arrive | does not arrive |
+| Router starts again | same prefix | same address |
+
+About 11 minutes after the start, with the test in it, `ppp0` had counted 19 packets sent and 32 received: the
+load did not go over the CPU.
+
+More cases, same unit and day, kernel from the RAM and the service started by hand, a PC as the router
+(`tools/router-lab.sh`). Not repeated from the flash:
 
 | Case | Result |
 |---|---|
