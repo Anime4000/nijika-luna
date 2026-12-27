@@ -36,7 +36,7 @@ Without them it prints `SKIP`, and the level fails.
 
 | File name | Meaning |
 |---|---|
-| `nijika-luna-test-<date>-<commit>-m110.image` | test image |
+| `nijika-luna-test-<date>-<commit>-m110.image` | test image. Its version inside is `nijika-r<revision>-<date>-<commit>`, the revision is the number of commits |
 
 The names of stage 1 end with `-stub`. Their kernel cannot start, and `fwu.sh` refuses them.
 
