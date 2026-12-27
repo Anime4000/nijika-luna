@@ -11,7 +11,7 @@
 #   mikrotik   a RouterOS prompt                          (other name: MIKROTIK=<session>)
 # The Windows PC connects to the router, so its firewall needs no rule. During each run the
 # MikroTik reports the load of each CPU core and the rate of its port (PORT=<name>, ether1).
-# When a core is at its limit, the number is that of the MikroTik and not of the unit.
+# When a core is at its limit, or its port loses packets, the number is not that of the unit.
 # Nothing is changed on both. The output goes to the terminal and to log/router-test2.txt.
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -86,7 +86,7 @@ sleep 3	# the routing engine takes both
 
 # One line for each half second: load of the cores in percent, bits/s in and out of the port
 # shellcheck disable=SC2016 # the variables are those of RouterOS, screen needs \$
-watch='{:local a [/interface monitor-traffic '$port' once as-value]; :local c ""; :foreach k in=[/system resource cpu find] do={:set c (\$c . " " . [/system resource cpu get \$k load])}; :put ("NL" . \$c . " rx " . (\$a->"rx-bits-per-second") . " tx " . (\$a->"tx-bits-per-second")); :delay 500ms}'
+watch='{:local a [/interface monitor-traffic '$port' once as-value]; :local c ""; :foreach k in=[/system resource cpu find] do={:set c (\$c . " " . [/system resource cpu get \$k load])}; :put ("NL" . \$c . " rx " . (\$a->"rx-bits-per-second") . " tx " . (\$a->"tx-bits-per-second") . " full " . [/interface ethernet get '$port' rx-overflow]); :delay 500ms}'
 
 report() { # the lines of the MikroTik, then the results of the iperf3 servers
 	python3 - "$@" <<'X'
@@ -104,17 +104,20 @@ for f in files:
         text.append(f"{way} no result ({type(e).__name__})")
         bad = 1
 print("FAIL " if bad else "ok   ", what + ":", "; ".join(text))
-rows = []
+rows, full = [], []
 with open(shot, encoding="utf-8", errors="replace") as h:
     screen = h.read()
-for m in re.finditer(r"^NL((?: \d+)+) rx (\d+) tx (\d+)", screen[screen.rfind("> :for i from="):], re.M):
+for m in re.finditer(r"^NL((?: \d+)+) rx (\d+) tx (\d+)(?: full (\d+))?", screen[screen.rfind("> :for i from="):], re.M):
     rows.append(([int(x) for x in m[1].split()], int(m[2]), int(m[3])))
+    full.append(int(m[4] or 0))
 rows = rows[2:-1] if len(rows) > 6 else rows  # without the start and the end of the run
 if rows:
     cores = [sum(r[0][i] for r in rows) / len(rows) for i in range(len(rows[0][0]))]
     print("      MikroTik cores", " ".join(f"{c:.0f}%" for c in cores), "highest", f"{max(max(r[0]) for r in rows)}%,",
           f"port in {sum(r[1] for r in rows) / len(rows) / 1e6:.0f} and out {sum(r[2] for r in rows) / len(rows) / 1e6:.0f} Mbit/s,",
           len(rows), "samples")
+    if full[-1] > full[0]:
+        print(f"      {full[-1] - full[0]} packets lost at the port of the MikroTik, its receive buffer was full")
     if max(cores) >= 90:
         print("      a core of the MikroTik is at its limit: the unit can be faster than this")
 else:

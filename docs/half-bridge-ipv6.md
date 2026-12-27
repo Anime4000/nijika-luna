@@ -287,10 +287,27 @@ streams, 10 s. Log: `log/router-test2-20261227.txt`.
 
 - The CPU of the server was not the limit: no sample of a core above 69 percent.
 - Up is near what GPON has for one ONU, 1244 Mbit/s with its overhead.
-- What limits down is not known. Both ways together give 1559 Mbit/s, the same as down alone, so one part of the path
-  has a limit for the sum. The unit, the OLT stick, the CRS305 switch, the port of the server and the USB adapter of
-  the router are all in it.
+- Down has a limit in the lab, before the unit. See below.
 - The earlier numbers for down, 777 to 910 Mbit/s, are at least in part those of the PC behind the server: it has
   1 Gbit/s and sent about 200 Mbit/s of other traffic when it was looked at.
+
+**The same from the flash**, image `2ce7a10` in slot 0, `log/router-test2-flash-20261227.txt`: IPv4 1180 up and 1537
+down, both ways 1162 and 412, IPv6 1146 and 1450.
+
+**Where the packets of the download get lost.** The load comes to the switch, a CRS305, with 10 Gbit/s and goes on to
+the server over an RJ45 module that has 10 Gbit/s on the side of the switch and 2.5 on the cable. Counters of both
+ends during that run, `log/crs305-20261227.txt`:
+
+| | Up only | With a download |
+|---|---|---|
+| Pause frames from the module to the switch, each second | 0 | 600 to 7200 |
+| Packets that the switch sent and the server did not get | - | 24,189 of 7.4 million in the whole run |
+| Packets that the server lost at its port, receive buffer full | 0 | 0 |
+| CPU of the switch | 0 to 4 percent | the same |
+
+The switch has flow control off and does not obey the pause frames, so the module drops what it cannot hold, about 0.9
+percent during a download. TCP goes slower with each loss. So 1.55 Gbit/s is not the limit of the unit, and that limit
+is not known. Both ways together are bound by the same cable: up and down both go to the server over it. Not proven
+yet: a faster download with flow control on.
 
 After that: the Unifi line.
