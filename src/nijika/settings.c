@@ -62,7 +62,7 @@ const struct setting settings[] = {
 	{ "OMCI_FAKE_OK", 'c', "on|off", 0, 0, COST_NONE,
 	  "Reply OK to unsupported ME" },
 	{ "OMCI_OLT", 'c', "auto|huawei|other", 0, 0, COST_REBOOT, "OLT vendor. Huawei: report Huawei private ME" },
-	{ "VLAN_PBIT", 'b', "", 0, 0, COST_SERVICE, "Upstream P-bit per VLAN, VLAN:P-bit, comma separated, max. 8. Empty: as sent by the router" },
+	{ "VLAN_PBIT", 'b', "", 0, 0, COST_SERVICE, "Upstream P-bit per VLAN, VLAN:P-bit, comma separated, max. 8. Empty: automatic" },
 	{ "OMCI_FWDOP", 'f', "", 0, 0, COST_SERVICE, "Override of the ME 84 forward operation in the bridge" },
 	{ "OMCI_REBOOT", 'c', "off|on", 0, 0, COST_NONE, "Accept reboot request from the OLT" },
 	{ "GPON_SN", 'g', "", 12, 12, COST_REBOOT,

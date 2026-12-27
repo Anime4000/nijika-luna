@@ -525,7 +525,7 @@ async function readTopology() {
   const status = HOST.querySelector('.nj-topo-status');
   const [j, vl] = await Promise.all([api('mib'), api('vlans')]);
   if (j.entities.length) {
-    const mib = new Mib(j.entities), queues = new Map(mib.of(277).map((q) => [q.id, { pri: Mib.num(q, 6) & 0xffff }]));
+    const mib = new Mib(j.entities), queues = new Map(mib.of(277).map((q) => [q.id, { pri: Mib.byOlt(q, 6) ? Mib.num(q, 6) & 0xffff : null }]));
     M = topology(dumps(mib), queues, vl.lan || 1);
   } else M = null;
   status.textContent = M ? `Last update: ${new Date().toLocaleTimeString()}` : 'No OMCI data. ONU state O5 required.';

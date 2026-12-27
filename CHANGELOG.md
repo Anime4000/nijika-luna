@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- P-bit up without a setting: when the mapper or the filter of the OLT has a place for one P-bit only, a VLAN gets that one. `VLAN_PBIT` and
+  the VLAN rules of the OLT come first. Tested on the PC only.
+- QoS Mapper: a queue priority that the OLT did not write has the mark "ONU default". The Topology page leaves it out.
 - **First run on the line of an ISP**, Unifi, M110, r113, 2026-12-28: O5 5.4 s after light, 593 requests of the OLT answered and none refused,
   5 T-CONTs, encrypted GEM ports, PPPoE with MTU 1492, IPv6 /56, 2055 Mbit/s down and 1013 up in the speed test of the user.
 - Fixed, checked on that line with r117 (VLAN 400): with hardware forwarding on, a broadcast with the tag of another VLAN left on the GEM port of the session, so

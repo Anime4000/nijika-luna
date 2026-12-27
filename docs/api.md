@@ -22,7 +22,7 @@
 | GET `/api/status` | yes | see below |
 | GET `/api/halfbridge` | yes | `half_bridge` as in the status, `subnet`, `addresses`, `lease_time`, `reconfigure`, `part`, `leases`, `prefixes` |
 | GET `/api/vlans` | yes | VLANs, their UNI and GEM ports, `lan` (the LAN port that is the host port), rules of the switch, result of the discovery |
-| GET `/api/mib` | yes | OMCI entities as `[class, id, [attributes], [[attribute, row], ...]]`, values in hex |
+| GET `/api/mib` | yes | OMCI entities as `[class, id, [attributes], [[attribute, row], ...], set]`, values in hex. `set`: the attributes that the OLT wrote with a Set, bit 15 is attribute 1 |
 | GET `/api/settings` | yes | table of the settings, ONT presets |
 | POST `/api/settings` | yes | `KEY=value`, more than one. All are saved or none. Empty value: default |
 | POST `/api/confirm`, `/api/revert` | yes | ends the trial |

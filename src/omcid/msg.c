@@ -266,6 +266,7 @@ static void do_set(struct me *m, struct call *k)
 		p += c->size[a];
 	}
 	if (done) {
+		m->olt |= done;
 		changed();
 		onu_olt_set(m);
 	}

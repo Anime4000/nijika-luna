@@ -22,7 +22,7 @@ enum { PPTP = 11, BRIDGE = 45, PORT = 47, FILTER = 84, MAPPER = 130, RULES = 171
 static const unsigned short shown[] = { PPTP, BRIDGE, PORT, 53, FILTER, MAPPER, RULES, TCONT, 264, IW, GEM,
 	QUEUE, 278, 280, MCAST_IW, 309, 310, VEIP };
 
-struct ent { unsigned int class, id; const char *val; const char *rows; };
+struct ent { unsigned int class, id, olt; const char *val; const char *rows; };	/* olt: attributes set by the OLT */
 static struct ent *ents;
 static int count;
 static char *text;
@@ -60,8 +60,8 @@ bool mib_load(void)
 	count = 0;
 	text = read_file(FILE_NAME, 256 * 1024);
 	for (line = text; line && *line; line = next) {
-		unsigned int c, id;
-		char *v;
+		unsigned int c, id, olt = 0;
+		char *v, *set;
 
 		next = strchr(line, '\n');
 		if (next)
@@ -71,6 +71,10 @@ bool mib_load(void)
 		v = strchr(line, ':');
 		if (!v)
 			continue;
+		*v = 0;
+		set = strstr(line, " (set ");
+		if (set)
+			sscanf(set, " (set %4x)", &olt);
 		if (count == room) {
 			struct ent *e = realloc(ents, (size_t)(room += 128) * sizeof(*ents));
 
@@ -78,7 +82,7 @@ bool mib_load(void)
 				break;
 			ents = e;
 		}
-		ents[count++] = (struct ent){ c, id, v + 1, next && *next == ' ' ? next : NULL };
+		ents[count++] = (struct ent){ c, id, olt, v + 1, next && *next == ' ' ? next : NULL };
 	}
 	return count > 0;
 }
@@ -469,7 +473,7 @@ void mib_json(struct out *o)
 			h += strspn(h, " ");
 			put(o, "%s[%d,\"%.*s\"]", some ? "," : "", attr, (int)strspn(h, "0123456789abcdef"), h);
 		}
-		put(o, "]]");
+		put(o, "],%u]", e->olt);
 	}
 	put(o, "]}");
 }

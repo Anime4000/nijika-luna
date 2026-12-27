@@ -153,6 +153,9 @@ with open(R + '/var/run/omcid.bridge', encoding='ascii') as f:
 with open(R + '/var/run/omcid.bridge', 'w', encoding='ascii') as f:
     f.write(bridge.replace('rule up tag yes vid -1', 'rule up tag yes vid 7'))
 check('discovery: nothing to try when not all pass', tries() == (False, []) and cli('vlan') == 'No VLAN configured by OLT\n', tries())
+unit('unifi')
+queues = {e[1]: e for e in json.loads(cli('json', 'mib'))['entities'] if e[0] == 277}
+check('mib: what the OLT wrote, and the priority of the queue is not in it', {q[4] for q in queues.values()} == {0, 0x0300} and all(len(q[2]) == 16 for q in queues.values()), {hex(k): hex(q[4]) for k, q in queues.items() if q[4]})
 os.unlink(R + '/var/run/omcid.mib')
 check('no data yet', json.loads(cli('json', 'vlans')) and json.loads(cli('json', 'mib')) == {'entities': []})
 shutil.rmtree(R + '/proc')

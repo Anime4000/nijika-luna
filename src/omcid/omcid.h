@@ -55,7 +55,7 @@ struct row {		/* of a table attribute */
 struct me {
 	struct me *next;
 	const struct class *class;
-	u16 id;
+	u16 id, olt;		/* olt: the attributes that a Set of the OLT wrote */
 	struct row *rows;
 	u8 val[];
 };

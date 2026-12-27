@@ -324,6 +324,7 @@ static int flow_of(u16 point)
 struct way {	/* the flow for each priority */
 	int flow[8], untagged;
 	bool one;	/* the same for all priorities that have one */
+	int only;	/* the one priority that has a GEM port, ANY: more than one */
 };
 
 static bool read_way(struct me *port, struct way *w)
@@ -332,6 +333,7 @@ static bool read_way(struct me *port, struct way *w)
 	int i, first = NONE;
 
 	w->one = true;
+	w->only = ANY;
 	if (val(port, 3) == 5) {	/* no 802.1p mapper in between */
 		first = flow_of((u16)val(port, 4));
 		for (i = 0; i < 8; i++)
@@ -346,6 +348,7 @@ static bool read_way(struct me *port, struct way *w)
 		w->flow[i] = flow_of((u16)val(map, 2 + i));
 		if (w->flow[i] == NONE)
 			continue;
+		w->only = first == NONE ? i : ANY;
 		if (first == NONE)
 			first = w->flow[i];
 		w->one &= w->flow[i] == first;
@@ -436,6 +439,45 @@ static int mark_of(int vid)
 	return ANY;
 }
 
+/* The OLT leaves the priority to the router, but its mapper or its filter has a place for one only. A
+ * frame with another one would be lost, or be in no service. Not when a second port of the bridge takes
+ * the VLAN too: then the priority chooses between the two.
+ */
+static int only_mark(struct me *port, const struct filter *f, const struct way *w, int vid)
+{
+	int pri = w->only, named = ANY, i;
+	bool open = f->n == 0;
+	struct me *m;
+
+	if (vid == ANY)
+		return ANY;
+	for (i = 0; i < f->n; i++) {
+		if (f->tag[i].vid != ANY && f->tag[i].vid != vid)
+			continue;
+		open |= f->tag[i].pri == ANY || (named != ANY && named != f->tag[i].pri);
+		named = f->tag[i].pri;
+	}
+	if (!open && named != ANY) {
+		if (pri != ANY && pri != named)
+			return ANY;
+		pri = named;
+	}
+	for (m = mib; pri != ANY && m; m = m->next) {
+		struct filter other;
+		struct way x;
+
+		if (m->class->id != 47 || m == port || val(m, 1) != val(port, 1) || (val(m, 3) != 3 && val(m, 3) != 5) || !read_way(m, &x))
+			continue;
+		other = read_filter(m->id);
+		if (other.all_tagged)
+			return ANY;
+		for (i = 0; i < other.n; i++)
+			if (other.tag[i].vid == ANY || other.tag[i].vid == vid)
+				return ANY;
+	}
+	return pri;
+}
+
 /* Up with that priority, whatever the frame and the OLT have: a telephone or an adapter sends none. It also names
  * the GEM port. in: the frame with its VID.
  */
@@ -446,7 +488,7 @@ static void join_marked(int number, const struct way *w, struct frame in, int vi
 }
 
 /* One step with one tag that the filter lets through. ANY in the filter: each value */
-static void join(int number, const struct way *w, int vid, int pri)
+static void join(int number, struct me *port, const struct filter *f, const struct way *w, int vid, int pri)
 {
 	const struct step *s = &steps[number];
 	struct frame in = s->in, pon = s->in;
@@ -462,6 +504,8 @@ static void join(int number, const struct way *w, int vid, int pri)
 	if (vid != ANY && pon.vid != ANY && pon.vid != vid)
 		return;
 	mark = mark_of(pon.vid == ANY ? vid : pon.vid);
+	if (mark == ANY && s->in.pri == ANY && s->pri == ANY)
+		mark = only_mark(port, f, w, pon.vid == ANY ? vid : pon.vid);
 	if (mark == ANY && pri != ANY && pon.pri != ANY && pon.pri != pri)
 		return;
 	if (pon.vid == ANY)
@@ -557,9 +601,9 @@ static void join_step(int number, u16 bridge)
 			continue;
 		}
 		if (f.all_tagged && !s->listed)
-			join(number, &w, ANY, ANY);
+			join(number, pon, &f, &w, ANY, ANY);
 		for (i = 0; i < f.n; i++)
-			join(number, &w, f.tag[i].vid, f.tag[i].pri);
+			join(number, pon, &f, &w, f.tag[i].vid, f.tag[i].pri);
 	}
 }
 
@@ -680,7 +724,7 @@ static int flow_for_tag(u16 vlan)
 		const struct nj_rule *r = &out->rule[i];
 
 		if (!r->down && r->ctag == NJ_TAG_YES && r->up != NJ_NO_FLOW && r->pri <= 0 &&
-		    (r->c_op == NJ_OP_KEEP || (r->c_op == NJ_OP_SET && r->c_vid == vlan && mark_of(vlan) != ANY)) &&
+		    (r->c_op == NJ_OP_KEEP || (r->c_op == NJ_OP_SET && r->c_vid == vlan)) &&
 		    (r->vid == ANY || r->vid == vlan))
 			return r->up;
 	}

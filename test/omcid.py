@@ -434,7 +434,7 @@ check(f'two GEM ports by priority, one priority has none {r}',
       [x for x in r if x.startswith('up')] ==
       [f'up tag yes vid 500 pri {p} keep flow {int(p > 3)}' for p in range(7)])
 r = rules([500], mapper=[None, 1] + [None] * 6, table=[drop])
-check(f'one GEM port takes all priorities {r}', r[0] == 'up tag yes vid 500 pri -1 keep flow 0')
+check(f'one GEM port takes all priorities {r}', r[0] == 'up tag yes vid 500 pri -1 set 500/1 flow 0' and len(r) == 2)
 r = rules([], fwd=0, table=[row(15, 4096, treat(0, 0, 9), kind=2), row(15, 4096, treat(3))])
 check(f'PPPoE only: both EtherTypes {r}', r[:3] == [
     'up tag no vid -1 pri -1 type 8863 set 9/0 flow 0', 'down tag yes vid 9 pri -1 remove',
@@ -546,6 +546,26 @@ b = bridge(service([400], mapper=[1, 1, 1, 1, 2, 2, 2, 2]), 'VLAN_PBIT=400:4\n')
 up = [l for l in b if l.startswith('rule up')]
 gem = {l.split()[1]: l.split()[3] for l in b if l.startswith('up ')}
 check(f'VLAN_PBIT names the GEM port too {b}', len(up) == 1 and ' set 400/4 ' in up[0] and gem[up[0].split()[-1]] == '1002')
+# Without a setting: the one priority that the OLT has a place for
+only5 = [0, 0, 0, 0, 0, 1, 0, 0]
+ups = lambda m, s='': [l for l in bridge(m, s) if l.startswith('rule up')]
+check(f'P-bit: a mapper with one priority names it {[l for l in run.out if "rule" in l]}', ups(service([500], mapper=only5)) == ['rule up tag yes vid 500 pri -1 set 500/5 flow 0'])
+check(f'P-bit: a mapper with all or with two priorities names none {[l for l in run.out if "rule" in l]}', ups(service([500])) == ups(service([500], mapper=[1, 0, 0, 0, 0, 1, 0, 0])) == ['rule up tag yes vid 500 pri -1 keep flow 0'])
+check(f'P-bit: a filter with one priority names it {[l for l in run.out if "rule" in l]}', ups(service([5 << 13 | 500], fwd=0x14)) == ['rule up tag yes vid 500 pri -1 set 500/5 flow 0'])
+b = ups(service([5 << 13 | 500, 500], fwd=0x14))
+check(f'P-bit: a filter with two priorities names none {[l for l in run.out if "rule" in l]}', len(b) == 2 and all('keep' in l for l in b))
+b = ups(service([5 << 13 | 500], fwd=0x14, mapper=[0, 0, 0, 1, 0, 0, 0, 0]))
+check(f'P-bit: filter and mapper do not agree {[l for l in run.out if "rule" in l]}', all('set' not in l for l in b))
+check(f'P-bit: the setting comes first {[l for l in run.out if "rule" in l]}', ups(service([500], mapper=only5), 'VLAN_PBIT=500:3\n') == ['rule up tag yes vid 500 pri -1 set 500/3 flow 0'])
+b = ups(service([500], mapper=only5, table=[row(8, 500, treat(1, 2, 500)), drop]))
+check(f'P-bit: a rule of the OLT comes first {[l for l in run.out if "rule" in l]}', b == ['rule up tag yes vid 500 pri -1 set 500/2 flow 0'])
+second = [message(CREATE, 268, 9, b16(1009, 0x8000) + b'\3' + b16(0x8000)), message(CREATE, 266, 9, b16(9) + b'\5' + b16(2)),
+          message(CREATE, 130, 2, b16(0xffff, 9, *[0xffff] * 7, 0) + b'\1\0\0'), message(CREATE, 47, 3, b16(1) + bytes([3, 3]) + b16(2)),
+          message(CREATE, 84, 3, b16(500).ljust(24, b'\0') + bytes([0x10, 1]))]
+b = ups(service([500], mapper=only5) + second)
+check(f'P-bit: two ports for one VLAN, the priority of the router chooses {[l for l in run.out if "rule" in l]}', all('set' not in l for l in b) and b)
+b = bridge(service([500, 400], mapper=only5), hb)
+check(f'P-bit: the session on such a VLAN {[l for l in run.out if "rule" in l]}', any(l.startswith('cpu vlan 500') for l in b) and 'rule up tag yes vid 400 pri -1 set 400/5 flow 0' in b)
 check('VLAN_PBIT that is not right: no effect', bridge(recorded('unifi'), 'VLAN_PBIT=400:9,0:4,x\n') == plain)
 check('OMCI_FWDOP that is not right: no effect', bridge(recorded('unifi'), 'OMCI_FWDOP=0xe103:0x77,x\n') == bridge(recorded('unifi')))
 check('without the role no VLAN goes to the CPU',

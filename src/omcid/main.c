@@ -123,7 +123,10 @@ static void print_mib(FILE *f)
 	for (m = mib; m; m = m->next) {
 		const struct class *c = m->class;
 
-		fprintf(f, "%u/0x%04x %s:", c->id, m->id, c->name);
+		fprintf(f, "%u/0x%04x %s", c->id, m->id, c->name);
+		if (m->olt)
+			fprintf(f, " (set %04x)", m->olt);
+		fputc(':', f);
 		for (a = 1; a <= c->attrs; a++) {
 			int i;
 

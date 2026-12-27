@@ -29,4 +29,4 @@ up=$(cut -d. -f1 /proc/uptime)
 printf 'attempt 1\nlight %s000\no5 %s412\ndark -1\nlost 1\nhighest 5\nin_o5 1\nbaseline 0\n' "$((up - 400))" "$((up - 398))" >"$to/var/run/nijika/ponlog.state"
 cp test/fixtures/ponlog.txt "$to/var/run/nijika/ponlog.first"
 # The vendor of the OLT is masked in the recording
-sed -i 's/^\(131\/0x0000 OLT-G:\) 00000000/\1 414c434c/' "$to/var/run/omcid.mib"
+sed -i 's/^\(131\/0x0000 OLT-G[^:]*:\) 00000000/\1 414c434c/' "$to/var/run/omcid.mib"

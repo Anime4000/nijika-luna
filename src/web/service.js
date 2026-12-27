@@ -21,15 +21,17 @@ const chips = (list, c) => list.map(t => el('span', { class: 'chip ' + (c || '')
 export class Mib {
   constructor(entities) {
     this.all = new Map();
-    for (const [c, id, attrs, table] of entities) {
+    for (const [c, id, attrs, table, set] of entities) {
       if (!this.all.has(c)) this.all.set(c, new Map());
-      this.all.get(c).set(id, { id, attrs, table });
+      this.all.get(c).set(id, { id, attrs, table, set });
     }
   }
   of(c) { return [...(this.all.get(c)?.values() || [])]; }
   get(c, id) { return this.all.get(c)?.get(id); }
   filter(port) { return filterVlans(this, port); }
   rules(type, ptr) { return vlanRules(this, type, ptr); }
+  /* The OLT wrote it. Else it is a value of this ONU */
+  static byOlt(e, attr) { return !!(e.set & 0x8000 >> attr - 1); }
   static num(e, attr) { return e ? parseInt(e.attrs[attr - 1] || '0', 16) : 0; }
 }
 const num = Mib.num;
@@ -262,13 +264,17 @@ export async function topology(page) {
   return (await import('./topology.js')).show(page);
 }
 
+/* The ONU numbers its queues with a priority of its own. It is a wish of the OLT only when the OLT wrote it */
+const queueOf = q => q && { id: q.id, priority: num(q, 6) & 0xffff, weight: num(q, 8), own: !Mib.byOlt(q, 6) };
+const priorityOf = q => `Priority ${q.priority}` + (q.own ? ' (ONU default)' : '');
+
 /* ---- QoS Mapper: which priority goes to which GEM port, queue and T-CONT */
 export function qosOf(mib, port) {
   const gems = gemsOf(mib, port), mapper = num(port, 3) === 3 ? mib.get(130, num(port, 4)) : null;
   return { mapper, gems: gems.map(({ gem: g, pbits, multicast }) => {
     const up = num(g, 3) !== 2, q = up ? mib.get(277, num(g, 4)) : null, t = up ? mib.get(262, num(g, 2)) : null, down = mib.get(277, num(g, 7));
-    return { gem: num(g, 1), pbits, multicast, up, queue: q && { id: q.id, priority: num(q, 6) & 0xffff, weight: num(q, 8) },
-      tcont: t && { id: t.id, alloc: num(t, 1), policy: num(t, 3) }, down: down && { id: down.id, priority: num(down, 6) & 0xffff, weight: num(down, 8) } };
+    return { gem: num(g, 1), pbits, multicast, up, queue: queueOf(q),
+      tcont: t && { id: t.id, alloc: num(t, 1), policy: num(t, 3) }, down: queueOf(down) };
   }) };
 }
 
@@ -289,7 +295,7 @@ function qosMap(q) {
     const y = 26 + i * step + (step - H) / 2;
     nodes.push({ key: 'g' + g.gem, x: X[1], y, w: W, h: H, title: 'GEM ' + g.gem, sub: `P-bit ${span(g.pbits)}`, olt: true });
     g.pbits.forEach(p => links.push(['p' + p, 'g' + g.gem]));
-    if (g.queue && !nodes.some(x => x.key === 'q' + g.queue.id)) nodes.push({ key: 'q' + g.queue.id, x: X[2], y, w: W, h: H, title: 'Queue ' + hex4(g.queue.id), sub: `Priority ${g.queue.priority}, Weight ${g.queue.weight}` });
+    if (g.queue && !nodes.some(x => x.key === 'q' + g.queue.id)) nodes.push({ key: 'q' + g.queue.id, x: X[2], y, w: W, h: H, title: 'Queue ' + hex4(g.queue.id), sub: priorityOf(g.queue) + (g.queue.own ? '' : `, Weight ${g.queue.weight}`) });
     if (g.tcont && !nodes.some(x => x.key === 't' + g.tcont.id)) nodes.push({ key: 't' + g.tcont.id, x: X[3], y, w: W, h: H, title: 'Alloc-ID ' + g.tcont.alloc, sub: POLICY[g.tcont.policy] || 'T-CONT' });
     if (g.queue) links.push(['g' + g.gem, 'q' + g.queue.id]);
     if (g.tcont) links.push([g.queue ? 'q' + g.queue.id : 'g' + g.gem, 't' + g.tcont.id]);
@@ -311,16 +317,17 @@ export async function qos(page) {
     const q = qosOf(mib, w.p), u = untagged(q.mapper);
     const table = el('table', {}, el('tr', {}, ['P-bit', 'GEM Port', 'US Queue', 'T-CONT', 'DS Queue'].map(t => el('th', {}, t))), q.gems.map(g => el('tr', {},
       el('td', {}, chips(g.pbits.map(String), 'on')), el('td', {}, g.gem + (g.multicast ? ' multicast' : '')),
-      el('td', {}, g.queue ? `${hex4(g.queue.id)}, Priority ${g.queue.priority}, Weight ${g.queue.weight}` : '-'),
+      el('td', {}, g.queue ? `${hex4(g.queue.id)}, ${priorityOf(g.queue)}, Weight ${g.queue.weight}` : '-'),
       el('td', {}, g.tcont ? `Alloc-ID ${g.tcont.alloc}, ${POLICY[g.tcont.policy] || 'Policy ' + g.tcont.policy}` : '-'),
-      el('td', {}, g.down ? `${hex4(g.down.id)}, Priority ${g.down.priority}` : '-'))));
+      el('td', {}, g.down ? `${hex4(g.down.id)}, ${priorityOf(g.down)}` : '-'))));
     let dscp = null;
     if (u && 'fixed' in u) dscp = el('p', {}, `Untagged frame default P-bit: ${u.fixed}`);
     else if (u) {
       const by = [0, 1, 2, 3, 4, 5, 6, 7].map(p => [p, u.dscp.flatMap((v, i) => v === p ? [i] : [])]).filter(([, l]) => l.length);
       dscp = by.length ? [el('p', {}, 'Untagged frame DSCP to P-bit mapping:'), rows(by.map(([p, l]) => [`P-bit ${p}`, 'DSCP ' + span(l)]))] : null;
     }
-    box.replaceChildren(card('Upstream Mapping', el('div', { class: 'scroll' }, qosMap(q))), card('Mapping Table', el('div', { class: 'scroll' }, table), dscp));
+    box.replaceChildren(card('Upstream Mapping', el('div', { class: 'scroll' }, qosMap(q))), card('Mapping Table', el('div', { class: 'scroll' }, table),
+      q.gems.some(g => g.queue?.own || g.down?.own) && el('p', {}, 'ONU default: queue priority not provisioned by the OLT. Not related to the P-bit.'), dscp));
   };
   page.append(tabs, box);
   show(ways[0]);
