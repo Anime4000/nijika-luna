@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Checked on the M110, `29cc0f4` from slot 0 on the lab line: LAN1 as the host port, PPPoE scan with the session in the switch, and the
-  session 7.3 s after O5 when the PON was off for 65 s. Not checked: a router behind it, a line of Maxis or TIME.
+  session 7.3 s after O5 when the PON was off for 65 s. `tools/router-test.sh` with 0 failed, Mbit/s IPv4
+  941 up and 941 down, IPv6 924 up and 927 down. Not checked: a line of Maxis or TIME.
 - `omcid`: VLAN tagging operation, class 78, modes 1 and 2 of G.988. It was in the MIB and had no effect.
 - Test session of a TIME line with a Huawei OLT, from a capture of a user. `tools/stock-mib-session.py` makes one of the output
   of `tools/stock-mib.txt`.
