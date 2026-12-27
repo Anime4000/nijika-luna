@@ -268,6 +268,9 @@ another router had its first answer from the Internet after 0.4 s. Log: `log/rou
 A RouterOS server takes no such option for the DHCPv6 server that it makes for a PPPoE session, and refuses a second
 one on that interface. A binding with `server=all` works.
 
+From the flash: image `2ce7a10` in slot 0 of the same unit has the new client. Session with 1500 bytes and prefix 10 s
+after the start, no fault. The router tests were not repeated with it. Log: `log/flashrun-ipv6dns-20261227.txt`.
+
 ## Speed above 1 Gbit/s
 
 `tools/router-test2.sh`, M110, 2026-12-27, image `d0eb611` from slot 0, 1500 bytes, engine on. A Windows PC with
