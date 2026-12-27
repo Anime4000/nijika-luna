@@ -33,7 +33,7 @@ export class Mib {
 }
 const num = Mib.num;
 
-function filterVlans(mib, port) {
+export function filterVlans(mib, port) {
   const f = mib.get(84, port), n = num(f, 3), list = [];
   for (let i = 0; f && i < Math.min(n, 12); i++) list.push(parseInt(f.attrs[0].slice(4 * i, 4 * i + 4), 16) & 0xfff);
   return list;

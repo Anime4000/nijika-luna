@@ -90,6 +90,7 @@ check('the switch routes: no reason', json.loads(cli('json', 'status'))['half_br
 check('status as text', 'Rx Power         : -18.51 dBm\n' in cli('status'))
 for key, value in (('HALF_BRIDGE', 'yes'), ('PPPOE_VLAN', '0'), ('PPPOE_VLAN', '4095'), ('PPPOE_VLAN', '5x'), ('PPPOE_VLAN', '007'),
                    ('HALF_BRIDGE_DNS', '1.1.1.1; reboot'), ('HALF_BRIDGE_DNS', '1.1.1.1 '), ('HOST_MODE', '3'), ('GPON_SN', 'abcd12345678'),
+                   ('OMCI_FWDOP', '0x1102'), ('OMCI_FWDOP', '0x1102:0x22'), ('OMCI_FWDOP', '0x1102:0x02,'), ('OMCI_FWDOP', '1102:02'), ('OMCI_FWDOP', ','.join(['0x1102:0x02'] * 13)), ('OMCI_OLT', 'nokia'),
                    ('ONT_PRESET', 'x'), ('PPPOE_USER', 'a\nPON=off'), ('PPPOE_USER', 'a' * 129), ('PON', 'off'), ('GPON_PLOAM_PASSWD', '12345678901'),
                    ('GPON_PLOAM_PASSWD', 'g' * 20), ('LAN_MAC', '02:00:00:00:01'), ('LAN_MAC', '01:00:00:00:00:01'), ('LAN_MAC', '0:200000000001'), ('LAN_MAC', '000000000000'),
                    ('LAN_IP', '192.168.1'), ('LAN_IP', '192.168.1.255'), ('LAN_IP', '192.168.1.0'), ('LAN_IP', '127.0.0.1'), ('LAN_IP', '224.0.0.1'), ('LAN_IP', '198.51.100.9'),
@@ -105,7 +106,7 @@ check('a value is saved, other lines stay', cli('set', 'PPPOE_VLAN', '621') and 
 check('only root reads the file', os.stat(R + '/etc/config/nijika/settings').st_mode & 0o777 == 0o600)
 for key, value, kept in (('LAN_MAC', '02-00-5E-00-53-0A', '02:00:5e:00:53:0a'), ('LAN_MAC', '02005e00530b', '02:00:5e:00:53:0b'), ('LAN_MASK', '16', '255.255.0.0'), ('LAN_MASK', '/24', '255.255.255.0'),
                          ('LAN_MASK', '255.255.255.128', '255.255.255.128'), ('LAN_IP', '10.0.0.1', '10.0.0.1'), ('HALF_BRIDGE_SUBNET', '203.0.113.8/29', '203.0.113.8/29'), ('GPON_PLOAM_PASSWD', '0123456789abcdefABCD', '0123456789abcdefABCD'),
-                         ('ONT_PRESET', 'custom', 'custom'), ('ONT_MODEL', 'My ONT', 'My ONT'), ('ONT_VENDOR', 'ZTEG', 'ZTEG')):
+                         ('ONT_PRESET', 'custom', 'custom'), ('OMCI_FWDOP', '0x1102:0x02,0xe104:0x00', '0x1102:0x02,0xe104:0x00'), ('ONT_MODEL', 'My ONT', 'My ONT'), ('ONT_VENDOR', 'ZTEG', 'ZTEG')):
     check(f'kept as {kept}', cli('set', key, value) and f'\n{key}={kept}\n' in settings() and settings().count(key + '=') == 1, settings())
 check('custom: the model is that of the settings', json.loads(cli('json', 'status'))['device']['ont'] == 'My ONT')
 check('custom: a value that is not set is that of the default ONT', cli('get', 'ONT_SWVER1') == 'V5R019C00S105\n' and '* custom' in cli('ont'))

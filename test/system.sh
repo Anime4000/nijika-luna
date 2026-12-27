@@ -148,6 +148,8 @@ X
 check "the management address changes and comes back, SSH and web follow" lan_change
 check "web listens on the management address only" remote '
 	[ "$(netstat -tln | grep -c ":80 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:80 "'
+check "LLDP and MNDP: the service runs and takes requests" remote '
+	ps | grep -q "[n]ijika announce" && [ "$(sed 1d /proc/net/packet | grep -c " 0800 ")" -ge 1 ]'
 check "nijika on the command line" remote 'nijika status | grep -q "^Firmware Version" && [ "$(nijika get OFFLOAD)" = off ]'
 check "no watchdog here: its service waits" remote '
 	[ ! -e /dev/watchdog ] && ps | grep -q "[i]nit.d/watchdog"'

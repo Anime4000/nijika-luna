@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `OMCI_FAKE_OK`, **on by default**: success for a class that is not supported, as many users set it on the stock firmware. A supported
+  class gets its real answer, and what was answered counts for the MIB data sync. The log says "class not known".
+- System > Advanced: OMCI Fake OK, OLT type (`OMCI_OLT`), another forward operation for a VLAN filter of the OLT (`OMCI_FWDOP`, class 84),
+  OMCI reboot, MNDP and LLDP. These and the UNI settings have an effect without a reboot, the OLT type not.
+- MNDP and LLDP on the LAN port, `NEIGHBOR`, on by default: WinBox, `/ip neighbor` of a MikroTik and any switch with LLDP show the IP
+  address of the unit, also when it is in another subnet. At once after a change of the address, and as an answer to a request. Never on the
+  PON, and with no serial number or account. From rtl9601-nijika-luna.
 - Checked on the M110, `29cc0f4` from slot 0 on the lab line: LAN1 as the host port, PPPoE scan with the session in the switch, and the
   session 7.3 s after O5 when the PON was off for 65 s. `tools/router-test.sh` with 0 failed, Mbit/s IPv4
   941 up and 941 down, IPv6 924 up and 927 down. Not checked: a line of Maxis or TIME.

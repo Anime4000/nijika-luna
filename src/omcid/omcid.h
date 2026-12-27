@@ -76,7 +76,7 @@ struct ont {		/* one line of presets/ont.tsv */
 	u8 id;
 	const char *name, *vendor, *model, *hw, *sw1, *sw2;
 	u16 product;
-	u8 traffic, omcc, unknown_ok, phones, hgu, lan;
+	u8 traffic, omcc, phones, hgu, lan;
 	const char *label, *isp;	/* for the web pages */
 };
 extern const struct ont onts[];
@@ -100,6 +100,11 @@ int onu_alloc_ids(u16 *to, int room);
 /* ---- plan.c ---- */
 extern u16 scan_vlan;	/* a search for PPPoE servers, 0: none */
 extern u16 pppoe_vlan;	/* the PPPoE client of this unit has it, 0: none */
+/* What a user can turn, read at the start and again with SIGHUP */
+void onu_options(const char *settings);
+extern bool fake_ok;	/* success for a class that is not known */
+extern struct filter_op { u16 id; u8 op; } filter_ops[12];	/* class 84: another operation than that of the OLT */
+extern int filter_op_count;
 extern int uni_port;	/* the LAN port that is the host port, 0: the first one with a service */
 extern bool pptp_first;	/* of PPTP and VEIP, when both have a rule for a frame */
 bool plan_make(struct nj_bridge *b);

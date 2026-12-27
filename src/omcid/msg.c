@@ -459,7 +459,7 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 	u8 result[OMCI_LEN] = { 0 }, *out;
 	const u8 *in;
 	const struct class *c;
-	bool entity = false, reboot = false, absent = false;
+	bool entity = false, reboot = false, absent = false, fake = false;
 	struct me *m = NULL;
 	struct call k = { 0 };
 	size_t rsp_len, tested = 0;
@@ -520,12 +520,17 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 		if (c)
 			m = mib_find(c->id, id);
 		if (!c)
-			out[0] = ont->unknown_ok && type != TEST ? OK : UNKNOWN_CLASS;
+			out[0] = (fake = fake_ok && type != TEST) ? OK : UNKNOWN_CLASS;
 		else if (!m && type == SET && c->by == BY_ONU)
 			absent = true;
 		else if (!m && type != CREATE)
 			out[0] = UNKNOWN_ENTITY;
 	}
+
+	/* The OLT counts what it was told is done. Without the same count here it finds another MIB data sync
+	 * at its next check and starts all over. */
+	if (fake && type != GET && type != GET_CURRENT)
+		changed();
 
 	switch (type) {
 	case RESET:
@@ -622,11 +627,11 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 	if (type == RESET || type == UPLOAD)
 		note("%s, %u records", type_name(type), record_count);
 	else if (type == CREATE || type == DELETE || type == SET || type == SET_TABLE || type == TEST || type == REBOOT ||
-		 (out[0] && type != ALARMS_NEXT && type != UPLOAD_NEXT && type != SW_SECTION))
+		 fake || (out[0] && type != ALARMS_NEXT && type != UPLOAD_NEXT && type != SW_SECTION))
 		note("%s %u/0x%04x%s%s mask 0x%04x result %u%s", type_name(type), get16(msg + 4),
 		     id, c ? " " : "", c ? c->name : "",
 		     type == SET || type == GET || type == SET_TABLE ? get16(in) : 0, out[0],
-		     absent ? ", not here" : "");
+		     absent ? ", not here" : fake ? ", class not known" : "");
 
 	memcpy(rsp, msg, BODY);
 	rsp[2] = (u8)(type | IS_ANSWER);

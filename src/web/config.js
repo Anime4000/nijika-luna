@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* The pages with settings. Each field is made from the table of the unit, /api/settings. */
 import { api, card, change, el, head, note, tabs } from './app.js';
+import { Mib, filterVlans, hex4 } from './service.js';
 
 const LABEL = { HALF_BRIDGE: 'Enable', PPPOE_VLAN: 'VLAN ID', PPPOE_USER: 'User Name', PPPOE_PASSWORD: 'Password', PPPOE_MTU: 'MTU',
   PPPOE_PADT: 'PADT Before Connect', HALF_BRIDGE_IPV6: 'IPv6 Prefix Delegation', HALF_BRIDGE_DNS: 'DNS Server', HALF_BRIDGE_SUBNET: 'Routed IPv4 Prefix',
   HALF_BRIDGE_LEASE: 'Lease Time', HALF_BRIDGE_RECONF: 'Use Reconfigure', OFFLOAD: 'Hardware Forwarding',
-  LAN_MAC: 'UNI MAC Address', LAN_IP: 'IP Address', LAN_MASK: 'Subnet Mask', HOST_EEPROM: 'Host-side EEPROM', HOST_MODE: 'SerDes', HOST_PAUSE: 'Flow Control (Tx)',
+  LAN_MAC: 'UNI MAC Address', LAN_IP: 'IP Address', LAN_MASK: 'Subnet Mask', NEIGHBOR: 'Neighbor Discovery (MNDP, LLDP)', HOST_EEPROM: 'Host-side EEPROM', HOST_MODE: 'SerDes', HOST_PAUSE: 'Flow Control (Tx)',
   ONT_VENDOR: 'Vendor ID', ONT_MODEL: 'ONU Model', ONT_SWVER1: 'Software Version 1', ONT_SWVER2: 'Software Version 2', ONT_HWVER: 'Hardware Version',
-  ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_PORT: 'UNI Port', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password / SLID',
+  ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_PORT: 'UNI Port', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', OMCI_FAKE_OK: 'OMCI Fake OK', OMCI_OLT: 'OLT Type', OMCI_FWDOP: 'Forward Operation', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password / SLID',
   LOID: 'LOID', LOID_PASSWD: 'LOID Password' };
 /* Class and attribute of G.988 that has the value */
 const ME = { GPON_SN: 'ME 256, 3', LOID: 'ME 256, 10', LOID_PASSWD: 'ME 256, 11', ONT_VENDOR: 'ME 256, 1', ONT_MODEL: 'ME 257, 1', ONT_SWVER1: 'ME 7/0, 1', ONT_SWVER2: 'ME 7/1, 1',
   ONT_HWVER: 'ME 256, 2', ONT_OMCC: 'ME 257, 2', ONT_TRAFFIC: 'ME 256, 4', ONT_LAN: 'ME 5, 1', UNI_PORT: 'ME 11, 47', UNI_FIRST: 'ME 329, 11, 84' };
 const omcc = v => `0x${(+v).toString(16).toUpperCase()} (${v})`;
 const TRAFFIC = { 0: 'Priority Controlled', 1: 'Rate Controlled', 2: 'Rate & Priority Controlled' };
-const NAME = { HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_PORT: { auto: 'Auto', 1: 'LAN1', 2: 'LAN2', 3: 'LAN3', 4: 'LAN4' }, UNI_FIRST: { veip: 'VEIP (VEIP > PPTP > ME 84)', pptp: 'PPTP (PPTP > VEIP > ME 84)' },
+const NAME = { HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_PORT: { auto: 'Auto', 1: 'LAN1', 2: 'LAN2', 3: 'LAN3', 4: 'LAN4' }, OMCI_OLT: { auto: 'Auto', huawei: 'Huawei', other: 'Other' }, UNI_FIRST: { veip: 'VEIP (VEIP > PPTP > ME 84)', pptp: 'PPTP (PPTP > VEIP > ME 84)' },
   PPPOE_MTU: { 1500: '1500 (fallback 1492)', 1492: '1492' }, HALF_BRIDGE_LEASE: { 300: '5 min', 600: '10 min', 1800: '30 min', 3600: '1 h' }, ONT_TRAFFIC: TRAFFIC,
   ONT_LAN: { 1: '1 ETH', 2: '2 ETH', 3: '3 ETH', 4: '4 ETH' }, ONT_POTS: { 0: 'No POTS', 1: '1 POTS', 2: '2 POTS' }, ONT_VEIP: { on: 'VEIP', off: 'No VEIP' } };
 const nameOf = (key, v) => key === 'ONT_OMCC' ? omcc(v) : NAME[key]?.[v] || { on: 'Enable', off: 'Disable' }[v] || v;
@@ -125,7 +126,7 @@ export async function ont(page) {
   const select = el('button', { type: 'button', onclick: () => pickOnt(onts, now, o => { now = o.name; change(by.ONT_PRESET, now === saved ? undefined : now); show(); name.closest('.field').classList.toggle('changed', now !== saved); }) }, 'Select');
   show();
   page.append(...head('ONT Identity', 'This page is used to configure the ONT identity and the capabilities reported by OMCI.'),
-    card(null, line('Device Emulation', by.ONT_PRESET.help + '.', name, select), box, field(by.UNI_PORT), field(by.UNI_FIRST), field(by.OMCI_REBOOT)));
+    card(null, line('Device Emulation', by.ONT_PRESET.help + '.', name, select), box, field(by.UNI_PORT), field(by.UNI_FIRST)));
 }
 
 export async function system(page) {
@@ -148,4 +149,38 @@ export async function system(page) {
     } }, el('h2', {}, 'Password'), entry('Old Password', old, 'Leave empty if not set.'), entry('New Password', a, '8-64 characters.'), entry('Confirm Password', b), el('button', { class: 'main' }, 'Apply Changes')),
     card('Reboot', el('p', {}, 'WAN service is interrupted until ONU state O5.'), go));
   return () => note('pw');
+}
+
+/* Class 84, G.988 9.3.11: what a port does with a frame, tagged and untagged. Codes with the same effect are left out */
+const FWDOP = [[0x00, 'Tagged: all, untagged: forward'], [0x01, 'Tagged: discard, untagged: forward'], [0x02, 'Tagged: all, untagged: discard'],
+  [0x0f, 'Tagged: VLAN list, untagged: forward'], [0x10, 'Tagged: VLAN list, untagged: discard'], [0x11, 'Tagged: P-bit list, untagged: forward'],
+  [0x12, 'Tagged: P-bit list, untagged: discard'], [0x13, 'Tagged: VLAN and P-bit list, untagged: forward'], [0x14, 'Tagged: VLAN and P-bit list, untagged: discard']];
+const hex2 = n => '0x' + n.toString(16).padStart(2, '0');
+
+function forwardOperation(s, mib) {
+  const set = new Map((s.value || '').split(',').filter(Boolean).map(x => x.split(':').map(Number)));
+  const list = mib.of(84), rest = [...set.keys()].filter(id => !list.some(e => e.id === id));
+  const save = () => {
+    const v = [...set].map(([id, op]) => `${hex4(id)}:${hex2(op)}`).join(',');
+    change(s, v === (s.value || '') ? undefined : v);
+  };
+  const pick = id => {
+    const p = el('select', { 'aria-label': `Forward operation of ${hex4(id)}`, onchange: () => { if (p.value === '') set.delete(id); else set.set(id, +p.value); save(); } },
+      el('option', { value: '' }, 'As provisioned by OLT'), FWDOP.map(([op, text]) => el('option', { value: op }, `${hex2(op)}  ${text}`)));
+    if (set.has(id) && !FWDOP.some(([op]) => op === set.get(id))) p.append(el('option', { value: set.get(id) }, hex2(set.get(id))));
+    p.value = set.has(id) ? String(set.get(id)) : '';
+    return p;
+  };
+  return card('VLAN Forward Operation (ME 84)', el('p', { class: 'mute' }, s.help + '. The OLT still reads its own value. Applied without a reboot.'),
+    list.length + rest.length ? el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, ['ME 84', 'VLAN ID', 'OLT', 'In use'].map(t => el('th', {}, t))),
+      list.map(e => el('tr', {}, el('td', {}, hex4(e.id)), el('td', {}, filterVlans(mib, e.id).join(', ') || '-'), el('td', {}, hex2(Mib.num(e, 2))), el('td', {}, pick(e.id)))),
+      rest.map(id => el('tr', {}, el('td', {}, hex4(id)), el('td', {}, 'Not provisioned'), el('td', {}, '-'), el('td', {}, pick(id)))))) : el('p', {}, 'No VLAN filter provisioned by the OLT.'));
+}
+
+export async function advanced(page) {
+  const [{ by }, m] = await Promise.all([settings(), api('mib').catch(() => ({ entities: [] }))]);
+  page.append(...head('Advanced', 'This page is used to configure the OMCI compatibility and the discovery of the device on the LAN.'),
+    card('OMCI', field(by.OMCI_FAKE_OK), field(by.OMCI_OLT), field(by.OMCI_REBOOT)),
+    forwardOperation(by.OMCI_FWDOP, new Mib(m.entities)),
+    card('LAN Discovery', field(by.NEIGHBOR)));
 }

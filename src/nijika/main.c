@@ -186,6 +186,8 @@ int main(int argc, char **argv)
 
 		return rc < 0 ? usage() : rc;
 	}
+	if (!strcmp(c, "announce") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "print"))))
+		return announce("eth0", argc == 3);
 	if (!strcmp(c, "logger") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "once"))))
 		return logger_main(argc == 3);
 	if (!strcmp(c, "log") && argc == 2) {

@@ -278,6 +278,7 @@ check "PPPoE: waits for O5 and the way of the OLT" line_up
 check "omcid answers as on the PC" python3 test/omcid.py qemu-mips-static build/rootfs/sbin/omcid
 check "nijika and webd as on the PC" python3 test/nijika.py qemu-mips-static build/rootfs/sbin/omcid -- \
 	qemu-mips-static build/rootfs/sbin/nijika
+check "LLDP and MNDP frames as on the PC" python3 test/announce.py qemu-mips-static build/rootfs/sbin/nijika
 check "PON Logger and report as on the PC" python3 test/logger.py qemu-mips-static build/rootfs/sbin/nijika
 check "boot slots and firmware update as on the PC" python3 test/flash.py qemu-mips-static build/rootfs/sbin/nijika
 

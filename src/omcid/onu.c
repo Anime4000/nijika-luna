@@ -15,6 +15,10 @@ const struct ont onts[] = {
 };
 static char loid[25], loid_password[13];
 static enum { OLT_NEW, OLT_HUAWEI, OLT_OTHER } olt;
+static bool olt_fixed;
+bool fake_ok = true;
+struct filter_op filter_ops[12];
+int filter_op_count;
 static bool olt_seen;		/* by its messages, not from the last start */
 #define OLT_FILE "/etc/config/nijika/olt"
 const struct ont *ont = onts;
@@ -106,6 +110,26 @@ static const struct ont *custom(const char *settings)
 	return &o;
 }
 
+void onu_options(const char *settings)
+{
+	char v[256], *p;
+
+	fake_ok = !(look_up(settings, "OMCI_FAKE_OK", '=', v, sizeof(v)) && !strcmp(v, "off"));
+	reboot_allowed = look_up(settings, "OMCI_REBOOT", '=', v, sizeof(v)) && !strcmp(v, "on");
+	uni_port = look_up(settings, "UNI_PORT", '=', v, sizeof(v)) && v[0] >= '1' && v[0] <= '4' && !v[1] ? v[0] - '0' : 0;
+	pptp_first = look_up(settings, "UNI_FIRST", '=', v, sizeof(v)) && !strcmp(v, "pptp");
+	/* <class 84 instance>:<operation>, more with a comma: 0x1102:0x02,0xe104:0x00 */
+	filter_op_count = 0;
+	if (!look_up(settings, "OMCI_FWDOP", '=', v, sizeof(v)))
+		return;
+	for (p = strtok(v, ","); p && filter_op_count < 12; p = strtok(NULL, ",")) {
+		unsigned int id, op;
+
+		if (sscanf(p, "0x%4x:0x%2x", &id, &op) == 2 && op <= 0x21)
+			filter_ops[filter_op_count++] = (struct filter_op){ (u16)id, (u8)op };
+	}
+}
+
 bool onu_setup(const char *settings)
 {
 	const struct ont *o;
@@ -116,10 +140,13 @@ bool onu_setup(const char *settings)
 	if (!strcmp(proc_dir, "/proc") && look_up(OLT_FILE, "olt", '=', v, sizeof(v)))
 		olt = !strcmp(v, "HWTC") ? OLT_HUAWEI : OLT_OTHER;
 
-	reboot_allowed = look_up(settings, "OMCI_REBOOT", '=', v, sizeof(v)) && !strcmp(v, "on");
+	/* Named by the user: no guess and no memory */
+	if (look_up(settings, "OMCI_OLT", '=', v, sizeof(v)) && (!strcmp(v, "huawei") || !strcmp(v, "other"))) {
+		olt = v[0] == 'h' ? OLT_HUAWEI : OLT_OTHER;
+		olt_fixed = true;
+	}
 	onu_pppoe_vlan(settings);
-	uni_port = look_up(settings, "UNI_PORT", '=', v, sizeof(v)) && v[0] >= '1' && v[0] <= '4' && !v[1] ? v[0] - '0' : 0;
-	pptp_first = look_up(settings, "UNI_FIRST", '=', v, sizeof(v)) && !strcmp(v, "pptp");
+	onu_options(settings);
 	ont = onts;
 	if (!look_up(settings, "ONT_PRESET", '=', v, sizeof(v)) || !v[0])
 		return true;
@@ -306,6 +333,8 @@ void onu_olt_set(const struct me *me)
 	int now = olt;
 	FILE *f;
 
+	if (olt_fixed)
+		return;
 	if (me->class->id == 131)
 		now = memcmp(me->val, huawei, 4) ? me->val[0] ? OLT_OTHER : (int)olt : OLT_HUAWEI;
 	else if (me->class->id == 350 && !strcmp(ont->vendor, huawei))

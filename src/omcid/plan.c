@@ -201,6 +201,9 @@ static struct filter read_filter(u16 port)
 	if (!m)
 		return f;
 	op = (int)val(m, 2);
+	for (i = 0; i < filter_op_count; i++)	/* the OLT still reads its own value */
+		if (filter_ops[i].id == port)
+			op = filter_ops[i].op;
 	switch (op) {
 	case 0x00: return f;
 	case 0x01: f.all_tagged = false; return f;

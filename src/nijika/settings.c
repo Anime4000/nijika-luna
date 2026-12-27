@@ -33,6 +33,8 @@ const struct setting settings[] = {
 	{ "LAN_MAC", 'm', "", 0, 0, COST_REBOOT, "UNI MAC address. Empty: factory value" },
 	{ "LAN_IP", 'i', "192.168.1.1", 0, 0, COST_INTERNET, "Management IP address" },
 	{ "LAN_MASK", 'k', "255.255.255.0", 8, 30, COST_INTERNET, "Subnet mask or prefix length, 8-30" },
+	{ "NEIGHBOR", 'c', "on|off", 0, 0, COST_NONE,
+	  "MNDP and LLDP on the LAN port: a router, a switch and WinBox show the IP address" },
 	{ "HOST_EEPROM", 'c', "on|off", 0, 0, COST_NONE,
 	  "Serve module EEPROM and DDM (A0h, A2h) to the host" },
 	{ "HOST_MODE", 'c', "auto|1|4|6|8", 0, 0, COST_INTERNET,
@@ -52,11 +54,15 @@ const struct setting settings[] = {
 	{ "ONT_LAN", 'c', "4|3|2|1", 0, 0, COST_REBOOT, "Ethernet ports. Port 1 is the LAN port" },
 	{ "ONT_POTS", 'c', "2|1|0", 0, 0, COST_REBOOT, "POTS ports, reported only" },
 	{ "ONT_VEIP", 'c', "on|off", 0, 0, COST_REBOOT, "VEIP (HGU). Disable: PPTP only (SFU)" },
-	{ "UNI_PORT", 'c', "auto|1|2|3|4", 0, 0, COST_REBOOT,
+	{ "UNI_PORT", 'c', "auto|1|2|3|4", 0, 0, COST_SERVICE,
 	  "PPTP LAN port connected to the host port. Auto: first LAN port with a service" },
-	{ "UNI_FIRST", 'c', "veip|pptp", 0, 0, COST_REBOOT,
+	{ "UNI_FIRST", 'c', "veip|pptp", 0, 0, COST_SERVICE,
 	  "UNI used for a VLAN provisioned on both VEIP and PPTP" },
-	{ "OMCI_REBOOT", 'c', "off|on", 0, 0, COST_REBOOT, "Accept reboot request from the OLT" },
+	{ "OMCI_FAKE_OK", 'c', "on|off", 0, 0, COST_NONE,
+	  "Reply OK to a ME that is not supported. A supported ME gets its real reply" },
+	{ "OMCI_OLT", 'c', "auto|huawei|other", 0, 0, COST_REBOOT, "OLT type. Huawei: private ME of a Huawei ONT are reported" },
+	{ "OMCI_FWDOP", 'f', "", 0, 0, COST_SERVICE, "ME 84 forward operation used by the bridge in place of the one of the OLT" },
+	{ "OMCI_REBOOT", 'c', "off|on", 0, 0, COST_NONE, "Accept reboot request from the OLT" },
 	{ "GPON_SN", 'g', "", 12, 12, COST_REBOOT,
 	  "4 letters and 8 hex digits. Empty: factory value" },
 	{ "GPON_PLOAM_PASSWD", 's', "", 1, 20, COST_REBOOT,
@@ -66,7 +72,7 @@ const struct setting settings[] = {
 	{ NULL }
 };
 
-struct ont { int id; const char *name, *vendor, *model, *hw, *sw1, *sw2; int product, traffic, omcc, unknown_ok, phones, hgu, lan; const char *label, *isp; };
+struct ont { int id; const char *name, *vendor, *model, *hw, *sw1, *sw2; int product, traffic, omcc, phones, hgu, lan; const char *label, *isp; };
 static const struct ont onts[] = {
 #include "presets.h"
 };
@@ -256,6 +262,25 @@ static const char *prefix_error(const struct setting *s, const char *v)
 	return ipv4(b) & ~(0xffffffffu << (32 - n)) ? "not the network address of the prefix" : NULL;
 }
 
+static bool filter_ops_right(const char *v)
+{
+	int n;
+
+	for (n = 0; n < 12; n++) {
+		unsigned int id, op;
+		int len = 0;
+
+		if (sscanf(v, "0x%4x:0x%2x%n", &id, &op, &len) != 2 || len != 11 || op > 0x21)
+			return false;
+		v += len;
+		if (!*v)
+			return true;
+		if (*v++ != ',')
+			return false;
+	}
+	return false;
+}
+
 const char *setting_error(const struct setting *s, const char *v)
 {
 	size_t n = strlen(v), i;
@@ -294,6 +319,8 @@ const char *setting_error(const struct setting *s, const char *v)
 		return k < s->low || k > s->high ? "invalid subnet mask" : NULL;
 	case 'p':
 		return prefix_error(s, v);
+	case 'f':	/* 0x1102:0x02,0xe104:0x00 */
+		return filter_ops_right(v) ? NULL : "0xIIII:0xOO, more with a comma, 12 at most, operation 0x00-0x21";
 	case 'v':
 		for (i = 0; i < n; i++)
 			if (!isupper((unsigned char)v[i]) && !isdigit((unsigned char)v[i]))
@@ -456,8 +483,8 @@ void settings_json(struct out *o)
 
 void settings_apply(const struct change *c, int n)
 {
-	const char *argv[6] = { "/usr/libexec/nijika/apply" };
-	bool half = false, host = false, offload = false, lan = false;
+	const char *argv[8] = { "/usr/libexec/nijika/apply" };
+	bool half = false, host = false, offload = false, lan = false, omci = false;
 	char v[64];
 	int i, a = 1;
 
@@ -466,6 +493,8 @@ void settings_apply(const struct change *c, int n)
 			host = true;
 		else if (!strcmp(c[i].s->key, "OFFLOAD"))
 			offload = true;
+		else if (!strncmp(c[i].s->key, "UNI_", 4) || (!strncmp(c[i].s->key, "OMCI_", 5) && c[i].s->cost != COST_REBOOT))
+			omci = true;
 		else if (!strcmp(c[i].s->key, "LAN_IP") || !strcmp(c[i].s->key, "LAN_MASK"))
 			lan = true;
 		else if (c[i].s->cost == COST_INTERNET)
@@ -482,6 +511,8 @@ void settings_apply(const struct change *c, int n)
 		argv[a++] = "offload";
 	if (host)
 		argv[a++] = "host";
+	if (omci)
+		argv[a++] = "omci";
 	if (a > 1 && !root_dir[0])
 		run_program(argv);
 }

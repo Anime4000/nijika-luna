@@ -13,7 +13,7 @@
  *     for tests: writes the MIB of the messages to this file at the end.
  * SIGUSR1 writes the MIB to /var/run/omcid.mib and the bridge to /var/run/omcid.bridge, the MIB
  *     last. Each file is whole or not there.
- * SIGHUP reads the VLAN of the PPPoE client again: from /var/run/nijika/scan_vlan while the
+ * SIGHUP reads the options of the OMCI again (onu_options), and the VLAN of the PPPoE client: from /var/run/nijika/scan_vlan while the
  *     scan runs, else from the settings.
  */
 #include <errno.h>
@@ -346,6 +346,7 @@ int main(int argc, char **argv)
 		if (want_vlan) {
 			want_vlan = 0;
 			onu_pppoe_vlan(settings);
+			onu_options(settings);
 			mib_changes++;	/* makes the bridge again */
 		}
 #ifdef OMCID_INJECT

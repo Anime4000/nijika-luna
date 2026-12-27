@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Uses changed settings without a reboot: apply [lan] [halfbridge | offload] [host]. Called by nijika and webd.
+# Uses changed settings without a reboot: apply [lan] [halfbridge | offload] [host] [omci]. Called by nijika and webd.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 param=/sys/module/nijika_host/parameters
 value() { sed -n "s/^$1=//p" /etc/config/nijika/settings 2>/dev/null | head -n 1; }
@@ -35,6 +35,9 @@ for part in "$@"; do
 		ip -4 addr show dev eth0 | grep -q "inet $new " || ip addr add "$new" dev eth0
 		killall webd 2>/dev/null
 		kill "$(cat /var/run/dropbear.pid)" 2>/dev/null
+		;;
+	omci)
+		killall -HUP omcid 2>/dev/null
 		;;
 	offload)
 		killall offload 2>/dev/null

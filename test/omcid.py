@@ -244,7 +244,7 @@ a = run([message(GET, 65500), message(CREATE, 256), message(DELETE, 256), messag
          message(SET, 256, 0, b16(0x8000) + b'ABCD'), message(GET, 262, 0x8000, b16(0xf000)),
          message(SET, 6, 0x10e, b16(0x0400) + b'\0'), message(GET, 6, 0x10e, b16(0x8000)),
          message(25, 256), message(16, 256), message(GET, 257, 0, b16(0xffff))])
-check('unknown class: 4', body(a[0])[0] == 4)
+check('unknown class: success by default', body(a[0])[:3] == b'\0\0\0' and 'class not known' in run.log)
 check('own entities cannot be made or removed', [body(x)[0] for x in a[1:4]] == [2, 2, 2])
 check('set of a read-only attribute: 9', body(a[4])[:5] == b'\x09' + b16(0, 0x8000))
 check('get of an attribute that is not there', body(a[5])[:3] == b'\x09\xe0\0' and
@@ -258,6 +258,18 @@ check('get with more than fits: the rest is named', body(a[10])[0] == 9 and
 a = run([message(GET, 256, 0, b16(0xe000))])    # 4, 14 and 8 bytes: one more than the room
 check('get: 25 bytes of values, not 26', body(a[0])[:3] == b'\x09\xc0\0' and
       body(a[0])[28:] == b16(0, 0x2000))
+counted = lambda a: body(a[-1])[3]
+unknown = [message(CREATE, 65500, 1), message(SET, 65500, 1, b16(0x8000) + b'\1'), message(DELETE, 65500, 1)]
+a = run([message(RESET)] + unknown + [message(GET, 2, 0, b16(0x8000))])
+check('unknown class: create, set and delete, and each counts for the MIB data sync', [body(x)[0] for x in a[1:4]] == [0, 0, 0] and counted(a) == 3)
+a = run([message(RESET), message(GET, 65500, 1, b16(0x8000)), message(18, 65500, 1), message(GET, 2, 0, b16(0x8000))])
+check('unknown class: a get does not count, a test is refused', body(a[1])[0] == 0 and body(a[2])[0] == 4 and counted(a) == 0)
+a = run([message(RESET)] + unknown + [message(GET, 65500), message(GET, 2, 0, b16(0x8000))], 'OMCI_FAKE_OK=off\n')
+check('OMCI_FAKE_OK=off: 4, and nothing counts', [body(x)[0] for x in a[1:5]] == [4] * 4 and counted(a) == 0)
+a = run([message(CREATE, 256), message(SET, 256, 0, b16(0x8000) + b'ABCD'), message(GET, 47, 77, b16(0x8000))])
+check('a class that is known gets its real answer', [body(x)[0] for x in a] == [2, 9, 5])
+a = run([message(GET, 370, 0, b16(0x8000)), message(GET, 350, 0, b16(0x8000))], 'OMCI_OLT=huawei\n')
+check('a private class that is known, too', all(body(x)[:3] != b'\0\0\0' or body(x)[1:3] != b'\0\0' for x in a) and 'class not known' not in run.log)
 a = run([message(25, 256)], 'OMCI_REBOOT=on\n')
 check('reboot when allowed', body(a[0])[0] == 0 and 'reboot by the OLT' in run.log)
 
@@ -516,6 +528,11 @@ check('a search beside the session: only one more line', [l for l in with_it if 
 check('a search on the VLAN of the session, and on one that the OLT does not have: none', search(recorded('unifi'), hb, 500) == plain and search(recorded('unifi'), hb, 77) == plain)
 b = search(recorded('lab'), '', 209)
 check('a search without a session', 'scan vlan 209 flow 0' in b and not any(l.startswith('cpu') for l in b))
+b = bridge(recorded('unifi'), 'OMCI_FWDOP=0xe103:0x01\n')
+check('OMCI_FWDOP: no tagged frame on that port, the others stay', not any('vid 400' in l for l in b) and any('vid 500' in l for l in b) and any('vid 209' in l for l in b))
+b = bridge(recorded('time'), 'OMCI_FWDOP=0x0002:0x02,0x9999:0x00\n')
+check(f'OMCI_FWDOP: all tagged frames {b}', 'rule up tag yes vid -1 pri -1 keep flow 1' in b)
+check('OMCI_FWDOP that is not right: no effect', bridge(recorded('unifi'), 'OMCI_FWDOP=0xe103:0x77,x\n') == bridge(recorded('unifi')))
 check('without the role no VLAN goes to the CPU',
       not any(l.startswith('cpu') for l in bridge(recorded('unifi'), 'PPPOE_VLAN=500\n')))
 alloc_ids(700, 301, 800)

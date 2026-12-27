@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# LLDP and MNDP on the host port, never on the PON: a router, a switch and WinBox show the address of
+# this unit. The program reads NEIGHBOR=off itself.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+until [ -e /sys/class/net/eth0 ]; do sleep 5; done
+exec nijika announce

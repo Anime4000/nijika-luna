@@ -9,7 +9,7 @@ import sys
 
 LENGTH = {'vendor': 4, 'model': 20, 'hwver': 14, 'swver1': 14, 'swver2': 14, 'label': 60, 'isp': 60}
 VALUES = {'type': ('sfu', 'hgu'), 'pots': ('0', '1', '2'), 'lan': ('1', '2', '3', '4'),
-          'unknown_me': ('0', '1'), 'tm_opt': ('0', '1', '2')}
+          'tm_opt': ('0', '1', '2')}
 
 
 def table(tsv):
@@ -43,7 +43,7 @@ def onts(tsv, out):
         f.write('/* made by tools/presets.py from presets/ont.tsv */\n')
         for r in rows:
             f.write('{{ {id}, "{name}", "{vendor}", "{model}", "{hwver}", "{swver1}", "{swver2}", '
-                    '{product}, {tm_opt}, {omcc}, {unknown_me}, {pots}, {hgu}, {lan}, "{label}", "{isp}" }},\n'
+                    '{product}, {tm_opt}, {omcc}, {pots}, {hgu}, {lan}, "{label}", "{isp}" }},\n'
                     .format(**{**r, 'hgu': int(r['type'] == 'hgu')}))
 
 

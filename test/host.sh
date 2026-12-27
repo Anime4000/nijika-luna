@@ -91,7 +91,8 @@ nijika() {
 		-fsanitize=address,undefined -fno-sanitize-recover=all -I"$t" -o "$t/nijika" src/nijika/*.c -lcrypt -lm &&
 		NIJIKA_TEST=--test-build ASAN_OPTIONS=detect_leaks=0 python3 test/nijika.py setarch -R "$t/omcid" -- setarch -R "$t/nijika" &&
 		NIJIKA_TEST=--test-build ASAN_OPTIONS=detect_leaks=0 python3 test/flash.py setarch -R "$t/nijika" &&
-		NIJIKA_TEST=--test-build ASAN_OPTIONS=detect_leaks=0 python3 test/logger.py setarch -R "$t/nijika"
+		NIJIKA_TEST=--test-build ASAN_OPTIONS=detect_leaks=0 python3 test/logger.py setarch -R "$t/nijika" &&
+		ASAN_OPTIONS=detect_leaks=0 python3 test/announce.py setarch -R "$t/nijika"
 }
 if out=$(nijika 2>&1); then echo "$out"; pass "nijika and webd"
 else echo "$out"; bad "nijika and webd"; fi
