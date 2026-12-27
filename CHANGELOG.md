@@ -3,8 +3,8 @@
 ## Unreleased
 
 - PPPoE discovery on an OLT that lets all VLANs pass and names none: `PPPOE_VLAN`, then 500, 400 and 209. CLI and web
-  pages say that all VLANs pass. Checked on the M110 from RAM: `nijika scan`, the web page, and the start script run by
-  hand, not in a boot.
+  pages say that all VLANs pass. Checked on the M110: `nijika scan` and the web page from RAM, and by itself
+  after a boot from slot 0, image `eab07fe`, 24 s after the start.
 - PPPoE discovery: the VLAN of a Half-Bridge that was turned off was `closed`, since its device `pon0.<VLAN>` stayed. The
   service removes it now. Checked on the M110: the server of the lab answers on VLAN 500, none on 209 and 400.
 - Checked on the M110, `42c5c78` started from RAM: O5 and the OMCI of the lab OLT with the HG8240H5, session at MTU 1500,
