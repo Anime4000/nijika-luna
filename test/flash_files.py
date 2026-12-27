@@ -47,7 +47,7 @@ def image(version='nijika-luna-test-000000-new-m110', kernel=None, rootfs=None, 
 
 
 # What the unit has as programs. NIJIKA is the command of the test
-SHIMS = {'flash_eraseall': 'n=$(stat -c %s "$1") && head -c "$n" /dev/zero | tr "\\0" "\\377" >"$1.x" && cat "$1.x" >"$1" && rm "$1.x"',
+SHIMS = {'flash_eraseall': 'i=0; while [ $i -lt 1000 ]; do i=$((i + 1)); printf "\\rErasing 4 Kibyte @ $i - 50% complete."; done; n=$(stat -c %s "$1") && head -c "$n" /dev/zero | tr "\\0" "\\377" >"$1.x" && cat "$1.x" >"$1" && rm "$1.x"',
          'nv': 'exec $NIJIKA -R "${0%/bin/nv}" nv "$@"'}
 
 

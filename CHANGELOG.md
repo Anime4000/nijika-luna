@@ -4,8 +4,7 @@
 
 - Web UI: System > Flash Layout with the partitions, both slots, "Switch to Slot N and Reboot" (one trial boot) and commit
   of the running slot. System > Firmware Update: upload, check, write to the slot that does not run. `nijika flash`,
-  `nijika flash update | switch | commit`, and `nv getenv`, `nv setenv sw_tryactive` as on the stock firmware. Not tested on a
-  unit yet.
+  `nijika flash update | switch | commit`, and `nv getenv`, `nv setenv sw_tryactive` as on the stock firmware.
 - Web UI: login page with username and password as in OpenWrt, credits below it, a shorter footer on the other pages.
   Only `root` can log in. The API wants `username` too, and `/api/session` tells the version before the login.
 - The version of an image is `nijika-r00-<date>-<commit>`. Its file is still `nijika-luna-test-<date>-<commit>-m110.image`.

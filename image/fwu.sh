@@ -115,8 +115,9 @@ write() { # write <member> <device>
 	esac
 }
 echo "fwu: erase slot $slot"
-flash_eraseall "$DEV/$kdev" || broken "$kdev: erase error"
-flash_eraseall "$DEV/$rdev" || broken "$rdev: erase error"
+# It writes a line for each 4 KB. Its errors are on stderr
+flash_eraseall "$DEV/$kdev" >/dev/null || broken "$kdev: erase error"
+flash_eraseall "$DEV/$rdev" >/dev/null || broken "$rdev: erase error"
 write rootfs "$rdev"
 write uImage "$kdev"
 
