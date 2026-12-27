@@ -185,7 +185,7 @@ static void module_json(struct out *o)
 		free(t);
 		return;
 	}
-	/* Some boards have the data in an EEPROM that only the host reaches. Here all of it is 0 then */
+	/* Nothing programmed */
 	for (i = 0; i < 96 && !a[i] && !d[i % 40]; i++)
 		;
 	if (i == 96) {
@@ -199,9 +199,9 @@ static void module_json(struct out *o)
 	text_key(o, "revision", a + 56, 4);
 	text_key(o, "serial", a + 68, 16);
 	text_key(o, "date", a + 84, 6);
-	put(o, "\"wavelength\":%d,\"rate\":%d,\"internal\":%s,\"flags\":%u,\"limits\":{", a[60] << 8 | a[61], a[12] * 100,
-	    a[92] & 0x20 ? "true" : "false", (unsigned int)(d[112] << 24 | d[113] << 16 | d[116] << 8 | d[117]));
-	/* High and low alarm, high and low warning. Their units are right with internal calibration only */
+	put(o, "\"wavelength\":%d,\"rate\":%d,\"external\":%s,\"flags\":%u,\"limits\":{", a[60] << 8 | a[61], a[12] * 100,
+	    a[92] & 0x10 ? "true" : "false", (unsigned int)(d[112] << 24 | d[113] << 16 | d[116] << 8 | d[117]));
+	/* High and low alarm, high and low warning. Their units are not right with external calibration */
 	for (i = 0; i < 5; i++) {
 		put(o, "%s\"%s\":[", i ? "," : "", kinds[i].name);
 		for (k = 0; k < 4; k++) {

@@ -101,11 +101,13 @@ static const char *state(void) { static char b[32]; param_state->get(b, NULL); b
 
 int main(void)
 {
-	u8 sum = 0;
+	u8 sum = 0, whole[2][256];
 	int i;
 
 	for (i = 0; i < 512; i++)
 		module[i / 256][i % 256] = (u8)(i * 7 + 3);
+	for (module[0][63] = 0, i = 0; i < 63; i++)
+		module[0][63] += module[0][i];
 	module[0][93] = 0xf8;		/* offers a control by the host */
 	for (module[0][95] = 0, i = 64; i < 95; i++)
 		module[0][95] += module[0][i];
@@ -114,7 +116,15 @@ int main(void)
 
 	/* Before the PON has started the module it does not answer */
 	CHECK(!param_on->set("1\n", NULL) && work() == 0 && !strcmp(state(), "waiting") && !host_reads());
+	/* Then it does, with zeros but for the live values, and the limits of A2h can be the last to come */
 	answers = true;
+	memcpy(whole, module, sizeof(whole));
+	memset(module[0], 0, 256);
+	memset(module[1], 0, 96);
+	CHECK(work() == 3 * HZ && !strcmp(state(), "waiting") && !host_reads());
+	memcpy(module[0], whole[0], 256);
+	CHECK(work() == 3 * HZ && !strcmp(state(), "waiting") && !host_reads());
+	memcpy(module, whole, sizeof(whole));
 	CHECK(work() == 3 * HZ && !strcmp(state(), "on") && host_reads() && !writes_on);
 	CHECK((slave & ~1u) == 6 && pin_mode == (0x01026040 | BIT(23)) && pins == 0x00082001);
 	for (i = 0; i < 512; i++)
@@ -152,6 +162,17 @@ int main(void)
 	CHECK(!param_on->set("0", NULL) && !host_reads() && pins == 0x08082001 && pin_mode == 0x01026040 && slave == 6);
 	work();
 	CHECK(eeprom_work.wait < 0 && !strcmp(state(), "off"));
+
+	/* A checksum that is never right: the host gets the data all the same, later */
+	answers = true;
+	module[0][5] ^= 1;
+	param_on->set("1", NULL);
+	for (i = 0; strcmp(state(), "on") && i < 20; i++)
+		work();
+	CHECK(i == 5 && host_reads() && sram[5] == module[0][5] && strstr(klog, "no valid checksum"));
+	param_on->set("0", NULL);
+	work();
+	module[0][5] ^= 1;
 
 	/* A memory that does not keep a byte, and a module that never answers: the host sees nothing */
 	answers = broken = true;

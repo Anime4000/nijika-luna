@@ -166,7 +166,7 @@ check('hood: what the OLT asked', h['omci']['requests'] == 355 and h['omci']['fa
       {c['answer'] for c in h['omci']['classes']} == {'known', 'fake'} and [c['class'] for c in h['omci']['classes'] if c['answer'] == 'fake'] == [1024], h['omci'])
 m = h['module']
 check('hood: the module and its limits', m['vendor'] == 'EXAMPLE OPTICS' and m['limits']['temperature_mc'] == [95000, -45000, 90000, -40000] and m['limits']['supply_uv'][2:] == [3500000, 3100000] and
-      m['limits']['rx_nw'][3] == 1600 and m['internal'], m)
+      m['limits']['rx_nw'][3] == 1600 and not m['external'], m)
 with open(R + '/proc/nijika_module', encoding='ascii') as f:
     kept = f.read()
 with open(R + '/proc/nijika_module', 'w', encoding='ascii') as f:

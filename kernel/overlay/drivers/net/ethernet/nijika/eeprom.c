@@ -48,6 +48,8 @@
 #define CC_EXT		95		/* checksum of A0h 64 to 94 */
 #define PAGE_SELECT	127
 #define TRIES		20		/* each 3 s: the PON starts the module within a few */
+#define TRIES_DATA	5		/* of them for a module that answers and has no valid data yet */
+#define CC_BASE		63		/* checksum of A0h 0 to 62 */
 #define USER_FIRST	128
 #define USER_LAST	247
 
@@ -132,7 +134,22 @@ static void adjust(void)
 		memset(image + A2(128), 0, 128);
 }
 
-/* -EAGAIN: the module does not answer yet */
+/* The laser driver answers on the bus before it has loaded its own memory: all of A0h and the limits of A2h
+ * read as 0 for some seconds after a start.
+ */
+static bool loaded(void)
+{
+	unsigned int i;
+	u8 sum = 0, limits = 0;
+
+	for (i = 0; i < CC_BASE; i++)
+		sum += image[i];
+	for (i = 0; i < 40; i++)
+		limits |= image[A2(i)];
+	return image[0] && sum == image[CC_BASE] && limits;
+}
+
+/* -EAGAIN: the module does not answer yet, or not with its data */
 static int start(void)
 {
 	unsigned int i, b;
@@ -141,6 +158,11 @@ static int start(void)
 	if (nj_i2c_read_bytes(NJ_I2C_SEL_A0, 0, image, 256) ||
 	    nj_i2c_read_bytes(NJ_I2C_SEL_A2, 0, image + 256, 256) || read_live(image + A2(LIVE)))
 		return -EAGAIN;
+	if (!loaded()) {
+		if (tries + 1 < TRIES_DATA)
+			return -EAGAIN;
+		pr_warn("nijika-eeprom: the data of the module has no valid checksum\n");
+	}
 	adjust();
 	for (i = 0; i < sizeof(image); i++)
 		if (memory_write(i, image[i]))

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: the host got an EEPROM of zeros. The module was read 2.7 s after the start, before it had loaded its data. The driver waits for a valid checksum now.
 - Under the Hood: a module without data says so, and the light has the limits of class B+ then.
 - NTP: a try each 15 s in the first 5 minutes. With the Half-Bridge the way is there after half a minute only.
 - System > Time / NTP: NTP client, on by default, and the time zone. The first step of the clock moves the times of the leases and of the IPv6 prefix with it.
