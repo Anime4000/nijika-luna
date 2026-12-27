@@ -269,6 +269,11 @@ M110, 2026-12-27, a test kernel from the RAM, a router at 2.5 Gbit/s with bursts
 - Bursts of 704 packets of 100 or 500 bytes lose the same as before, 50 to 60 percent.
 - `switch.c` sets 256 more in all six after the recorded start, and again after that of the GPON MAC, which writes
   0x2311c and 0x23120.
+- The driver with these values, the same unit, kernel from the RAM: of bursts of 132 packets none is lost, of 200 14
+  percent, of 352 29. All six read back.
+- `HOST_PAUSE=on` lets the host port send PAUSE (0x198 bit 6 goes on, the link stays). With the USB adapter of the
+  lab the loss is the same with it. The adapter shows PAUSE as off also after `ethtool -A`, and a media converter is
+  between. So it is not known if the switch sends a PAUSE frame, nor if one arrives.
 
 This corrects "Rate" above for bursts: they get lost in the ONU.
 

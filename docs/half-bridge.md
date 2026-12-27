@@ -44,6 +44,7 @@ that a password is set, never the password.
 | `PPPOE_MTU` | `1492`: do not ask for 1500 | in `pppoe` |
 | `HALF_BRIDGE_IPV6` | `off`: no IPv6, see `half-bridge-ipv6.md` | in `pppoe` and `dhcp6c` |
 | `OFFLOAD` | `off`: the CPU routes. Else the switch does, with 1500 and with 1492 bytes | in `offload` |
+| `HOST_PAUSE` | `on`: a full switch asks the host to wait. Not only for this role. No effect in the lab, `hw/bridge.md`, "Bursts up" | in `rcS` |
 | `HALF_BRIDGE_DNS` | name servers for the router. Empty: those of the ISP | in `halfbridge` |
 
 **PPPoE scan, not built.** A small C program sends a PADI on each VLAN that the OLT set up, waits for
