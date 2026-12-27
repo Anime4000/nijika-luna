@@ -5,7 +5,7 @@
 - **First run on the line of an ISP**, Unifi, M110, r113, 2026-12-28: O5 5.4 s after light, 593 requests of the OLT answered and none refused,
   5 T-CONTs, encrypted GEM ports, PPPoE with MTU 1492, IPv6 /56, 2055 Mbit/s down and 1013 up in the speed test of the user.
 - Fixed, checked on that line with r117 (VLAN 400): with hardware forwarding on, a broadcast with the tag of another VLAN left on the GEM port of the session, so
-  DHCP on VLAN 209 and 400 had no answer.
+  DHCP on VLAN 209 and 400 had no answer. VLAN 209 has none with r117 either, the reason is open (`docs/hw/QUESTIONS.md`, Q4).
 - `VLAN_PBIT`, System > Advanced: the P-bit of a VLAN on its way up, for telephones and adapters that send none. The DHCP server
   of Unifi on VLAN 400 answers with P-bit 0 and with 4.
 - PPPoE: when the line is back after a break, the server is asked at once, and without an answer the session starts again. Before, it took up
