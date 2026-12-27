@@ -50,9 +50,9 @@ that a password is set, never the password.
 | `HOST_PAUSE` | `on`: a full switch asks the host to wait. Not only for this role. No effect in the lab, `hw/bridge.md`, "Bursts up" | in `rcS` |
 | `HALF_BRIDGE_DNS` | name servers for the router. Empty: those of the ISP | in `halfbridge` |
 
-**PPPoE scan, not built.** A small C program sends a PADI on each VLAN that the OLT set up, waits for
-PADO, and gives the VLAN with the name of the server. No login is needed. The VLAN field of the page is
-then a menu with a hint: `500 - PPPoE found (<name>)`. The unit opens one VLAN at a time to its CPU, so
+**PPPoE scan**, `nijika scan`, checked on the M110. It sends a PADI on each VLAN that the OLT set up, waits for
+PADO, and gives the VLAN with the name of the server. No login is needed. The page shows the
+name beside the VLAN field. The unit opens one VLAN at a time to its CPU, so
 the scan goes through them one after the other, and it does not run while a session is up. The name comes
 from the ISP network, so the page writes it as text only.
 

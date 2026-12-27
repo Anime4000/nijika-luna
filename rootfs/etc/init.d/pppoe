@@ -10,7 +10,13 @@ value() { sed -n "s/^$1=//p" $conf 2>/dev/null | head -n 1; }
 stop() { log "$*"; exec sleep 3600; }
 
 until [ -S /dev/log ]; do sleep 1; done
-[ "$(value HALF_BRIDGE)" = on ] || exec sleep 3600
+if [ "$(value HALF_BRIDGE)" != on ]; then
+	# The PPPoE discovery makes a device for each VLAN, and one VLAN can have only one
+	for d in /sys/class/net/pon0.*; do
+		[ ! -e "$d" ] || ip link del "${d##*/}"
+	done
+	exec sleep 3600
+fi
 vlan=$(value PPPOE_VLAN)
 case $vlan in ''|*[!0-9]*) stop "PPPOE_VLAN is not set" ;; esac
 user=$(value PPPOE_USER)

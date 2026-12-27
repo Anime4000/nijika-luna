@@ -125,8 +125,9 @@ high byte once more. When it differs, read the value again.
 
 ## EEPROM for the host
 
-Status `odi`: ODI OSS, commit `6aa82124`, `odi_sfp_mirror.h`, measured there on boards v06 and v08. Not checked on a
-unit with this firmware. The driver is `eeprom.c`.
+Status `odi`: ODI OSS, commit `6aa82124`, `odi_sfp_mirror.h`, measured there on boards v06 and v08. The driver is `eeprom.c`.
+On the M110, `42c5c78` from RAM, 2026-12-27, the memory kept all 512 bytes, and the driver turned the slave on again
+after the start of the PON. Not checked: whether a host reads it. The media converter of the lab shows no EEPROM.
 
 The SoC has an I2C slave for the edge pins of the module. It answers the host at 0x50 (A0h) and 0x51 (A2h) from a memory
 of 512 bytes: A0h at 0 to 255, A2h at 256 to 511. A board v08 has the pins there. On a board v06 the host reads a
@@ -308,9 +309,14 @@ second, and it keeps 64-bit sums.
 | Place | Content |
 |---|---|
 | 0x701180 to 0x7011c8 | downstream: errors, FEC, PLOAM, bandwidth map, GEM. 0x701180 is the BIP count for the REI message |
-| 0x7011bc | idle GEM frames of 5 bytes, all ONUs. With the superframe counter it gives the load of the PON. `odi`, not checked on a unit |
+| 0x7011bc | idle GEM frames of 5 bytes, all ONUs. With the superframe counter it gives the load of the PON. `verified`, see below |
 | 0x704064 number, 0x704068 value | downstream GEM, 0 to 6. 6 is OMCI |
 | 0x705140 number, 0x705148 value | upstream, 0 to 4: bursts and PLOAM, reports and GEM frames, PLOAM of the software, PLOAM of the MAC, bytes |
+
+Load of the PON, `verified` on the M110, `42c5c78` started from RAM, 2026-12-27: 200,888 UDP packets of 1428 bytes to the
+PPPoE address are 293.9 MB on the fibre with PPPoE, Ethernet, VLAN, FCS and GEM header. `38880 - 5 x idle / frames`
+gave the same 293.9 MB, after 40 bytes for each frame that an empty PON has too. No FEC on this PON, so the 2448 bytes
+for FEC are not checked.
 
 ## States
 

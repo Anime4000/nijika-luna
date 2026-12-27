@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+- PPPoE discovery: the VLAN of a Half-Bridge that was turned off was `closed`, since its device `pon0.<VLAN>` stayed. The
+  service removes it now. Checked on the M110: the server of the lab answers on VLAN 500, none on 209 and 400.
+- Checked on the M110, `42c5c78` started from RAM: O5 and the OMCI of the lab OLT with the HG8240H5, session at MTU 1500,
+  web pages with the values of the CLI, load of the shared PON against a known traffic. Not checked: whether a host
+  reads the EEPROM, an OLT of Huawei with the private classes, the extended messages. **Known gap:** with an OLT that lets
+  all VLANs pass there is no list of VLANs, and the discovery does not start.
 - Web UI: text of 13 px as in the OpenWrt theme Footstrap, the light both ways on VLAN Status, OMCI Topology without
   a scroll bar of its own, tabs on the notice page. New pages: Status > PPPoE Half-Bridge with the leases and
-  prefixes, GPON > ONT Authentication. None of this list is tested on a unit yet.
+  prefixes, GPON > ONT Authentication.
 - ONT identity: 68 ONTs, 58 of them from Peter-PON, or `custom` with own values. **The default is the
   HG8240H5 now, before the HG8240H.** A unit without `ONT_PRESET` reports another model after the update.
 - `omcid`: the private OMCI classes of Huawei, ZTE and Skyworth, from Peter-PON. Phone ports with their VoIP classes.
