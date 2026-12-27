@@ -6,6 +6,8 @@
   class gets its real answer, and what was answered counts for the MIB data sync. The log says "class not known".
 - System > Advanced: OMCI Fake OK, OLT type (`OMCI_OLT`), another forward operation for a VLAN filter of the OLT (`OMCI_FWDOP`, class 84),
   OMCI reboot, MNDP and LLDP. These and the UNI settings have an effect without a reboot, the OLT type not.
+  Checked on the M110, `91d621e` from RAM: MNDP at the start, after a new address and on request, also with the Half-Bridge on; forward
+  operation without a new session. Not checked: WinBox, a switch with LLDP, an OLT that sends a class that is not known.
 - MNDP and LLDP on the LAN port, `NEIGHBOR`, on by default: WinBox, `/ip neighbor` of a MikroTik and any switch with LLDP show the IP
   address of the unit, also when it is in another subnet. At once after a change of the address, and as an answer to a request. Never on the
   PON, and with no serial number or account. From rtl9601-nijika-luna.
