@@ -105,11 +105,14 @@ Registers in `gpon.md`, "Upstream queues", and:
 | Offset | Register | Status |
 |---|---|---|
 | 0xf020e0, 0xf020e8 | upstream buffer of the PON in the RAM: 8192 pages of 128 bytes, 1 MB | `owrt` |
-| 0xf020ec | pages of it in use | `owrt` |
+| 0xf020e0 | pages at which it is full: RAM 28:16 (8024), on the chip 12:0 (126) | `owrt`, read there |
+| 0xf020ec | pages in use: RAM 28:16, on the chip 12:0 | `verified`, see "Bursts up" |
 | 0xf02450 | pages of all flows at which all stop | `owrt` |
 | 0x2d038 + 4 x (8 x port + queue) | most pages that a queue of a port had, bits 25:16 | `odi` |
 | 0x230dc, 0x230e4 | pages of the switch in use at which it stops taking frames, on 25:16 or 9:0, off beside it. For ports with and without PAUSE | `odi`, read there |
 | 0x230ec, 0x230f4 | the same for each port | `odi`, read there |
+| 0x230e0, 0x230e8 | on 0x1e6, off 0x1d7: **the limit that bursts up meet first** | `verified` |
+| 0x2311c, 0x23120 | on 0x230 and 0x216, off 0x224 and 0x207. Above the ones before, no effect alone | read there |
 | 0x2d8b8 | second rate of the host port, bits 18:0. Bit 19: "full 2.5G". Start value 0x3ffff. 0x46500 changes nothing, bit 19 makes the download worse, see "Rate" | `odi`, tried |
 | 0x20010 | rate limit of what comes in at the host port, bits 20:2 in 8 kbit/s, bit 1 with PAUSE | `odi` |
 
@@ -239,6 +242,34 @@ from the OLT and 2488 Mbit/s to it. Logs: `log/iperf-20261227/`.
 - The CPU of the ONU is 1 to 2 percent busy: the switch forwards alone. No error of the PON in any
   test but a few bits of BIP.
 - iperf3 with both directions at once and with UDP down gave no result: the PC side ended it.
+
+## Bursts up
+
+M110, 2026-12-27, a test kernel from the RAM, a router at 2.5 Gbit/s with bursts of UDP packets of 1500 bytes.
+
+- A page of the switch has 128 bytes, such a packet takes 12. The queue of the PON port (0x2d038, port 2, queue 0)
+  had at most 540 pages, 45 packets, and then the switch dropped. The 240 pages of the limit for each port do not
+  hold it back.
+- The switch gives about 1.3 Gbit/s to the buffer of the PON in the RAM. That one had at most 332 of 8024 pages in a
+  burst of 704 packets. So the rest waits in the switch. What sets this rate is not known. 0xf02458 does not.
+- 0x230e0 and 0x230e8 higher, with the other four limits (0x230dc, 0x230e4, 0x2311c, 0x23120) higher by the same:
+
+| Pages more | Lost of bursts of 132 | Lost of 200 | Most pages in use |
+|---|---|---|---|
+| 0 | 13.6 percent | - | 540 |
+| 64 | 9.4 | 22.3 | 600 |
+| 128 | 5.3 | 19.5 | 660 |
+| 256 | 0 | 14.3 | 792 |
+| 448 | 0 | 6.5 | 984 |
+
+- TCP with 4 connections, 3 times each, upload held at 400 Mbit/s beside a download from a Windows PC: with 256 more,
+  857 packets sent again and 533 Mbit/s down, before 1317 and 414.
+- With one direction alone the rates stay: 1178 up and 2054 down. With 448 more, a full upload has a delay of 3.7 ms
+  and not 1.8, and the download was 1991. So 256 is the better value.
+- Bursts of 704 packets of 100 or 500 bytes lose the same as before, 50 to 60 percent.
+- The driver does not set this yet.
+
+This corrects "Rate" above for bursts: they get lost in the ONU.
 
 ## Open, to check on a unit
 

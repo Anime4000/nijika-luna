@@ -344,9 +344,8 @@ that takes 0.53 of the rate. Nothing comes late or out of order.
 | Received by the host port of the unit | 371 |
 | Behind the OLT, at the switch | 231 |
 
-Nothing gets lost after that switch port. So the loss is in the unit or in the OLT stick, most likely where 2.5
-Gbit/s go into the fibre. The buffer for the fibre has 1 MB (`hw/bridge.md`), so it is not that one that is full.
-**Open:** which buffer it is. `hw/bridge.md` puts the loss of an earlier test behind the OLT, which does not fit this.
+Nothing gets lost after that switch port. The loss is in the switch of the unit, whose queue to the PON is full. A
+higher limit takes a third of the loss away, `hw/bridge.md`, "Bursts up". The driver does not set it yet.
 
 Both router tests give the prefix back at the end, with `tools/release6.py`. One run had no IPv6 because the test
 before it still had the prefix.
