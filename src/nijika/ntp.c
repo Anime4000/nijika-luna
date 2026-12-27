@@ -32,7 +32,7 @@
 #define EARLIEST 1767225600LL	/* 2026: a server that says less is wrong */
 #define LATEST 4102444800LL	/* 2100 */
 #define PORT 51123		/* our side, for the rule of the firewall */
-enum { ROUND = 1800, RETRY_FIRST = 15, RETRY_LAST = 300 };
+enum { ROUND = 1800, RETRY = 15, RETRY_LAST = 300, START = 300 };	/* s. START: the time in which a way can still come up */
 
 static volatile sig_atomic_t stop;
 static void on_signal(int s) { (void)s; stop = 1; }
@@ -236,7 +236,7 @@ int ntp_main(void)
 {
 	static const char *const open_way[] = { "/usr/libexec/nijika/ntp-open", NULL };
 	struct sigaction sa = { .sa_handler = on_signal };
-	int wait = RETRY_FIRST;
+	int wait = RETRY;
 	bool said = false;
 
 	sigaction(SIGTERM, &sa, NULL);
@@ -261,13 +261,9 @@ int ntp_main(void)
 			free(s);
 		}
 		said = !good;	/* one line for a fault, not one for each try */
-		wait = good ? ROUND : wait >= RETRY_LAST || wait == ROUND ? RETRY_LAST : wait * 2;
-		if (good)
-			for (int i = 0; i < ROUND && !stop; i++)
-				sleep(1);
-		else
-			for (int i = 0; i < wait && !stop; i++)
-				sleep(1);
+		wait = good ? ROUND : uptime() < START ? RETRY : wait == ROUND || wait * 2 > RETRY_LAST ? RETRY_LAST : wait * 2;
+		for (int i = 0; i < wait && !stop; i++)
+			sleep(1);
 	}
 	return 0;
 }

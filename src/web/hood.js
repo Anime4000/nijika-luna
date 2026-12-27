@@ -86,25 +86,28 @@ function frame(half, b, vlan, vids) {
 /* ---- the data of each part: st status, h hood, j vlans, x values between two answers */
 const table = (heads, lines) => el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, heads.map(t => el('th', {}, t))), lines.map(l => el('tr', {}, l.map(c => c && c.cell ? el('td', { class: c.kind }, c.cell) : el('td', {}, c ?? '-'))))));
 
+/* G.984.2 class B+, when the module names no limits: [high, low] of the light */
+const CLASS = { 'Rx Power': [-8, -27], 'Tx Power': [5, 0.5] };
+
 function limits(st, m) {
   const p = st.pon, f = (v, d, u) => v == null ? '-' : `${v.toFixed(d)} ${u}`;
-  const list = [['Rx Power', p.rx_dbm, m?.limits.rx_nw.map(dbm), 2, 'dBm'], ['Tx Power', p.tx_dbm, m?.limits.tx_nw.map(dbm), 2, 'dBm'], ['Laser Bias', p.bias_ua == null ? null : p.bias_ua / 1000, m?.limits.bias_ua.map(v => v / 1000), 1, 'mA'],
-    ['Supply Voltage', p.supply_uv == null ? null : p.supply_uv / 1e6, m?.limits.supply_uv.map(v => v / 1e6), 2, 'V'], ['Temperature', p.temperature_mc == null ? null : p.temperature_mc / 1000, m?.limits.temperature_mc.map(v => v / 1000), 1, '\u00b0C']];
+  const list = [['Rx Power', p.rx_dbm, m?.limits?.rx_nw.map(dbm), 2, 'dBm'], ['Tx Power', p.tx_dbm, m?.limits?.tx_nw.map(dbm), 2, 'dBm'], ['Laser Bias', p.bias_ua == null ? null : p.bias_ua / 1000, m?.limits?.bias_ua.map(v => v / 1000), 1, 'mA'],
+    ['Supply Voltage', p.supply_uv == null ? null : p.supply_uv / 1e6, m?.limits?.supply_uv.map(v => v / 1e6), 2, 'V'], ['Temperature', p.temperature_mc == null ? null : p.temperature_mc / 1000, m?.limits?.temperature_mc.map(v => v / 1000), 1, '\u00b0C']];
   return table(['Parameter', 'Value', 'State', 'Warning Range', 'Alarm Range'], list.map(([name, v, l, d, u]) => {
     /* All zero, or low above high: the module has none */
-    const has = l && l[0] != null && l[2] != null && l[0] > (l[1] ?? -Infinity), out = (a, b) => v != null && (v > a || (b != null && v < b));
-    const state = v == null ? ['-', ''] : !has ? ['-', ''] : out(l[0], l[1]) ? ['Alarm', 'bad'] : out(l[2], l[3]) ? ['Warning', 'warn'] : ['Normal', 'good'];
+    const has = l && l[0] != null && l[2] != null && l[0] > (l[1] ?? -Infinity), std = !has && CLASS[name], out = (a, b) => v != null && (v > a || (b != null && v < b));
+    const state = v == null || (!has && !std) ? ['-', ''] : std ? out(...std) ? ['Alarm', 'bad'] : ['Normal', 'good'] : out(l[0], l[1]) ? ['Alarm', 'bad'] : out(l[2], l[3]) ? ['Warning', 'warn'] : ['Normal', 'good'];
     const range = (low, high) => has ? `${f(low, d, '').trim()} to ${f(high, d, u)}` : '-';
-    return [name, f(v, d, u), { cell: state[0], kind: state[1] }, has && range(l[3], l[2]), has && range(l[1], l[0])];
+    return [name, f(v, d, u), { cell: state[0], kind: state[1] }, has && range(l[3], l[2]), has ? range(l[1], l[0]) : std ? `${std[1]} to ${std[0]} ${u} (class B+)` : null];
   }));
 }
 
 const DETAILS = {
   olt: ['OLT', ({ st, j }) => [rows([['Vendor', j.olt ? vendor(j.olt) : null], ['VLAN', j.vlans.map(v => v.vid).join(', ') || (j.all_pass ? 'Any' : null)], ['ONU ID', st.pon.onu_id], ['PPPoE AC', [...new Set(j.scan.results.filter(r => r.name).map(r => `${r.name} (VLAN ${r.vid})`))].join(', ') || null]]),
     links(['vlan', 'VLAN Status'], ['topology', 'OMCI Topology'])]],
-  optics: ['BOSA / Optics', ({ st, h }) => [limits(st, h.module), rows([['Class', 'B+, Rx -27 to -8 dBm'], ['Wavelength', `Rx 1490 nm, Tx ${h.module?.wavelength || 1310} nm`], ['Laser Driver', DRIVER[h.pon.laser_driver] || h.pon.laser_driver], ['Laser', h.pon.laser ? 'On' : 'Off'],
+  optics: ['BOSA / Optics', ({ st, h: { pon, module } }) => { const h = { pon, module: module?.blank ? null : module }; return [limits(st, h.module), rows([['Class', 'B+, Rx -27 to -8 dBm'], ['Wavelength', `Rx 1490 nm, Tx ${h.module?.wavelength || 1310} nm`], ['Laser Driver', DRIVER[h.pon.laser_driver] || h.pon.laser_driver], ['Laser', h.pon.laser ? 'On' : 'Off'],
       h.module && ['Module Vendor', h.module.vendor], h.module && ['Part Number', h.module.part], h.module && ['Revision', h.module.revision], h.module && ['Serial Number', h.module.serial], h.module && ['Date Code', h.module.date]]),
-    h.module ? !h.module.internal && el('p', { class: 'mute' }, 'External calibration: the ranges are raw values.') : el('p', { class: 'mute' }, 'Module EEPROM not available.')]],
+    h.module ? !h.module.internal && el('p', { class: 'mute' }, 'External calibration: the ranges are raw values.') : el('p', { class: 'mute' }, module?.blank ? 'The EEPROM of the module that the device can read is blank. The host may read another one.' : 'Module EEPROM not available.')]; }],
   ploam: ['GPON MAC / PLOAM', ({ st, h }) => [rows([['ONU State', `${st.pon.state} (${STATES[st.pon.state] || '-'})`, st.pon.state === 'O5' ? 'good' : 'bad'], ['Time in State', time(st.pon.state_seconds)], ['ONU ID', st.pon.onu_id], ['Alloc-ID', h.pon.alloc_ids],
       ['Equalization Delay', h.pon.delay_bits == null ? null : `${num(h.pon.delay_bits)} bit (${(h.pon.delay_bits / 1244.16).toFixed(1)} \u00b5s)`], ['PLOAM Rx / Tx', `${num(h.pon.ploam_received)} / ${num(h.pon.ploam_sent)}`], ['PLOAM Not Sent', num(h.pon.ploam_not_sent)],
       ['Deactivated by OLT', num(h.pon.deactivated)], ['TO1 / TO2 Expired', `${num(h.pon.to1)} / ${num(h.pon.to2)}`], ['REI Sent', num(h.pon.rei)]]),

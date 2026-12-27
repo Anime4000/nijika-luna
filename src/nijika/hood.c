@@ -185,7 +185,15 @@ static void module_json(struct out *o)
 		free(t);
 		return;
 	}
-	put(o, "\"module\":{");
+	/* Some boards have the data in an EEPROM that only the host reaches. Here all of it is 0 then */
+	for (i = 0; i < 96 && !a[i] && !d[i % 40]; i++)
+		;
+	if (i == 96) {
+		put(o, "\"module\":{\"blank\":true}");
+		free(t);
+		return;
+	}
+	put(o, "\"module\":{\"blank\":false,");
 	text_key(o, "vendor", a + 20, 16);
 	text_key(o, "part", a + 40, 16);
 	text_key(o, "revision", a + 56, 4);

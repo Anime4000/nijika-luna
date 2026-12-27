@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Under the Hood: a module without data says so, and the light has the limits of class B+ then.
+- NTP: a try each 15 s in the first 5 minutes. With the Half-Bridge the way is there after half a minute only.
 - System > Time / NTP: NTP client, on by default, and the time zone. The first step of the clock moves the times of the leases and of the IPv6 prefix with it.
   With the Half-Bridge on the router is the last server to ask.
 - Network > Route: default gateway, DNS servers and static routes of the device itself.

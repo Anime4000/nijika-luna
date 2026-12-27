@@ -142,6 +142,8 @@ fixed EEPROM, and the slave has no effect.
 | 0x48 | bit 27 clear: pin 27 is no GPIO. The start of the PON sets it, so the driver clears it again |
 
 Order: write all 512 bytes, read them back, protect them, then 0x2ac, 0x23018 and 0x48. Off in the other order.
+On an M110 the module that the SoC reaches had only zeros in A0h and in the limits of A2h, and the live values from 96 on were right (r123, 2026-12-28).
+The router read another EEPROM at the same time, with a vendor name. So that board has its own for the host.
 The driver copies A2h 96 to 119 each second. The host can write A2h 128 to 247, which nothing reads. A0h byte 93
 offers no control by the host.
 

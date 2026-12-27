@@ -167,6 +167,13 @@ check('hood: what the OLT asked', h['omci']['requests'] == 355 and h['omci']['fa
 m = h['module']
 check('hood: the module and its limits', m['vendor'] == 'EXAMPLE OPTICS' and m['limits']['temperature_mc'] == [95000, -45000, 90000, -40000] and m['limits']['supply_uv'][2:] == [3500000, 3100000] and
       m['limits']['rx_nw'][3] == 1600 and m['internal'], m)
+with open(R + '/proc/nijika_module', encoding='ascii') as f:
+    kept = f.read()
+with open(R + '/proc/nijika_module', 'w', encoding='ascii') as f:
+    f.write('a0 ' + '00' * 256 + '\na2 ' + '00' * 96 + '1dd27e95' + '00' * 156 + '\n')
+check('hood: a blank module is no data', json.loads(cli('json', 'hood'))['module'] == {'blank': True}, json.loads(cli('json', 'hood'))['module'])
+with open(R + '/proc/nijika_module', 'w', encoding='ascii') as f:
+    f.write(kept)
 check('hood: the drivers, and no identity', h['bridge']['queues'][5] == [5, 2, 0] and ['nijika-gpon', 5514] in h['irqs'] and h['pon']['laser_driver'] == '0x6a' and not {'serial', 'password'} & set(h['pon']), h['pon'])
 for f in ('proc/nijika_module', 'proc/nijika_bridge', 'proc/interrupts', 'var/run/omcid.stats'):
     with open(f'{R}/{f}', 'rb') as x:
