@@ -11,7 +11,7 @@ static int usage(void)
 	puts("Usage: nijika <command> [argument]\n\n"
 	     "  status              Show device, PON, LAN port and Half-Bridge status\n"
 	     "  vlan                Show VLANs provisioned by the OLT\n"
-	     "  scan                PPPoE discovery on each VLAN (Half-Bridge disabled)\n"
+	     "  scan                PPPoE discovery on each VLAN, the session stays up\n"
 	     "  log                 Show the PON Logger\n"
 	     "  report              Show the PON report, personal data masked\n"
 	     "  ont [preset]        Show or set the ONT preset\n"

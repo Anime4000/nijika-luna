@@ -72,7 +72,6 @@ void vlans_json(struct out *o);
 void vlans_print(void);
 
 /* ---- scan.c ---- */
-const char *scan_refused(void);		/* NULL: it may run */
 int scan_run(bool once);		/* once: waits for the VLANs of the OLT first */
 bool scan_running(void);
 void scan_json(struct out *o);

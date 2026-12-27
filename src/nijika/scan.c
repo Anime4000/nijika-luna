@@ -3,8 +3,8 @@
  * Looks for a PPPoE server on each VLAN that the OLT set up: a PADI goes out, and the answer PADO
  * has the name of the server (RFC 2516). No login.
  *
- * Only one VLAN of the fibre goes to the CPU. The scan borrows that from the Half-Bridge, so it
- * does not run while the Half-Bridge is on.
+ * One VLAN after the other is opened to the CPU, for discovery only, beside the one of the session.
+ * That one is searched on its own device. The session and the bridge stay as they are.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -73,13 +73,15 @@ bool pado_parse(const unsigned char *p, size_t n, const unsigned char *uniq, cha
 	return ours;
 }
 
-const char *scan_refused(void)
+/* The VLAN of the session of this unit: its device is there, and stays. 0: none */
+static unsigned int session_vlan(void)
 {
-	char v[16];
+	char v[16], dev[40];
 
-	if (setting_get("HALF_BRIDGE", v, sizeof(v)) && !strcmp(v, "on"))
-		return "PPPoE Half-Bridge is enabled";
-	return NULL;
+	if (!setting_get("HALF_BRIDGE", v, sizeof(v)) || strcmp(v, "on") || !setting_get("PPPOE_VLAN", v, sizeof(v)))
+		return 0;
+	snprintf(dev, sizeof(dev), "/sys/class/net/pon0.%u", (unsigned int)atoi(v));
+	return access(in_root(dev), F_OK) ? 0 : (unsigned int)atoi(v);
 }
 
 bool scan_running(void)
@@ -123,7 +125,7 @@ static bool open_vlan(unsigned int vid, char *dev, size_t room)
 	hup();
 	for (i = 0; i < 25 && !stop; i++) {
 		char *p = read_file("/proc/nijika_pon0", 512), v[16];
-		bool there = line_value(p, "vlan", ' ', v, sizeof(v)) && (unsigned int)atoi(v) == vid;
+		bool there = line_value(p, "scan", ' ', v, sizeof(v)) && (unsigned int)atoi(v) == vid;
 
 		free(p);
 		if (there)
@@ -216,16 +218,11 @@ static int wait_vlans(uint16_t *v, int room)
 int scan_run(bool once)
 {
 	struct sigaction sa = { .sa_handler = on_signal };
-	const char *no = scan_refused();
 	struct out o = { 0 };
 	uint16_t v[64];
 	char dev[16];
 	int n, i, found, lock;
 
-	if (no) {
-		fprintf(stderr, "discovery not available: %s\n", no);
-		return 1;
-	}
 	sigaction(SIGTERM, &sa, NULL);
 	sigaction(SIGINT, &sa, NULL);
 	lock = open(in_root(LOCK), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
@@ -239,7 +236,14 @@ int scan_run(bool once)
 		return 1;
 	}
 	put(&o, "time %lld\n", uptime());
-	for (i = 0; i < n && !stop && !scan_refused(); i++) {
+	for (i = 0; i < n && !stop; i++) {
+		if (v[i] == session_vlan()) {	/* discovery goes beside the session, on its own device */
+			snprintf(dev, sizeof(dev), "pon0.%u", v[i]);
+			found = ask(dev, v[i], &o);
+			if (found <= 0)
+				put(&o, "%u %s\n", v[i], found ? "closed" : "none");
+			continue;
+		}
 		if (!open_vlan(v[i], dev, sizeof(dev))) {
 			put(&o, "%u closed\n", v[i]);
 		} else {
@@ -249,7 +253,7 @@ int scan_run(bool once)
 		}
 		close_vlan(dev);
 	}
-	/* Back to the VLAN of the settings, also after a signal */
+	/* Closed again, also after a signal */
 	unlink(in_root(BORROW));
 	hup();
 	if (!o.failed)
@@ -262,13 +266,11 @@ int scan_run(bool once)
 void scan_json(struct out *o)
 {
 	char *t = read_file(RESULT, 8192), *p, *next;
-	const char *no = scan_refused();
 	bool first = true;
 	long long at = 0;
 
 	put(o, "{\"running\":%s,", scan_running() ? "true" : "false");
-	put_key(o, "refused", no);
-	put(o, ",\"results\":[");
+	put(o, "\"results\":[");
 	for (p = t; p && *p; p = next) {
 		char what[16] = "", ac[80] = "", service[80] = "";
 		unsigned int vid;

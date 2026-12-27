@@ -98,6 +98,7 @@ extern const char *proc_dir;		/* /proc, another one for tests */
 int onu_alloc_ids(u16 *to, int room);
 
 /* ---- plan.c ---- */
+extern u16 scan_vlan;	/* a search for PPPoE servers, 0: none */
 extern u16 pppoe_vlan;	/* the PPPoE client of this unit has it, 0: none */
 extern bool pptp_first;	/* of PPTP and VEIP, when both have a rule for a frame */
 bool plan_make(struct nj_bridge *b);

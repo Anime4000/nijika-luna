@@ -82,6 +82,7 @@ bool nj_switch_ready(void) { return true; }
 
 static u32 cpu_role;
 static u32 cpu_control;
+static u32 scan_role, role_calls;
 void nj_ponnet_role(u16 vlan, u8 flow, u8 control)
 {
 	/* The device takes frames only while all else is ready */
@@ -89,6 +90,14 @@ void nj_ponnet_role(u16 vlan, u8 flow, u8 control)
 		CHECK(r[0x27004 / 4] & 8);
 	cpu_role = vlan ? (u32)flow << 16 | vlan : 0;
 	cpu_control = control;
+	role_calls++;
+}
+
+void nj_ponnet_scan(u16 vlan, u8 flow)
+{
+	if (vlan)
+		CHECK(r[0x27004 / 4] & 8);
+	scan_role = vlan ? (u32)flow << 16 | vlan : 0;
 }
 
 /* gpon.c */
@@ -312,7 +321,7 @@ int main(void)
 	CHECK(UP(.ctag = 1, .vid = 10).flow == 0 && UP(0).flow == 0 && !UP(0).ctag);
 	CHECK(DOWN(.ctag = 1, .vid = 500).ctag && rows[1][500][0] == 0x05 && rows[1][10][0] == 0x05);
 	for (i = 64; i < 255; i++)
-		CHECK((i < 68) == !!(rows[4][256 + i][0] & BIT(16)));
+		CHECK((i > 64 && i < 69) == !!(rows[4][256 + i][0] & BIT(16)));
 	CHECK(cam[0].gem == 257 && !cam[2].type && queue_of(1) == -1);
 
 	/* ---- nothing: all off, the OMCI queue stays on */
@@ -353,10 +362,45 @@ int main(void)
 	CHECK(DOWN(.ctag = 1, .vid = 500).to == 1 && UP(.ctag = 1, .vid = 500).flow == 0);
 	CHECK(DOWN(0).to == 1 && UP(0).flow == 0);
 
+	/* ---- a search on another VLAN, beside the session: its role and the other rules stay */
+	b = lab; b.cpu_vlan = 500; b.cpu_up = 0;
+	CHECK(nj_bridge_set(&b) == 0 && cpu_role == 500);
+	{
+		u32 calls_before = role_calls, before;
+
+		b.scan_vlan = 400; b.scan_up = 0; before = writes;
+		CHECK(nj_bridge_set(&b) == 0 && scan_role == 400 && cpu_role == 500 && role_calls == calls_before);
+		CHECK(writes - before < 60);	/* one rule and one VLAN */
+		CHECK(DOWN(.ctag = 1, .vid = 400).to == 9 && DOWN(.ctag = 1, .vid = 400).ctag);	/* the host port has it too */
+		CHECK(DOWN(.ctag = 1, .vid = 500, .pri = 6).to == 8 && DOWN(.ctag = 1, .vid = 501).to == 1 && DOWN(0).to == 0);
+		CHECK(UP(.ctag = 1, .vid = 400).flow == 0 && rows[1][400][0] == 0x3f80d);
+		b.scan_vlan = 209;
+		CHECK(nj_bridge_set(&b) == 0 && scan_role == 209 && role_calls == calls_before);
+		CHECK(DOWN(.ctag = 1, .vid = 400).to == 1 && DOWN(.ctag = 1, .vid = 209).to == 9 && rows[1][400][0] == 0x05);
+		b.scan_vlan = 0;
+		CHECK(nj_bridge_set(&b) == 0 && !scan_role && cpu_role == 500 && role_calls == calls_before && (r[0x27004 / 4] & 8));
+		CHECK(DOWN(.ctag = 1, .vid = 209).to == 1);
+	}
+	/* The end of the session leaves the way open for the search, and the search closes it */
+	b.scan_vlan = 209; CHECK(nj_bridge_set(&b) == 0);
+	b.cpu_vlan = 0; CHECK(nj_bridge_set(&b) == 0 && !cpu_role && scan_role == 209 && (r[0x27004 / 4] & 8));
+	CHECK(nj_bridge_set(&lab) == 0 && !scan_role && !(r[0x27004 / 4] & 8));
+	/* A rule that takes the tag away: the host port must not get the frame with it */
+	b = lab; b.scan_vlan = 209;
+	memmove(&b.rule[1], &b.rule[0], b.rules * sizeof(b.rule[0])); b.rules++;
+	b.rule[0] = (struct nj_rule){ .down = 1, .ctag = NJ_TAG_YES, .vid = 209, .pri = -1, .c_op = NJ_OP_REMOVE };
+	CHECK(nj_bridge_set(&b) == 0 && DOWN(.ctag = 1, .vid = 209).to == 8);
+	b.scan_vlan = 0; CHECK(nj_bridge_set(&b) == 0);
+	x = DOWN(.ctag = 1, .vid = 209);
+	CHECK(x.to == 1 && !x.ctag);
+	CHECK(nj_bridge_set(&lab) == 0);
+
 	/* ---- lists that make no sense do nothing */
 	n = writes;
 	b = lab; b.rules = NJ_BRIDGE_RULES + 1; CHECK(nj_bridge_set(&b) == -EINVAL);
 	b = lab; b.cpu_vlan = 500; b.cpu_up = 1; CHECK(nj_bridge_set(&b) == -EINVAL);
+	b = lab; b.scan_vlan = 500; b.scan_up = 1; CHECK(nj_bridge_set(&b) == -EINVAL);
+	b = lab; b.cpu_vlan = b.scan_vlan = 500; CHECK(nj_bridge_set(&b) == -EINVAL);
 	b = lab; b.rule[0].up = 1; CHECK(nj_bridge_set(&b) == -EINVAL);
 	b = lab; b.up[0].queue = 1; CHECK(nj_bridge_set(&b) == -EINVAL);
 	b = lab; b.up[0].gem = 4096; CHECK(nj_bridge_set(&b) == -EINVAL);

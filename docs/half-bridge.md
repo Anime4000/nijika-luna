@@ -53,7 +53,8 @@ that a password is set, never the password.
 **PPPoE scan**, `nijika scan`, checked on the M110. It sends a PADI on each VLAN that the OLT set up, waits for
 PADO, and gives the VLAN with the name of the server. No login is needed. The page shows the
 name beside the VLAN field. The unit opens one VLAN at a time to its CPU, so
-the scan goes through them one after the other, and it does not run while a session is up. The name comes
+the scan goes through them one after the other. That is a second opening beside the one of the session, for discovery
+frames only (`NJ_BRIDGE_SET`, `scan_vlan`), with a rule row of its own: the session and its routes in the switch stay. The name comes
 from the ISP network, so the page writes it as text only. When the OLT lets all VLANs pass and names none, it tries `PPPOE_VLAN`, 500, 400
 and 209.
 

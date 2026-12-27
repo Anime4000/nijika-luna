@@ -26,7 +26,7 @@
 | GET `/api/settings` | yes | table of the settings, ONT presets |
 | POST `/api/settings` | yes | `KEY=value`, more than one. All are saved or none. Empty value: default |
 | POST `/api/confirm`, `/api/revert` | yes | ends the trial |
-| POST `/api/scan` | yes | starts the PPPoE discovery. 409 with the Half-Bridge enabled |
+| POST `/api/scan` | yes | starts the PPPoE discovery. 409 while one runs |
 | POST `/api/password` | yes | `old`, `new` |
 | GET `/api/log` | yes | kernel log, text |
 | POST `/api/reboot` | yes | |
@@ -96,8 +96,9 @@ it come back. The CLI has no trial.
 ## PPPoE discovery
 
 `/etc/init.d/pppoescan` runs it once, when the VLANs of the OLT are the same for 5 s. For each VLAN: the kernel gives
-it to the CPU, 3 PADI at most with 1 s each, no login. Only one VLAN of the PON can go to the CPU, so it does not run
-with the Half-Bridge enabled. Result: `/var/run/nijika/scan`.
+it to the CPU, 3 PADI at most with 1 s each, no login. An active session stays up, also in the
+switch: the VLAN of the search is opened beside it, for discovery frames only. By itself it runs only with the Half-Bridge
+disabled. Result: `/var/run/nijika/scan`.
 
 `scan_vlans` has the VLANs to try: those of the OLT. An OLT can let all VLANs pass and name none (`all_pass`): then
 `PPPOE_VLAN`, 500, 400 and 209.

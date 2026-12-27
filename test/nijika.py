@@ -61,7 +61,7 @@ j = json.loads(cli('json', 'vlans'))
 way = {(v['vid'], w['uni']): [g['gem'] for g in w['gems'] if not g['down_only']] for v in j['vlans'] for w in v['ways'] if w['gems'] and not w['gems'][0]['down_only']}
 check('the GEM port of each VLAN and port', way == {(209, 'PPTP'): [284], (209, 'VEIP'): [285], (400, 'VEIP'): [283], (500, 'PPTP'): [263], (500, 'VEIP'): [264]}, way)
 check('the scan of the file', [(r['vid'], r['answer'], r['name']) for r in j['scan']['results']] ==
-      [(209, 'none', None), (400, 'none', None), (500, 'server', 'BNG-EXAMPLE-1')] and j['scan']['refused'])
+      [(209, 'none', None), (400, 'none', None), (500, 'server', 'BNG-EXAMPLE-1')] and not j['scan']['running'])
 check('discovery: the VLANs of the OLT only', j['scan_vlans'] == [209, 400, 500] and not j['all_pass'], j['scan_vlans'])
 mib = cli('json', 'mib')
 classes = {e[0] for e in json.loads(mib)['entities']}
@@ -87,7 +87,6 @@ for word, text in (('router', 'waits for a router'), ('refused', 'refused by the
         f.write(engine)
 check('the switch routes: no reason', json.loads(cli('json', 'status'))['half_bridge']['cpu_reason'] is None)
 check('status as text', 'Rx Power         : -18.51 dBm\n' in cli('status'))
-check('no scan while the Half-Bridge is on', cli('scan', code=1) is not None)
 for key, value in (('HALF_BRIDGE', 'yes'), ('PPPOE_VLAN', '0'), ('PPPOE_VLAN', '4095'), ('PPPOE_VLAN', '5x'), ('PPPOE_VLAN', '007'),
                    ('HALF_BRIDGE_DNS', '1.1.1.1; reboot'), ('HALF_BRIDGE_DNS', '1.1.1.1 '), ('HOST_MODE', '3'), ('GPON_SN', 'abcd12345678'),
                    ('ONT_PRESET', 'x'), ('PPPOE_USER', 'a\nPON=off'), ('PPPOE_USER', 'a' * 129), ('PON', 'off'), ('GPON_PLOAM_PASSWD', '12345678901'),
@@ -257,7 +256,6 @@ check('no key twice', ask('/api/settings', [('OFFLOAD', 'on'), ('OFFLOAD', 'off'
 check('the address: a trial, and not one that is wrong', ask('/api/settings', {'LAN_IP': '192.168.1.0'}, cookie)[0] == 400 and data(ask('/api/settings', {'LAN_IP': '192.168.1.9', 'LAN_MASK': '25'}, cookie))['confirm_seconds'] > 0 and
       'LAN_IP=192.168.1.9\nLAN_MASK=255.255.255.128\n' in settings() and ask('/api/revert', {}, cookie)[0] == 200 and 'LAN_IP' not in settings())
 check('no secret by the API', b'not-a-real-one' not in ask('/api/settings', cookie=cookie)[2])
-check('no scan with the Half-Bridge on', ask('/api/scan', {}, cookie)[0] == 409)
 
 # The change that can cut off the user: back without an answer
 before = settings()

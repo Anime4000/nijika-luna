@@ -688,10 +688,8 @@ static void api(struct out *o, struct request *r)
 						memset(&sessions[n], 0, sizeof(sessions[n]));
 			say(o, error ? 400 : 200, error);
 		} else if (!strcmp(what, "scan")) {
-			const char *no = scan_refused();
-
-			if (no || scan_running()) {
-				say(o, 409, no ? no : "discovery already running");
+			if (scan_running()) {
+				say(o, 409, "discovery already running");
 				return;
 			}
 			say(o, 200, NULL);

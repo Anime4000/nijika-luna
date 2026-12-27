@@ -339,7 +339,7 @@ def bridge(messages, settings=''):
     assert not p.returncode, p.stderr[-2000:]
     run.log = p.stderr
     return [l for l in p.stdout.splitlines()
-            if l.split()[0] in ('queue', 'up', 'down', 'cpu', 'rule')]
+            if l.split()[0] in ('queue', 'up', 'down', 'cpu', 'scan', 'rule')]
 
 
 def alloc_ids(*ids):
@@ -463,6 +463,20 @@ check(f'PPPoE on the Unifi line: flow of VLAN 500, 400 and 209 stay {b}',
 b = bridge(service([400], table=[drop]), hb)
 check('PPPoE on a VLAN that the OLT does not have: a log line, the bridge stays',
       not any(l.startswith('cpu') for l in b) and len(b) == 5 and 'no way for VLAN 500' in run.log)
+def search(session, settings, vlan):
+    with open(PROC + '/scan_vlan', 'w', encoding='ascii') as f:
+        f.write(f'VLAN={vlan}\n')
+    out = bridge(session, settings)
+    os.unlink(PROC + '/scan_vlan')
+    return out
+
+
+plain, with_it = bridge(recorded('unifi'), hb), search(recorded('unifi'), hb, 400)
+check('a search beside the session: only one more line', [l for l in with_it if not l.startswith('scan')] == plain and
+      [l for l in with_it if l.startswith('scan')] == [next('scan vlan 400 flow ' + l.split('flow ')[1] for l in plain if l.startswith('rule up tag yes vid 400'))])
+check('a search on the VLAN of the session, and on one that the OLT does not have: none', search(recorded('unifi'), hb, 500) == plain and search(recorded('unifi'), hb, 77) == plain)
+b = search(recorded('lab'), '', 209)
+check('a search without a session', 'scan vlan 209 flow 0' in b and not any(l.startswith('cpu') for l in b))
 check('without the role no VLAN goes to the CPU',
       not any(l.startswith('cpu') for l in bridge(recorded('unifi'), 'PPPOE_VLAN=500\n')))
 alloc_ids(700, 301, 800)

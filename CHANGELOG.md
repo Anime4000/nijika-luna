@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- PPPoE discovery beside an active session: a second VLAN is opened to the CPU, for discovery frames only. The session and its
+  routes in the switch stay, and the bridge of that VLAN goes on.
 - Half-Bridge: the pages and `nijika status` tell why the CPU forwards: no router yet, refused by the switch, disabled, or a
   routed prefix. After a refusal the service tries again each 30 s.
 - PPPoE: no search for the server before O5 and the way of the OLT. After a fibre pull the session came 28 s after the light,

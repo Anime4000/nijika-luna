@@ -53,15 +53,19 @@ static bool proc(const char *name, const char *key, char *value, size_t room)
 	return look_up(file, key, ' ', value, room);
 }
 
-/* One VLAN goes to the CPU. The scan for PPPoE servers borrows it. */
+/* The VLAN of the PPPoE client, and the one of a search for servers beside it */
 void onu_pppoe_vlan(const char *settings)
 {
-	char v[64];
+	char v[64], file[128] = "/var/run/nijika/scan_vlan";
 	int n = 0;
 
-	if (look_up("/var/run/nijika/scan_vlan", "VLAN", '=', v, sizeof(v)))
+	if (strcmp(proc_dir, "/proc"))	/* a test */
+		snprintf(file, sizeof(file), "%s/scan_vlan", proc_dir);
+	if (look_up(file, "VLAN", '=', v, sizeof(v)))
 		n = atoi(v);
-	else if (look_up(settings, "HALF_BRIDGE", '=', v, sizeof(v)) && !strcmp(v, "on") &&
+	scan_vlan = n > 0 && n < 4095 ? (u16)n : 0;
+	n = 0;
+	if (look_up(settings, "HALF_BRIDGE", '=', v, sizeof(v)) && !strcmp(v, "on") &&
 		 look_up(settings, "PPPOE_VLAN", '=', v, sizeof(v)))
 		n = atoi(v);
 	pppoe_vlan = n > 0 && n < 4095 ? (u16)n : 0;

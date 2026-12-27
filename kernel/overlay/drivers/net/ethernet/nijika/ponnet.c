@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * pon0: the PON side for the PPPoE client of this unit, on one VLAN. docs/half-bridge.md
+ * A search for servers can have a second VLAN, for discovery frames only.
  *
  * bridge.c says which VLAN and which upstream flow. Without them the device has no carrier,
  * sends nothing and takes nothing. From the fibre it takes only PPPoE frames of that VLAN for
@@ -26,6 +27,7 @@
 static struct net_device *pon;
 /* 0: off. Else the VLAN, the flow in the bits from 16 on, that for control from 24 on */
 static u32 role;
+static u32 scan;		/* the VLAN of a search, its flow in the bits from 16 on */
 static u32 taken, refused, not_sent;
 
 static bool is_pppoe(__be16 type)
@@ -45,17 +47,28 @@ static bool is_data(const struct sk_buff *skb)
 	       skb->len >= VLAN_ETH_HLEN + 8 && ppp[0] == 0;
 }
 
+static bool on_vlan(const struct vlan_ethhdr *h, u32 way)
+{
+	return way && (ntohs(h->h_vlan_TCI) & VLAN_VID_MASK) == (way & VLAN_VID_MASK);
+}
+
+static bool is_search(const struct vlan_ethhdr *h, u32 way)
+{
+	return on_vlan(h, way) && h->h_vlan_encapsulated_proto == htons(ETH_P_PPP_DISC);
+}
+
 /* In the poll of the network device, for frames of the PON port that are not OMCI */
 static int pon_hook(struct sk_buff *skb, const struct nj_rx_words *rx)
 {
 	u32 now = READ_ONCE(role);
 	const struct vlan_ethhdr *h = (const struct vlan_ethhdr *)skb->data;
 
-	if (!now || !netif_running(pon))
+	u32 search = READ_ONCE(scan);
+
+	if ((!now && !search) || !netif_running(pon))
 		return NJ_RXHOOK_CONTINUE;
 	if (skb->len < VLAN_ETH_HLEN || h->h_vlan_proto != htons(ETH_P_8021Q) ||
-	    (ntohs(h->h_vlan_TCI) & VLAN_VID_MASK) != (now & VLAN_VID_MASK) ||
-	    !is_pppoe(h->h_vlan_encapsulated_proto) ||
+	    (!(on_vlan(h, now) && is_pppoe(h->h_vlan_encapsulated_proto)) && !is_search(h, search)) ||
 	    !ether_addr_equal(h->h_dest, pon->dev_addr)) {
 		refused++;
 		return NJ_RXHOOK_CONTINUE;	/* to the drop of the network driver */
@@ -72,17 +85,19 @@ static int pon_hook(struct sk_buff *skb, const struct nj_rx_words *rx)
 static netdev_tx_t pon_xmit(struct sk_buff *skb, struct net_device *dev)
 {
 	const struct vlan_ethhdr *h = (const struct vlan_ethhdr *)skb->data;
-	u32 now = READ_ONCE(role);
+	u32 now = READ_ONCE(role), way = READ_ONCE(scan), flow;
 	struct nj_tx_words tx = { 0 };
-	bool ok = now && skb->len >= VLAN_ETH_HLEN && h->h_vlan_proto == htons(ETH_P_8021Q) &&
-		  (ntohs(h->h_vlan_TCI) & VLAN_VID_MASK) == (now & VLAN_VID_MASK) &&
-		  is_pppoe(h->h_vlan_encapsulated_proto);
+	bool ok = skb->len >= VLAN_ETH_HLEN && h->h_vlan_proto == htons(ETH_P_8021Q);
+	bool search = ok && is_search(h, way);
+
+	ok = search || (ok && on_vlan(h, now) && is_pppoe(h->h_vlan_encapsulated_proto));
+	flow = search ? way >> 16 : now >> (ok && !is_data(skb) ? 24 : 16);
 
 	/* To the PON port on a flow of the VLAN, as an answer of OMCI goes on its flow */
 	tx.opts1 = NJ_TXD_BIT25 | NJ_TXD_NO_LEARN | NJ_TXD_PORT_SEL;
 	tx.opts2 = NJ_TXD_TAGGED | NJ_TXD_BIT19;
 	tx.opts3 = (1U << NJ_NIC_PON_PORT) << NJ_TXD_PORTS_SHIFT |
-		   (now >> (ok && !is_data(skb) ? 24 : 16) & NJ_TXD_GEM_MASK) << NJ_TXD_GEM_SHIFT;
+		   (flow & NJ_TXD_GEM_MASK) << NJ_TXD_GEM_SHIFT;
 	if (ok && !skb_put_padto(skb, ETH_ZLEN)) {
 		if ((!is_data(skb) || nj_nic_tx_room()) &&
 		    !nj_nic_tx_words(skb->data, (unsigned short)skb->len, &tx)) {
@@ -100,6 +115,14 @@ static netdev_tx_t pon_xmit(struct sk_buff *skb, struct net_device *dev)
 	return NETDEV_TX_OK;
 }
 
+static void carrier(void)
+{
+	if (role || scan)
+		netif_carrier_on(pon);
+	else
+		netif_carrier_off(pon);
+}
+
 /* With nj_bridge_lock(). A change takes the session from the routing engine: its entries name
  * the VLAN and the flow.
  */
@@ -113,10 +136,16 @@ void nj_ponnet_role(u16 vlan, u8 flow, u8 control)
 	if (!pon)
 		return;
 	WRITE_ONCE(role, now);
-	if (vlan)
-		netif_carrier_on(pon);
-	else
-		netif_carrier_off(pon);
+	carrier();
+}
+
+/* With nj_bridge_lock(). The session and its routes in the switch do not notice it */
+void nj_ponnet_scan(u16 vlan, u8 flow)
+{
+	if (!pon)
+		return;
+	WRITE_ONCE(scan, vlan ? (u32)flow << 16 | vlan : 0);
+	carrier();
 }
 
 bool nj_ponnet_get(u16 *vlan, u8 *flow)
@@ -150,8 +179,9 @@ static int pon_show(struct seq_file *s, void *v)
 {
 	u32 now = READ_ONCE(role);
 
-	seq_printf(s, "vlan %u\nflow %u\ncontrol %u\ntaken %u\nrefused %u\nnot_sent %u\n",
-		   now & VLAN_VID_MASK, now >> 16 & 0xff, now >> 24, taken, refused, not_sent);
+	seq_printf(s, "vlan %u\nflow %u\ncontrol %u\ntaken %u\nrefused %u\nnot_sent %u\nscan %u\n",
+		   now & VLAN_VID_MASK, now >> 16 & 0xff, now >> 24, taken, refused, not_sent,
+		   READ_ONCE(scan) & VLAN_VID_MASK);
 	return 0;
 }
 

@@ -30,16 +30,20 @@
 #define TYPE_ETHERNET	2
 #define TYPE_MULTICAST	3
 #define ROWS		(NJ_SW_CF_LAST_ROW + 1)
+/* Always kept for the search, so its start and end move no other rule */
+#define SCAN_ROW	NJ_SW_CF_FIRST_ROW
 
 struct image {		/* what is in the hardware, or should be */
 	struct { u8 used, tcont; u16 weight; } queue[QUEUE_COUNT];
 	struct { u16 gem; u8 queue; } up[NJ_BRIDGE_UP];		/* NO_QUEUE: off */
 	struct { u16 gem; u8 type; } down[NJ_BRIDGE_DOWN];
 	struct nj_sw_cf_entry row[ROWS];
-	struct { u32 vid, val; } vlan[NJ_BRIDGE_RULES + 1];
+	struct { u32 vid, val; } vlan[NJ_BRIDGE_RULES + 2];
 	u32 vlan_other;		/* the value of each row that is not in the list */
 	u16 cpu_vlan;
+	u16 scan_vlan;
 	u8 vlans;
+	u8 scan_up;		/* NO_QUEUE: its flow is off */
 	u8 cpu_up;		/* NO_QUEUE: its flow is off */
 	u8 cpu_ctl;		/* flow for LCP, login and discovery */
 };
@@ -73,6 +77,8 @@ static int check(const struct nj_bridge *b)
 		if (b->down[i].gem > 0xfff)
 			return -EINVAL;
 	if (b->cpu_vlan > 4094 || (b->cpu_vlan && b->cpu_up >= b->ups))
+		return -EINVAL;
+	if (b->scan_vlan > 4094 || (b->scan_vlan && (b->scan_up >= b->ups || b->scan_vlan == b->cpu_vlan)))
 		return -EINVAL;
 	for (i = 0; i < b->rules; i++) {
 		const struct nj_rule *r = &b->rule[i];
@@ -226,6 +232,40 @@ static unsigned int add_cpu(const struct nj_bridge *b, struct image *w, unsigned
 	return row + 4;
 }
 
+/* The VLAN of a search: to the CPU, and to the host port as well when the rules give it the frame as
+ * it is. Else the host port waits for the second or two of the search.
+ */
+static void add_scan(const struct nj_bridge *b, struct image *w)
+{
+	struct nj_rule r = {
+		.down = 1, .stag = NJ_TAG_NO, .ctag = NJ_TAG_YES, .vid = (s16)b->scan_vlan, .pri = -1,
+	};
+	u32 ports = 1U << PORT_CPU, val = NJ_SW_VLAN_ROW(MEMBERS | 1U << PORT_CPU, 0) | VLAN_SUB_PORTS;
+	struct nj_sw_cf_entry *e = &w->row[SCAN_ROW];
+	unsigned int i;
+
+	for (i = 0; i < b->rules; i++) {
+		const struct nj_rule *o = &b->rule[i];
+
+		if (!o->down || o->by_stag || o->stag == NJ_TAG_YES || o->ctag == NJ_TAG_NO ||
+		    (o->vid >= 0 && o->vid != (s16)b->scan_vlan))
+			continue;
+		if (o->c_op == NJ_OP_KEEP && o->s_op == NJ_OP_KEEP && o->pri < 0)
+			ports |= 1U << PORT_HOST;
+		break;
+	}
+	encode(&r, e);
+	e->action[2] &= ~(0xfU << NJ_SW_CF_A2_DS_PMSK_SHIFT);
+	e->action[2] |= ports << NJ_SW_CF_A2_DS_PMSK_SHIFT;
+	for (i = 0; i < w->vlans && w->vlan[i].vid != b->scan_vlan; i++)
+		;
+	if (i == w->vlans)
+		w->vlan[w->vlans++].vid = b->scan_vlan;
+	w->vlan[i].val |= val;
+	w->scan_vlan = b->scan_vlan;
+	w->scan_up = w->up[b->scan_up].queue == NO_QUEUE ? NO_QUEUE : (u8)b->scan_up;
+}
+
 /* The session ends when the server gets no LCP. So LCP has a queue of its own in the T-CONT of
  * the data, the last strict one, which goes first. It is the last flow, on the same GEM port.
  */
@@ -251,7 +291,7 @@ static void add_control(const struct nj_bridge *b, struct image *w, unsigned int
 /* The list as the hardware would hold it. The number of queues that wait, or an error. */
 static int plan(const struct nj_bridge *b, struct image *w)
 {
-	unsigned int next[2] = { 0, 0 }, row = NJ_SW_CF_FIRST_ROW, i, j, group;
+	unsigned int next[2] = { 0, 0 }, row = SCAN_ROW + 1, i, j, group;
 	u32 layout1 = nj_sw_cf_layout1_row();
 	u8 number[NJ_BRIDGE_QUEUES];
 	int tcont, missing = 0;
@@ -299,6 +339,8 @@ static int plan(const struct nj_bridge *b, struct image *w)
 			continue;
 		encode(r, &w->row[row++]);
 	}
+	if (b->scan_vlan)
+		add_scan(b, w);
 	return missing;
 }
 
@@ -326,18 +368,26 @@ static bool up_moved(unsigned int i)
 	       (q != NO_QUEUE && memcmp(&have->queue[q], &want->queue[q], sizeof(have->queue[q])));
 }
 
-/* The way from the PON to the CPU is open only for the VLAN of the PPPoE client. Closed first,
- * opened last: rules, isolation and ponnet.c each keep the others out alone.
- */
-static void cpu_way(const struct image *m)
-{
-	bool open = m->cpu_vlan && m->cpu_up != NO_QUEUE;
+static bool session_open(const struct image *m) { return m->cpu_vlan && m->cpu_up != NO_QUEUE; }
+static bool scan_open(const struct image *m) { return m->scan_vlan && m->scan_up != NO_QUEUE; }
 
-	if (!open)
+/* The way from the PON to the CPU is open only for the VLAN of the PPPoE client and that of a search.
+ * Closed first, opened last: rules, isolation and ponnet.c each keep the others out alone. A
+ * search does not touch the role of the client, which would end its routes in the switch.
+ */
+static void cpu_way(const struct image *m, bool client, bool scan)
+{
+	bool session = session_open(m), search = scan_open(m);
+
+	if (client && !session)
 		nj_ponnet_role(0, 0, 0);
-	nj_switch_update(ISOLATION_2_3, PON_TO_CPU, open ? PON_TO_CPU : 0);
-	if (open)
+	if (scan && !search)
+		nj_ponnet_scan(0, 0);
+	nj_switch_update(ISOLATION_2_3, PON_TO_CPU, session || search ? PON_TO_CPU : 0);
+	if (client && session)
 		nj_ponnet_role(m->cpu_vlan, m->cpu_up, m->cpu_ctl);
+	if (scan && search)
+		nj_ponnet_scan(m->scan_vlan, m->scan_up);
 }
 
 /* First off with the old flows and queues, then the new ones, then the rules that use them */
@@ -345,13 +395,16 @@ static int apply(void)
 {
 	bool cpu_moved = have->cpu_vlan != want->cpu_vlan || have->cpu_up != want->cpu_up ||
 			 have->cpu_ctl != want->cpu_ctl;
+	bool scan_moved = have->scan_vlan != want->scan_vlan || have->scan_up != want->scan_up;
 	unsigned int i, flows = 0;
 	int rc = 0;
 
-	if (cpu_moved) {
+	if (scan_moved)
+		nj_ponnet_scan(0, 0);
+	if (cpu_moved)
 		nj_ponnet_role(0, 0, 0);
+	if ((cpu_moved || !session_open(have)) && (scan_moved || !scan_open(have)))
 		nj_switch_update(ISOLATION_2_3, PON_TO_CPU, 0);
-	}
 
 	for (i = 0; i < NJ_BRIDGE_UP; i++)
 		if (have->up[i].queue != NO_QUEUE && up_moved(i)) {
@@ -403,8 +456,8 @@ static int apply(void)
 		if (!rc && n->used)
 			rc = nj_sw_cf_write(i, n, !o->used);
 	}
-	if (!rc && cpu_moved)
-		cpu_way(want);
+	if (!rc && (cpu_moved || scan_moved))
+		cpu_way(want, cpu_moved, scan_moved);
 	return rc;
 }
 
@@ -466,6 +519,7 @@ int nj_bridge_set(const struct nj_bridge *b)
 			memset(have->row, 0xff, sizeof(have->row));
 			have->vlan_other = 0xff;
 			have->cpu_vlan = 0xffff;
+			have->scan_vlan = 0xffff;
 			goto out;
 		}
 		swap(have, want);

@@ -50,6 +50,10 @@ struct nj_bridge {
 	 * to the host port, before all rules. What the CPU sends goes on this upstream flow.
 	 */
 	__u16 cpu_vlan, cpu_up;
+	/* A search for PPPoE servers on another VLAN, 0 is off: its frames from the PON go to the CPU
+	 * too, which takes only discovery for its own address. The rules of the host port stay.
+	 */
+	__u16 scan_vlan, scan_up;
 	struct nj_queue queue[NJ_BRIDGE_QUEUES];
 	struct nj_up up[NJ_BRIDGE_UP];
 	struct nj_down down[NJ_BRIDGE_DOWN];

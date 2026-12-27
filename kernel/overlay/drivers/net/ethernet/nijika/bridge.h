@@ -11,6 +11,7 @@ int nj_bridge_set(const struct nj_bridge *want);
  * not IP. 0: none
  */
 void nj_ponnet_role(u16 vlan, u8 flow, u8 control);
+void nj_ponnet_scan(u16 vlan, u8 flow);	/* a search: discovery only. 0: closed */
 /* The VLAN and the flow that are set. False: off */
 bool nj_ponnet_get(u16 *vlan, u8 *flow);
 /* The bridge, its tables and the routing engine */

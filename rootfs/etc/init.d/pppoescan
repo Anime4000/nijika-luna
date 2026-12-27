@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Looks once for PPPoE servers, when the OLT has set up its VLANs. Not with the Half-Bridge on:
-# that has the only way from the fibre to the CPU.
+# Looks once for PPPoE servers, when the OLT has set up its VLANs. Not with the Half-Bridge on: its
+# VLAN is known then, and a server gets no question that nobody asked for.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 until [ -S /dev/log ] && [ -c /dev/nijika_omci ]; do sleep 5; done
 mkdir -p /var/run/nijika
