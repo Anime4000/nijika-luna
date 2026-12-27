@@ -8,7 +8,8 @@ set -e
 cd "$(dirname "$0")/.."
 port=${PORT:-8080}
 t=$(mktemp -d)
-trap 'rm -rf "$t"' EXIT
+ticker=""
+trap '[ -z "$ticker" ] || kill $ticker; rm -rf "$t"' EXIT
 trap 'exit 0' INT TERM
 [ -d build/rootfs/www ] || { echo "first: ./build.sh packages rootfs"; exit 1; }
 [ -z "${BRIDGE:-}" ] || export HALF_BRIDGE=off
@@ -18,5 +19,24 @@ sh test/web_root.sh "$t" "${SESSION:-unifi}" qemu-mips-static build/omcid.elf
 	printf 'temperature_mc 41000\nsupply_uv 3248300\nbias_ua 0\ntx_nw 0\nrx_nw 0\n' >"$t/proc/nijika_optics"
 	rm -f "$t"/var/run/omcid.* "$t"/var/run/halfbridge/* "$t"/var/run/nijika/*
 }
+# The counters go on, as on a running unit: made up, about 160 Mbit/s for this ONU and 9 percent of
+# the PON
+tick() {
+	n=0
+	while sleep 1; do
+		n=$((n + 1))
+		j=$((n * 7919 % 13))
+		{ echo "ds_frames $((1467480000 + n * 8000))"; echo "ds_fec 0"
+			echo "ds_gem_idle $((11290000000000 + n * 56600000 + j * 90000))"
+			echo "ds_bip_bits 5"; echo "ds_fec_lost_words 0"; } >"$t/c.new" && mv "$t/c.new" "$t/proc/nijika_pon_counters"
+		{ echo "host_rx_bytes $((123456789012 + n * 3000000 + j * 40000))"
+			echo "host_tx_bytes $((987654321012 + n * 20000000 + j * 300000))"
+			echo "pon_rx_bytes $((987654321012 + n * 20000000 + j * 300000))"
+			echo "pon_tx_bytes $((123456789012 + n * 3000000 + j * 40000))"; echo "chip_mc $((64000 + j % 3 * 1000))"; } >"$t/p.new" &&
+			mv "$t/p.new" "$t/proc/nijika_ports"
+		echo "cpu  $((6828 + n * 2)) 0 $((40858 + n * 3)) $((427356 + n * 95)) 0 0 726 0 0 0" >"$t/proc/stat"
+	done 2>/dev/null
+}
+[ -n "${NO_FIBRE:-}" ] || { tick & ticker=$!; }
 echo "http://127.0.0.1:$port"
 qemu-mips-static -0 webd build/cli.elf -R "$t" -l "127.0.0.1:$port" -w "$PWD/build/rootfs/www"

@@ -1,2 +1,5 @@
+ds_frames 1467480000
+ds_fec 0
+ds_gem_idle 11290000000000
 ds_bip_bits 5
 ds_fec_lost_words 0

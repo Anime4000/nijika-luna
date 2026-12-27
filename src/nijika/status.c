@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* What the unit does now. Each value is read, none is made up: what is not there is null. */
+#include <arpa/inet.h>
 #include <math.h>
+#include <net/if.h>
+#include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <sys/utsname.h>
+#include <unistd.h>
 #include "nijika.h"
 
 bool dbm(long nw, char *to, size_t room)
@@ -21,7 +27,7 @@ static void put_num(struct out *o, const char *key, const char *text, const char
 	char v[64];
 
 	if (line_value(text, from, ' ', v, sizeof(v)) && v[0])
-		put(o, "\"%s\":%ld,", key, atol(v));
+		put(o, "\"%s\":%lld,", key, atoll(v));	/* counters are longer than 32 bits */
 	else
 		put(o, "\"%s\":null,", key);
 }
@@ -39,6 +45,9 @@ static void pon_json(struct out *o)
 	put_num(o, "los", p, "los");
 	put_num(o, "fec_lost_words", c, "ds_fec_lost_words");
 	put_num(o, "bip_bits", c, "ds_bip_bits");
+	put_num(o, "ds_frames", c, "ds_frames");
+	put_num(o, "ds_gem_idle", c, "ds_gem_idle");
+	put_num(o, "ds_fec", c, "ds_fec");
 	/* Read: the ends of the class B+ range are those of G.984.2 */
 	put(o, "\"rx_dbm\":%s,", line_value(l, "rx_nw", ' ', v, sizeof(v)) && dbm(atol(v), d, sizeof(d)) ? d : "null");
 	put(o, "\"tx_dbm\":%s,", line_value(l, "tx_nw", ' ', v, sizeof(v)) && dbm(atol(v), d, sizeof(d)) ? d : "null");
@@ -71,6 +80,54 @@ static void host_json(struct out *o)
 	put_key(o, "reason", line_value(h, "reason", ' ', v, sizeof(v)) ? v : NULL);
 	put(o, "}");
 	free(h);
+}
+
+/* The address of the host port. In the tests a file has it: address and mask. */
+static void address(char ip[INET_ADDRSTRLEN], char mask[INET_ADDRSTRLEN])
+{
+	struct ifreq r = { .ifr_name = "eth0" };
+	char *t = root_dir[0] ? read_file("/var/run/address", 64) : NULL;
+	int s = root_dir[0] ? -1 : socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+
+	ip[0] = mask[0] = 0;
+	if (t)
+		sscanf(t, "%15s %15s", ip, mask);
+	free(t);
+	if (s < 0)
+		return;
+	if (!ioctl(s, SIOCGIFADDR, &r))
+		inet_ntop(AF_INET, &((struct sockaddr_in *)(void *)&r.ifr_addr)->sin_addr, ip, INET_ADDRSTRLEN);
+	if (!ioctl(s, SIOCGIFNETMASK, &r))
+		inet_ntop(AF_INET, &((struct sockaddr_in *)(void *)&r.ifr_netmask)->sin_addr, mask, INET_ADDRSTRLEN);
+	close(s);
+}
+
+static void ont_json(struct out *o)
+{
+	char ip[INET_ADDRSTRLEN], mask[INET_ADDRSTRLEN], v[64];
+	char *mac = read_file("/sys/class/net/eth0/address", 64), *p = read_file("/proc/nijika_pon", 4096);
+	char *c = read_file("/proc/nijika_ports", 1024);
+
+	if (mac)
+		mac[strcspn(mac, "\r\n")] = 0;
+	address(ip, mask);
+	put(o, "\"ont\":{");
+	put_key(o, "ip", ip[0] ? ip : NULL);
+	put(o, ",");
+	put_key(o, "mask", mask[0] ? mask : NULL);
+	put(o, ",");
+	put_key(o, "mac", mac);
+	put(o, ",");
+	put_key(o, "serial", line_value(p, "serial", ' ', v, sizeof(v)) ? v : NULL);
+	put(o, "},\"ports\":{");
+	put_num(o, "chip_mc", c, "chip_mc");
+	put_num(o, "host_rx_bytes", c, "host_rx_bytes");
+	put_num(o, "host_tx_bytes", c, "host_tx_bytes");
+	put_num(o, "pon_rx_bytes", c, "pon_rx_bytes");
+	put(o, "\"pon_tx_bytes\":%lld}", line_value(c, "pon_tx_bytes", ' ', v, sizeof(v)) ? atoll(v) : 0);
+	free(mac);
+	free(p);
+	free(c);
 }
 
 /* The files of pppoe-half-bridge and of ip-up */
@@ -112,8 +169,16 @@ void status_json(struct out *o)
 
 	if (h)
 		h[strcspn(h, "\r\n")] = 0;
-	if (a && strchr(a, ' '))
-		*strchr(a, ' ') = 0;
+	/* The first three numbers */
+	if (a) {
+		char *e = a;
+		int k;
+
+		for (k = 0; k < 3 && e; k++)
+			e = strchr(k ? e + 1 : e, ' ');
+		if (e)
+			*e = 0;
+	}
 	put(o, "{\"device\":{");
 	put_key(o, "hostname", h);
 	put(o, ",");
@@ -124,6 +189,24 @@ void status_json(struct out *o)
 	put_key(o, "kernel", root_dir[0] ? (line_value(r, "kernel", '=', v, sizeof(v)) ? v : NULL) : !uname(&u) ? u.release : NULL);
 	put(o, ",");
 	put_key(o, "load", a);
+	put(o, ",");
+	{
+		char *i = read_file("/proc/cpuinfo", 2048), *m2 = i ? strstr(i, "cpu model") : NULL;
+		char *t = read_file("/proc/stat", 512);
+		long long n[8] = { 0 };
+
+		if (m2 && strchr(m2, ':')) {
+			m2 = strchr(m2, ':') + 2;
+			m2[strcspn(m2, "\n")] = 0;
+		}
+		put_key(o, "cpu", m2);
+		/* All time of the CPU and its idle time, for the load between two answers */
+		if (t && sscanf(t, "cpu %lld %lld %lld %lld %lld %lld %lld %lld", n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6, n + 7) == 8)
+			put(o, ",\"cpu_total\":%lld,\"cpu_idle\":%lld",
+			    n[0] + n[1] + n[2] + n[3] + n[4] + n[5] + n[6] + n[7], n[3] + n[4]);
+		free(i);
+		free(t);
+	}
 	put(o, ",\"slot\":%s,\"uptime\":%lld,", c && strstr(c, "root=31:5") ? "0" : c && strstr(c, "root=31:7") ? "1" : "null", uptime());
 	setting_get("ONT_PRESET", v, sizeof(v));
 	put_key(o, "ont", v);
@@ -132,6 +215,8 @@ void status_json(struct out *o)
 	    line_value(m, "MemAvailable", ':', v, sizeof(v)) ? atol(v) : 0);
 	put(o, ",");
 	pon_json(o);
+	put(o, ",");
+	ont_json(o);
 	put(o, ",");
 	host_json(o);
 	put(o, ",\"omci\":{");

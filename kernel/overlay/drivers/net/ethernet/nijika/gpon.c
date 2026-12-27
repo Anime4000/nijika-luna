@@ -190,6 +190,8 @@ struct counter {
 };
 #define DS_GEM(n)	(0x10 | (n))
 #define US(n)		(0x20 | (n))
+#define SUPERFRAME	0x701048
+#define SUPERFRAME_MASK	0x3fffffffU
 /* Fields of one register are next to each other. */
 static const struct counter counters[] = {
 	{ "ds_bip_blocks", 0x701180, 0, 32 },
@@ -210,6 +212,7 @@ static const struct counter counters[] = {
 	{ "ds_bwmap", 0x7011b0, 0, 32 },
 	{ "ds_gem_lost", 0x7011b4, 0, 32 },
 	{ "ds_gem_hec_corrected", 0x7011b8, 0, 32 },
+	{ "ds_gem_idle", 0x7011bc, 0, 32 },	/* of 5 bytes, for all ONUs of the PON */
 	{ "ds_gem_frames", 0x7011c4, 0, 32 },
 	{ "ds_omci", DS_GEM(6), 0, 32 },
 	{ "us_bursts", US(0), 0, 16 },
@@ -222,6 +225,8 @@ static const struct counter counters[] = {
 };
 static u64 sums[ARRAY_SIZE(counters)];
 static u64 bip_sent;
+static u64 ds_frames;		/* of 125 us, counted with the idle GEM frames */
+static u32 superframe;
 
 static u32 read_counter(u32 where)
 {
@@ -237,9 +242,11 @@ static u32 read_counter(u32 where)
 
 static void count(void)
 {
-	u32 v = 0, where = 0;
+	u32 v = 0, where = 0, now = nj_switch_read(SUPERFRAME) & SUPERFRAME_MASK;
 	int i;
 
+	ds_frames += (now - superframe) & SUPERFRAME_MASK;
+	superframe = now;
 	for (i = 0; i < ARRAY_SIZE(counters); i++) {
 		const struct counter *c = &counters[i];
 
@@ -693,6 +700,7 @@ static int start(void)
 		mac_starts++;
 		count();	/* what was in the counters before is not ours */
 		memset(sums, 0, sizeof(sums));
+		ds_frames = 0;
 		bip_sent = 0;
 	}
 	write_serial();
@@ -885,14 +893,17 @@ static int show_state(struct seq_file *s, void *unused)
 static int show_counters(struct seq_file *s, void *unused)
 {
 	unsigned long flags;
-	u64 copy[ARRAY_SIZE(sums)];
+	u64 copy[ARRAY_SIZE(sums)], frames;
 	int i;
 
 	spin_lock_irqsave(&lock, flags);
 	if (on)
 		count();
 	memcpy(copy, sums, sizeof(copy));
+	frames = ds_frames;
 	spin_unlock_irqrestore(&lock, flags);
+	seq_printf(s, "ds_frames %llu\nds_fec %d\n", frames,
+		   !!(nj_switch_read(NJ_GPON_DSF_ALARM_STATE_OFF) & NJ_GPON_DSF_ALARM_STATE_FEC_NOW));
 	for (i = 0; i < ARRAY_SIZE(counters); i++)
 		seq_printf(s, "%s %llu\n", counters[i].name, copy[i]);
 	return 0;

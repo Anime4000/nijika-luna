@@ -1,0 +1,5 @@
+host_rx_bytes 123456789012
+host_tx_bytes 987654321012
+pon_rx_bytes 987654321012
+pon_tx_bytes 123456789012
+chip_mc 65000

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Status > Overview, System > Logs */
+/* Status > Device Status, System > System Log. The cards follow the Device page of rtl9601-nijika-ui and
+ * the status page of Peter-PON */
 import { api, card, el, every, head, rows, showState } from './app.js';
+import { vendor as VENDORS } from './service.js';
+import { drawStick, lightBar } from './stick.js';
 
 const MODES = { 1: '1000BASE-X, 1G', 3: 'SGMII, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 7: 'SGMII forced, 1G' };
 const STATES = { O1: 'Initial', O2: 'Standby', O3: 'Serial Number', O4: 'Ranging', O5: 'Operation', O6: 'POPUP', O7: 'Emergency Stop' };
@@ -11,44 +14,101 @@ export function time(s) {
   return d ? `${d} d ${h} h ${m} min` : h ? `${h} h ${m} min` : `${m} min ${Math.floor(s) % 60} s`;
 }
 
-/* Class B+, G.984.2: an ONU receives from -27 to -8 dBm. The bar goes from -30 to -5. */
-function light(dbm) {
-  if (dbm == null) return null;
-  const mark = el('i');
-  mark.style.left = `calc(${Math.min(100, Math.max(0, (dbm + 30) / 25 * 100))}% - 2px)`;
-  return [el('div', { class: 'light', role: 'img', 'aria-label': `Rx power ${dbm} dBm, range -27 to -8` }, mark),
-    el('div', { class: 'ends' }, el('span', {}, '-30'), el('span', {}, 'Class B+: -27 to -8 dBm'), el('span', {}, '-5'))];
+const VERDICT = { rx: [-27, -8], tx: [0.5, 5] };	/* class B+, G.984.2 */
+function verdict(v, [low, high]) {
+  if (v == null) return 'none';
+  const edge = (high - low) * 0.16;
+  return v < low || v > high ? 'bad' : v - low < edge || high - v < edge ? 'warn' : 'good';
 }
 
-function draw(s) {
-  const d = s.device, p = s.pon, h = s.host, b = s.half_bridge, used = d.memory_total - d.memory_free;
-  const bar = el('i');
-  bar.style.width = `${d.memory_total ? 100 * used / d.memory_total : 0}%`;
-  const by = on => on ? 'Hardware' : 'CPU';
-  return el('div', { class: 'cards' },
-    card('System', rows([['Host Name', d.hostname], ['Board', d.board?.toUpperCase()], ['Firmware Version', d.version], ['Kernel Version', d.kernel],
-      ['Active Slot', d.slot], ['Uptime', time(d.uptime)], ['Load Average', d.load], ['ONT Preset', d.ont]]),
-      el('div', { class: 'bar' }, bar), el('div', { class: 'ends' }, el('span', {}, 'Memory'), el('span', {}, `${(used / 1024).toFixed(1)} of ${(d.memory_total / 1024).toFixed(1)} MiB`))),
-    card('PON', rows([['ONU State', `${p.state || '-'} ${STATES[p.state] || ''}`, p.state === 'O5' ? 'good' : 'warn'], ['State Duration', time(p.state_seconds)], ['ONU ID', p.onu_id],
-      ['Rx Power', p.rx_dbm == null ? 'LOS' : `${p.rx_dbm.toFixed(2)} dBm`, p.rx_dbm == null ? 'bad' : '']]), light(p.rx_dbm),
-      rows([['Tx Power', p.tx_dbm == null ? '-' : `${p.tx_dbm.toFixed(2)} dBm`], ['Bias Current', p.bias_ua == null ? null : `${(p.bias_ua / 1000).toFixed(1)} mA`],
-        ['Temperature', p.temperature_mc == null ? null : `${(p.temperature_mc / 1000).toFixed(1)} \u00b0C`, p.temperature_mc > 85000 ? 'warn' : ''],
-        ['BIP Errors', p.bip_bits], ['FEC Uncorrected', p.fec_lost_words, p.fec_lost_words ? 'warn' : '']])),
-    card('LAN Port', rows([['Link', h.link ? 'Up' : 'Down', h.link ? 'good' : 'bad'], ['SerDes Mode', MODES[h.mode] || h.mode], ['Configured Mode', h.set],
-      ['Last Change', time(h.changed)], ['Reason', h.reason]])),
-    card('PPPoE Half-Bridge', b.on ? rows([['Session', b.up ? 'Connected' : 'Disconnected', b.up ? 'good' : 'bad'], b.up && ['Session Time', time(b.seconds)],
-      b.up && ['IP Address', b.address], b.up && ['Gateway', b.gateway], b.up && ['MTU', b.mtu], b.up && ['DNS', b.dns], b.up && b.prefix && ['IPv6 Prefix', b.prefix],
-      b.up && b.dns6 && ['IPv6 DNS', b.dns6], b.up && ['DHCP Lease', b.router ? 'Bound' : 'None', b.router ? '' : 'warn'],
-      b.up && ['IPv4 Forwarding', by(b.hardware)], b.up && b.prefix && ['IPv6 Forwarding', by(b.hardware6)]])
-      : [el('p', { class: 'mute' }, 'Disabled. Bridge mode.'), el('a', { href: '#halfbridge' }, 'Configure')]));
+function bitrate(v) {
+  if (v == null) return '-';
+  const u = ['bit/s', 'kbit/s', 'Mbit/s', 'Gbit/s'];
+  let i = 0;
+  while (v >= 1000 && i < 3) { v /= 1000; i++; }
+  return (i ? v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0) : Math.round(v)) + ' ' + u[i];
+}
+
+/* Bits per second between two answers. A counter that went back was reset: no value. */
+function rate(a, b, key, seconds) {
+  const d = a && a.ports[key] != null && b.ports[key] != null ? b.ports[key] - a.ports[key] : -1;
+  return d < 0 || seconds < 0.5 ? null : d * 8 / seconds;
+}
+
+/* Downstream of the whole PON: each frame of 125 us has 38880 bytes, and what is not idle GEM frames
+ * of 5 bytes is for some ONU. With FEC 153 blocks of 16 bytes are parity. */
+export function ponLoad(a, b, seconds) {
+  if (!a || a.pon.ds_frames == null || b.pon.ds_frames == null || a.pon.ds_fec !== b.pon.ds_fec) return null;
+  const frames = b.pon.ds_frames - a.pon.ds_frames, idle = b.pon.ds_gem_idle - a.pon.ds_gem_idle;
+  if (frames <= 0 || idle < 0 || frames > seconds * 8000 * 1.5 + 8000) return null;
+  const all = 38880 - (b.pon.ds_fec ? 153 * 16 : 0), used = all - idle * 5 / frames;
+  return used < 0 || used > all ? null : { percent: 100 * used / all, mbps: used * 0.064, of: all * 0.064 };
 }
 
 export async function overview(page) {
-  const box = el('div');
-  const read = async () => { const s = await api('status'); showState(s); box.replaceChildren(draw(s)); };
-  page.append(...head('Device Status', 'This page shows the current status of the device.'), box);
+  const cell = {}, list = (name, rows_) => el('dl', {}, rows_.map(([k, t]) => [el('dt', {}, t), cell[name + k] = el('dd', {}, '-')]));
+  const set = (k, v, c) => { cell[k].textContent = v ?? '-'; cell[k].className = c || ''; };
+  const stat = (k, title, sub, ...more) => {
+    cell[k] = el('strong', { class: 'dot' }, '-');
+    cell[k + 'sub'] = el('small', {}, sub);
+    return el('div', { class: 'stat' }, el('span', { class: 'stat-label' }, title), cell[k], more, cell[k + 'sub']);
+  };
+  const put = (k, v, c, sub) => { cell[k].textContent = v ?? '-'; cell[k].className = 'dot ' + (c || 'none'); if (sub != null) cell[k + 'sub'].textContent = sub; };
+  const memory = el('i'), shared = el('i'), light = lightBar(VERDICT.rx), stick = drawStick('GPON-ONU-SFP2GFX');
+  const vlans = el('div', { class: 'vlans' }), sharedText = el('p', { class: 'mute' }, 'Measuring...'), half = el('div');
+  page.append(...head('Device Status', 'This page shows the current status of the device.'),
+    el('div', { class: 'cards even' },
+      card('SFP', list('d', [['host', 'Hostname'], ['board', 'Board'], ['cpu', 'Architecture'], ['fw', 'Firmware Version'], ['kernel', 'Kernel Version'], ['slot', 'Active Image'],
+        ['up', 'Uptime'], ['load', 'Load Average'], ['mem', 'Memory Usage']]), el('div', { class: 'bar' }, memory)),
+      card('ONT', list('o', [['ip', 'IP Address'], ['mask', 'Subnet Mask'], ['mac', 'MAC Address'], ['lan', 'Interface Speed'], ['sn', 'SN'], ['model', 'ONT Preset'], ['olt', 'OLT']]),
+        el('p', { class: 'ends' }, el('span', {}, 'VLAN'), el('span', {}, 'Provisioned by OLT')), vlans)),
+    card('PON', el('div', { class: 'pon' }, stick.s, el('div', { class: 'stats' }, stat('state', 'ONU State', 'State duration'), stat('rx', 'Rx Power', '1490 nm, downstream', light.el), stat('tx', 'Tx Power', '1310 nm, upstream'),
+      stat('temp', 'Temperature', 'Module / SoC'), stat('traffic', 'Traffic', 'PON port counters'), stat('err', 'BIP / FEC Errors', 'BIP bits / uncorrected code words')))),
+    card('Shared PON (All ONUs)', el('div', { class: 'bar big' }, shared), el('div', { class: 'ends' }, ['0%', '25%', '50%', '75%', '100%'].map(t => el('span', {}, t))), sharedText),
+    card('PPPoE Half-Bridge', half));
+  let last = null, lastAt = 0, lined = false;
+  const read = async () => {
+    const s = await api('status'), at = performance.now(), dt = (at - lastAt) / 1000, d = s.device, p = s.pon, h = s.host, b = s.half_bridge, o = s.ont;
+    showState(s);
+    const used = d.memory_total - d.memory_free, percent = d.memory_total ? 100 * used / d.memory_total : 0;
+    const busy = last && d.cpu_total > last.device.cpu_total ? 100 * (1 - (d.cpu_idle - last.device.cpu_idle) / (d.cpu_total - last.device.cpu_total)) : null;
+    set('dhost', d.hostname); set('dboard', d.board && `${d.board.toUpperCase()} (RTL9601D)`); set('dcpu', d.cpu); set('dfw', d.version); set('dkernel', d.kernel && 'Linux ' + d.kernel);
+    set('dslot', d.slot); set('dup', time(d.uptime)); set('dload', d.load && d.load.replace(/ /g, ', ') + (busy == null ? '' : ` (${busy.toFixed(0)}%)`));
+    set('dmem', `${used}K / ${d.memory_total}K (${percent.toFixed(0)}%)`);
+    memory.style.width = percent + '%';
+    set('oip', o.ip); set('omask', o.mask); set('omac', o.mac); set('olan', h.link ? MODES[h.mode] || h.mode : 'Link down', h.link ? '' : 'bad'); set('osn', o.serial); set('omodel', d.ont);
+    const rx = verdict(p.rx_dbm, VERDICT.rx), down = rate(last, s, 'pon_rx_bytes', dt), up = rate(last, s, 'pon_tx_bytes', dt);
+    put('state', `${p.state || '-'} (${STATES[p.state] || '-'})`, p.state === 'O5' ? 'good' : 'bad', `State duration: ${time(p.state_seconds)}, ONU ID: ${p.onu_id ?? '-'}`);
+    put('rx', p.rx_dbm == null ? 'LOS' : `${p.rx_dbm.toFixed(1)} dBm`, p.rx_dbm == null ? 'bad' : rx, '1490 nm, downstream' + ({ warn: ', near limit', bad: ', out of range' }[rx] || ''));
+    light.set(p.rx_dbm, rx);
+    put('tx', p.tx_dbm == null ? null : `${p.tx_dbm.toFixed(1)} dBm`, verdict(p.tx_dbm, VERDICT.tx), `1310 nm, upstream` + (p.bias_ua ? `, bias ${(p.bias_ua / 1000).toFixed(1)} mA` : ''));
+    const c = v => v == null ? '-' : `${(v / 1000).toFixed(1)}\u00b0C`;
+    put('temp', `${c(p.temperature_mc)} / ${c(s.ports.chip_mc)}`, p.temperature_mc == null ? 'none' : p.temperature_mc > 85000 || s.ports.chip_mc > 95000 ? 'warn' : 'good');
+    put('traffic', null, down == null ? 'none' : 'good');
+    cell.traffic.replaceChildren(el('span', { class: 'ds' }, `\u25bc ${bitrate(down)}`), ' ', el('span', { class: 'us' }, `\u25b2 ${bitrate(up)}`));
+    put('err', `${p.bip_bits ?? '-'} / ${p.fec_lost_words ?? '-'}`, p.fec_lost_words ? 'warn' : 'good');
+    stick.set({ rx: p.rx_dbm, los: p.rx_dbm == null, laser: p.state !== 'O1' && p.state !== 'O7' && p.tx_dbm != null, down, up });
+    const l = p.state === 'O5' ? ponLoad(last, s, dt) : null;
+    shared.style.width = l ? Math.max(0.4, l.percent) + '%' : '0';
+    shared.className = l && l.percent >= 80 ? 'bad' : l && l.percent >= 50 ? 'warn' : '';
+    sharedText.textContent = p.state !== 'O5' ? 'ONU state O5 required.' : l ? `Downstream utilization: ${l.percent.toFixed(1)}%, ${l.mbps.toFixed(l.mbps < 100 ? 1 : 0)} of ${l.of.toFixed(0)} Mbit/s.` : p.ds_frames == null ? 'Not available.' : 'Measuring...';
+    const by = on => on ? 'Hardware' : 'CPU';
+    half.replaceChildren(b.on ? rows([['Session', b.up ? 'Connected' : 'Disconnected', b.up ? 'good' : 'bad'], b.up && ['Session Time', time(b.seconds)], b.up && ['IP Address', b.address], b.up && ['Gateway', b.gateway],
+      b.up && ['MTU', b.mtu], b.up && ['DNS', b.dns], b.up && b.prefix && ['IPv6 Prefix', b.prefix], b.up && b.dns6 && ['IPv6 DNS', b.dns6], b.up && ['DHCP Lease', b.router ? 'Bound' : 'None', b.router ? '' : 'warn'],
+      b.up && ['Forwarding', `IPv4: ${by(b.hardware)}` + (b.prefix ? `, IPv6: ${by(b.hardware6)}` : '')]]) : el('p', { class: 'mute' }, 'Disabled. Bridge mode. ', el('a', { href: '#halfbridge' }, 'Configure')));
+    last = s;
+    lastAt = at;
+    if (p.state !== 'O5') lined = false;
+    if (!lined) {
+      const j = await api('vlans');
+      lined = j.have && p.state === 'O5';
+      set('oolt', j.olt ? VENDORS(j.olt) : null);
+      vlans.replaceChildren(...(j.vlans.length ? j.vlans.map(v => el('a', { class: 'vlan', href: '#vlan' }, el('strong', {}, v.vid), el('span', {}, [...new Set(v.ways.map(w => w.uni))].sort().map(u => el('span', { class: 'chip ' + (u === 'PPTP' ? 'on' : 'good') }, u))))) : [el('p', { class: 'mute' }, 'No VLAN configured by OLT.')]));
+    }
+  };
   await read();
-  return every(5, read);
+  const end = every(3, read);
+  return () => { end(); stick.stop(); };
 }
 
 export async function log(page) {

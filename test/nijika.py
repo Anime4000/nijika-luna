@@ -67,7 +67,9 @@ classes = {e[0] for e in json.loads(mib)['entities']}
 check('no identity in the entities', not classes & {256, 257, 131, 134, 148, 157, 340} and {262, 268, 171, 84} <= classes, classes)
 s = json.loads(cli('json', 'status'))
 check('status', s['pon']['state'] == 'O5' and s['pon']['rx_dbm'] == -18.51 and s['half_bridge']['address'] == '100.64.0.2' and s['device']['slot'] == 0)
-check('no serial number in the status', 'TEST12345678' not in json.dumps(s))
+check('identity', s['ont'] == {'ip': '192.168.1.1', 'mask': '255.255.255.0', 'mac': '02:00:00:00:00:01', 'serial': 'TEST12345678'}, s['ont'])
+check('counters beyond 32 bits', s['ports']['pon_rx_bytes'] == 987654321012 and s['pon']['ds_gem_idle'] == 11290000000000 and s['ports']['chip_mc'] == 65000)
+check('the flow of the Half-Bridge', j['up_gems'][j['cpu_flow']] == 264 and j['olt'] == 'ALCL')
 check('status as text', 'Rx Power         : -18.51 dBm\n' in cli('status'))
 check('no scan while the Half-Bridge is on', cli('scan', code=1) is not None)
 for key, value in (('HALF_BRIDGE', 'yes'), ('PPPOE_VLAN', '0'), ('PPPOE_VLAN', '4095'), ('PPPOE_VLAN', '5x'), ('PPPOE_VLAN', '007'),

@@ -37,6 +37,11 @@
 #define RX_UNICAST	0x32220		/* frames from the host */
 #define RX_MULTICAST	0x32228
 #define RX_BROADCAST	0x3222c
+#define TX_BYTES(port)	(0x32028 + 0x80 * (port))	/* two words, the low one first */
+#define RX_BYTES(port)	(0x32200 + 0x80 * (port))
+#define CHIP_SENSOR	0x138
+#define  CHIP_SENSOR_ON	BIT(16)
+#define CHIP_DEGREES	0x13c		/* bits 22:16 */
 #define PCS_CTRL	0x21c00
 #define  PCS_RESTART	BIT(9)
 #define  PCS_OFF	BIT(11)
@@ -403,6 +408,33 @@ static int show(struct seq_file *s, void *unused)
 	return 0;
 }
 
+/* Bytes of the host port and of the PON port, and the temperature of the chip. Read only. */
+static u64 bytes(u32 off)
+{
+	u32 high, low, again = nj_switch_read(off + 4);
+
+	do {	/* the low word can wrap between the two reads */
+		high = again;
+		low = nj_switch_read(off);
+		again = nj_switch_read(off + 4);
+	} while (high != again);
+	return (u64)high << 32 | low;
+}
+
+static int show_ports(struct seq_file *s, void *unused)
+{
+	static const struct { const char *name; int port; } ports[] = { { "host", 0 }, { "pon", 2 } };
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(ports); i++) {
+		seq_printf(s, "%s_rx_bytes %llu\n", ports[i].name, bytes(RX_BYTES(ports[i].port)));
+		seq_printf(s, "%s_tx_bytes %llu\n", ports[i].name, bytes(TX_BYTES(ports[i].port)));
+	}
+	if (nj_switch_read(CHIP_SENSOR) & CHIP_SENSOR_ON)
+		seq_printf(s, "chip_mc %u\n", (nj_switch_read(CHIP_DEGREES) >> 16 & 0x7f) * 1000);
+	return 0;
+}
+
 static int __init host_init(void)
 {
 	if (!nj_switch_ready())
@@ -414,6 +446,7 @@ static int __init host_init(void)
 	mutex_unlock(&lock);
 	schedule_delayed_work(&work, msecs_to_jiffies(TICK));
 	proc_create_single("nijika_host", 0444, NULL, show);
+	proc_create_single("nijika_ports", 0444, NULL, show_ports);
 	return 0;
 }
 device_initcall(host_init);

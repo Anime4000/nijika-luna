@@ -19,7 +19,7 @@ enum { PPTP = 11, BRIDGE = 45, PORT = 47, FILTER = 84, MAPPER = 130, RULES = 171
 	GEM = 268, QUEUE = 277, MCAST_IW = 281, VEIP = 329 };
 /* What goes to the page. ONU-G, OLT-G, accounts and texts are not in it. */
 static const unsigned short shown[] = { PPTP, BRIDGE, PORT, 53, FILTER, MAPPER, RULES, TCONT, 264, IW, GEM,
-	QUEUE, 278, 280, MCAST_IW, 310, VEIP };
+	QUEUE, 278, 280, MCAST_IW, 309, 310, VEIP };
 
 struct ent { unsigned int class, id; const char *val; const char *rows; };
 static struct ent *ents;
@@ -317,6 +317,8 @@ void vlans_json(struct out *o)
 	int i, n = mib_vlans(v, 64);
 	char *b = read_file("/var/run/omcid.bridge", 32768), *p, *next, at[16];
 	bool on = setting_get("HALF_BRIDGE", at, sizeof(at)) && !strcmp(at, "on"), first = true;
+	unsigned int flow, olt;
+	char vendor[5];
 
 	if (!setting_get("PPPOE_VLAN", at, sizeof(at)) || !on)
 		at[0] = 0;
@@ -337,7 +339,28 @@ void vlans_json(struct out *o)
 		put_json(o, p + 5);
 		first = false;
 	}
-	put(o, "],\"scan\":");
+	/* The GEM port of each upstream flow. The rules name the flows. */
+	put(o, "],\"up_gems\":[");
+	free(b);
+	b = read_file("/var/run/omcid.bridge", 32768);
+	first = true;
+	for (p = b; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL)
+		if (sscanf(p, "up %d gem %u", &i, &flow) == 2) {
+			put(o, "%s%u", first ? "" : ",", flow);
+			first = false;
+		}
+	put(o, "],");
+	i = -1;
+	p = b ? strstr(b, "cpu vlan ") : NULL;
+	if (p && sscanf(p, "cpu vlan %u flow %d", &flow, &i) == 2)
+		put(o, "\"cpu_flow\":%d,", i);
+	/* Attribute 1 of OLT-G is the vendor, 4 letters. Masked or not sent: zeros */
+	olt = num(find(131, 0), 1);
+	for (i = 0; i < 4; i++)
+		vendor[i] = (char)(olt >> (24 - 8 * i));
+	vendor[4] = 0;
+	put_key(o, "olt", olt ? vendor : NULL);
+	put(o, ",\"scan\":");
 	scan_json(o);
 	put(o, "}");
 	free(b);

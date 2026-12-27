@@ -16,3 +16,5 @@ printf 'HALF_BRIDGE=%s\nPPPOE_VLAN=500\nPPPOE_USER=user@isp.example\nPPPOE_PASSW
 	"${HALF_BRIDGE:-on}" >"$to/etc/config/nijika/settings"
 "$@" -r -b -s "$to/etc/config/nijika/settings" -p "$to/proc" -m "$to/var/run/omcid.mib" \
 	<"test/fixtures/omci-$session.txt" 2>/dev/null | grep -vE '^[0-9a-f]{96}$' >"$to/var/run/omcid.bridge" || true
+# The vendor of the OLT is masked in the recording
+sed -i 's/^\(131\/0x0000 OLT-G:\) 00000000/\1 414c434c/' "$to/var/run/omcid.mib"

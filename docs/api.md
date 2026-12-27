@@ -38,11 +38,16 @@ Each value is read. What is not there is `null`.
 
 | Object | Values |
 |---|---|
-| `device` | `hostname`, `version`, `board`, `kernel`, `load`, `slot`, `uptime` (s), `ont`, `memory_total`, `memory_free` (kB) |
-| `pon` | `state`, `state_seconds`, `onu_id`, `rx_dbm`, `tx_dbm`, `temperature_mc`, `bias_ua`, `supply_uv`, `bip_bits`, `fec_lost_words`, `alloc_ids` |
+| `device` | `hostname`, `version`, `board`, `kernel`, `load`, `cpu`, `cpu_total`, `cpu_idle`, `slot`, `uptime` (s), `ont`, `memory_total`, `memory_free` (kB) |
+| `ont` | `ip`, `mask`, `mac`, `serial` |
+| `ports` | bytes since the start: `pon_rx_bytes`, `pon_tx_bytes`, `host_rx_bytes`, `host_tx_bytes`. `chip_mc` |
+| `pon` | `state`, `state_seconds`, `onu_id`, `rx_dbm`, `tx_dbm`, `temperature_mc`, `bias_ua`, `supply_uv`, `bip_bits`, `fec_lost_words`, `alloc_ids`, `ds_frames`, `ds_gem_idle`, `ds_fec` |
 | `host` | `mode`, `set`, `state`, `sync`, `signal`, `link`, `pause`, `changed` (s), `reason` |
 | `omci` | `received`, `sent` |
 | `half_bridge` | `on`, `up`, `address`, `gateway`, `mtu`, `seconds`, `dns`, `prefix`, `dns6`, `router`, `hardware`, `hardware6` |
+
+Utilization of the shared PON, all ONUs: between two answers, `38880 - 5 x idle / frames` bytes of each frame of 125 us
+are for some ONU. With `ds_fec` 2448 bytes less are there.
 
 ## Settings
 
@@ -58,4 +63,4 @@ it come back. The CLI has no trial.
 it to the CPU, 3 PADI at most with 1 s each, no login. Only one VLAN of the PON can go to the CPU, so it does not run
 with the Half-Bridge enabled. Result: `/var/run/nijika/scan`.
 
-The OMCI data has no serial number, password or account: `src/nijika/mib.c` has the list of classes.
+`/api/mib` has no serial number, password or account: `src/nijika/mib.c` has the list of classes.

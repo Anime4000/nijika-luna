@@ -538,7 +538,10 @@ int main(void)
 	r[0x701180 / 4] = 7; before = rei_count;
 	pass(10000);
 	CHECK(rei_count == before + 1 && sent(0, 8) && tx[(tx_n - 1) % 256].w[2] == 7);
-	seq[0] = 0; show_counters(NULL, NULL);
+	/* The superframe counter wraps at 30 bits. The idle frames are of the same time. */
+	r[0x701048 / 4] = 0x3ffffff0; show_counters(NULL, NULL); before = (u32)ds_frames;
+	r[0x701048 / 4] = 0x10; r[0x7011bc / 4] = 1234; seq[0] = 0; show_counters(NULL, NULL);
+	CHECK((u32)ds_frames == before + 0x20 && strstr(seq, "ds_gem_idle 1234\n"));
 	CHECK(strstr(seq, "ds_bip_blocks 7\n"));
 
 	/* The fibre is out for 50 ms, the OLT takes the ONU back */

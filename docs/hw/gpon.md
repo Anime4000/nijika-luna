@@ -285,6 +285,7 @@ second, and it keeps 64-bit sums.
 | Place | Content |
 |---|---|
 | 0x701180 to 0x7011c8 | downstream: errors, FEC, PLOAM, bandwidth map, GEM. 0x701180 is the BIP count for the REI message |
+| 0x7011bc | idle GEM frames of 5 bytes, all ONUs. With the superframe counter it gives the load of the PON. `odi`, not checked on a unit |
 | 0x704064 number, 0x704068 value | downstream GEM, 0 to 6. 6 is OMCI |
 | 0x705140 number, 0x705148 value | upstream, 0 to 4: bursts and PLOAM, reports and GEM frames, PLOAM of the software, PLOAM of the MAC, bytes |
 

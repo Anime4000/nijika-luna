@@ -24,7 +24,12 @@ luci-theme-footstrap, https://github.com/VizzleTF/luci-theme-footstrap, Apache-2
   The model for the look of the web pages. None of its files is taken: src/web/style.css is written new.
 
 rtl9601-nijika-ui, own earlier pages, GPL-2.0-or-later
-  The idea of the pages Device, OMCI Topology and About. src/web is written new.
+  https://github.com/PururinCollective, commit 0d1bf12, by Anime4000. Adapted: the drawing of the stick and the light
+  scale of web/nj-device.js in src/web/stick.js, web/nj-topology.js in src/web/topology.js, and their rules of
+  web/nijika.css in src/web/style.css. The rest of src/web is written new.
+
+Peter-PON, https://github.com/metal-stress/peter-pon-openwrt-falcon
+  The reference for the status and connection pages. Its pages are Apache-2.0, and none of their files is taken.
 
 Linux, https://www.kernel.org/, GPL-2.0-only
   The kernel of the image, with kernel/patches and kernel/overlay.

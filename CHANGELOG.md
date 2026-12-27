@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Web UI: Device Status with the drawing of the stick, traffic, SoC temperature and the load of the shared PON. VLAN
+  Status with a lane for each VLAN from the OLT over the SFP to the host, and which UNI is in use. OMCI Topology
+  with details on hover, zoom and drag.
+- Kernel: `/proc/nijika_ports` with the bytes of the host and the PON port and the SoC temperature, idle GEM frames and
+  frame count in `/proc/nijika_pon_counters`. Read only, not checked on a unit yet.
 - Web UI: `webd` and its pages, 98 KB in the rootfs together with the CLI. Status, VLAN Status, OMCI Topology, QoS
   Mapper, PPPoE Half-Bridge, LAN Port, ONT Identity, System Log, About, License. Not tested on a unit yet.
 - `nijika`: status, vlan, scan, ont, serdes, settings, get, set, json.

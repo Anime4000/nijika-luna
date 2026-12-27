@@ -223,6 +223,14 @@ int main(void)
 	lenient = false;
 	unplug(); boot(); plug(FIBER_1G, true, 1000); run(40000);
 
+	/* Bytes of the ports, and the chip */
+	r[0x32200 / 4] = 0xfffffff0; r[0x32204 / 4] = 1; r[0x32128 / 4] = 7;
+	klog[0] = 0; show_ports(NULL, NULL);
+	CHECK(!strcmp(klog, "host_rx_bytes 8589934576\nhost_tx_bytes 0\npon_rx_bytes 0\npon_tx_bytes 7\n"));
+	r[0x138 / 4] = 0x34ad7; r[0x13c / 4] = 65 << 16 | 0x1234;
+	klog[0] = 0; show_ports(NULL, NULL);
+	CHECK(strstr(klog, "chip_mc 65000\n"));
+
 	/* What is not verified is refused, and so is nonsense */
 	w = writes;
 	CHECK(set("3") == -EINVAL && set("7") == -EINVAL && set("9") == -EINVAL);

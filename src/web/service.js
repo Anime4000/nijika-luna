@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * What the OLT set up by OMCI, ITU-T G.988: VLAN Status, OMCI Topology, QoS Mapper.
+ * What the OLT set up by OMCI, ITU-T G.988: VLAN Status and QoS Mapper. topology.js has the drawing
+ * of the entities. The lanes from the OLT over the SFP to the host follow the Connection page of
+ * Peter-PON and the Service page of rtl9601-nijika-ui, and are written new.
  *
  * An entity of /api/mib is [class, id, [attributes], [[attribute, row], ...]]. The numbers:
  *   262 T-CONT    268 GEM port      266, 281 GEM interworking point    130 802.1p mapper
  *   47 bridge port  45 bridge       84 VLAN filter    171 VLAN rules   277 queue
  *   11 PPTP (a LAN port)            329 VEIP (the virtual port of an HGU)
  */
-import { api, card, el, head, note, rows } from './app.js';
+import { api, card, el, head, note, rows, showState } from './app.js';
 import { time } from './status.js';
 
 const NONE = 0xffff;
-const hex4 = n => '0x' + n.toString(16).padStart(4, '0');
+export const hex4 = n => '0x' + n.toString(16).padStart(4, '0');
 const chips = (list, c) => list.map(t => el('span', { class: 'chip ' + (c || '') }, t));
 
 /* ---- the entities, with what this page needs of them */
@@ -25,6 +27,8 @@ export class Mib {
   }
   of(c) { return [...(this.all.get(c)?.values() || [])]; }
   get(c, id) { return this.all.get(c)?.get(id); }
+  filter(port) { return filterVlans(this, port); }
+  rules(type, ptr) { return vlanRules(this, type, ptr); }
   static num(e, attr) { return e ? parseInt(e.attrs[attr - 1] || '0', 16) : 0; }
 }
 const num = Mib.num;
@@ -61,57 +65,122 @@ export function span(list) {   /* 0,1,2,5 -> 0-2, 5 */
   return out.map(([a, b]) => a === b ? a : `${a}-${b}`).join(', ');
 }
 
+/* ---- the rules of a UNI, class 171, G.988 9.3.13. Upstream: the filter is the frame of the host */
+const ETHER = { 1: 'IPoE', 2: 'PPPoE', 3: 'ARP', 4: 'IPv6 IPoE', 5: 'EAPOL' };
+export function vlanRules(mib, type, ptr) {
+  const out = new Map();
+  for (const e of mib.of(171)) {
+    const at = num(e, 1), to = num(e, 7);
+    if (!(to === ptr && at === (type === 1 ? 2 : 10))) continue;
+    for (const [attr, row] of e.table) {
+      if (attr !== 6 || row.length !== 32) continue;
+      const r = decode([0, 8, 16, 24].map(k => parseInt(row.slice(k, k + 8), 16) >>> 0)), old = out.get(r.match);
+      /* The OLT can write a default beside the one of the ONU, for the same frames: its Drop counts */
+      if (!old || r.action === 'Discard') out.set(r.match, r);
+    }
+  }
+  return [...out.values()].sort((a, b) => a.fallback - b.fallback);
+}
+
+function decode([w0, w1, w2, w3]) {
+  const f = w => ({ pri: w >>> 28, vid: w >>> 15 & 0x1fff }), t = w => ({ pri: w >>> 16 & 15, vid: w >>> 3 & 0x1fff });
+  const fo = f(w0), fi = f(w1), to = t(w2), ti = t(w3), remove = w2 >>> 30, eth = ETHER[w1 & 15];
+  const id = v => v < 4096 ? `VLAN ${v}` : 'VLAN any', add = [to, ti].filter(x => x.pri !== 15);
+  const kind = fo.pri !== 15 ? 'Double tagged' : fi.pri === 15 ? 'Untagged' : 'Tagged', fallback = (kind === 'Tagged' && fi.pri === 14) || (kind === 'Double tagged' && fo.pri === 14);
+  const pri = kind === 'Tagged' && fi.pri < 8 ? `, P-bit ${fi.pri}` : '';
+  const match = kind + (kind === 'Untagged' ? '' : fallback ? ': any other' : kind === 'Tagged' ? `: ${id(fi.vid)}` : `: ${id(fo.vid)}, ${id(fi.vid)}`) + pri + (eth ? `, ${eth}` : '');
+  const host = kind === 'Untagged' ? 'untagged' : fi.vid < 4096 ? fi.vid : null;
+  const vid = add.length ? add.at(-1).vid : null, net = add.length ? (vid < 4096 ? vid : host) : remove ? 'untagged' : host;
+  const action = remove === 3 ? 'Discard' : !add.length && !remove ? 'Transparent' : !add.length ? 'Remove tag' : net === host ? 'Transparent' : kind === 'Untagged' ? 'Add tag' : 'Translate';
+  const say = action === 'Discard' ? 'Discard' : action === 'Transparent' ? 'Transparent' : action === 'Remove tag' ? 'Remove tag' : `${action}: VLAN ${net}` + (add.at(-1).pri < 8 ? `, P-bit ${add.at(-1).pri}` : '');
+  return { match, action, host, net, fallback, text: `${match} \u2192 ${say}` };
+}
+
 /* ---- VLAN Status */
 const bits = n => [0, 1, 2, 3, 4, 5, 6, 7].filter(b => n >> b & 1);
+const VENDOR = { ALCL: 'Nokia (ALCL)', HWTC: 'Huawei (HWTC)', ZTEG: 'ZTE (ZTEG)', FHTT: 'FiberHome (FHTT)' };
+const RATE = { 1: 1000, 3: 1000, 4: 2500, 6: 2500, 7: 1000 };
+export const vendor = v => VENDOR[v] || v || '-';
 
 /* A rule of the switch as omcid prints it: up tag yes vid 500 pri -1 keep flow 3 */
 export function ruleText(r) {
-  const m = r.match(/^(up|down) tag (no|yes|any) vid (-?\d+) pri (-?\d+)(?: type ([0-9a-f]+))? (keep|remove|discard|set (-?\d+)\/(-?\d+))/);
+  const m = r.match(/^(up|down) tag (no|yes|any) vid (-?\d+) pri (-?\d+)(?: type ([0-9a-f]+))? (keep|remove|discard|set (-?\d+)\/(-?\d+))(?: flow (\d+))?/);
   if (!m) return null;
   const vid = +m[3] >= 0 && +m[3] < 4095 ? `VLAN ${m[3]}` : m[2] === 'no' ? 'untagged' : m[2] === 'yes' ? 'other tagged' : 'any';
   const what = m[6] === 'keep' ? 'forward' : m[6] === 'remove' ? 'remove tag, forward' : m[6] === 'discard' ? 'drop' :
-    `set VLAN ${m[7]}` + (+m[8] >= 0 && +m[8] < 8 ? `, priority ${m[8]}` : '');
-  return { up: m[1] === 'up', match: vid + (+m[4] >= 0 ? `, priority ${m[4]}` : '') + (m[5] ? `, type 0x${m[5]}` : ''), what };
+    `set VLAN ${m[7]}` + (+m[8] >= 0 && +m[8] < 8 ? `, P-bit ${m[8]}` : '');
+  return { up: m[1] === 'up', match: vid + (+m[4] >= 0 ? `, P-bit ${m[4]}` : '') + (m[5] ? `, type 0x${m[5]}` : ''), what, flow: m[9] === undefined ? null : +m[9] };
 }
 
-function scanCell(v, scan) {
-  const r = scan.results.filter(x => x.vid === v.vid);
-  if (!r.length) return el('span', { class: 'mute' }, '-');
-  if (r[0].answer !== 'server') return el('span', { class: 'mute' }, r[0].answer === 'none' ? 'No PADO' : 'Not available');
-  return r.map(x => el('div', { class: 'good' }, x.name || 'AC-Name empty'));
+/* One lane for each VLAN and UNI. state: active, halfbridge, or standby: the switch uses the other UNI */
+export function lanesOf(j, mib) {
+  const used = new Set(j.rules.map(ruleText).filter(r => r?.up && r.flow != null).map(r => j.up_gems[r.flow]));
+  const half = j.half_bridge_vlan, halfGem = j.cpu_flow == null ? null : j.up_gems[j.cpu_flow], out = [];
+  for (const v of j.vlans) {
+    const by = new Map();
+    for (const w of v.ways) {
+      if (!w.gems.length) continue;
+      const k = `${w.uni} ${hex4(w.uni_id)}`, l = by.get(k) || { vid: v.vid, uni: w.uni, id: w.uni_id, name: k, up: [], down: [] };
+      w.gems.forEach(g => (g.down_only ? l.down : l.up).push(g));
+      by.set(k, l);
+    }
+    for (const l of by.values()) {
+      const rules = vlanRules(mib, l.uni === 'PPTP' ? 1 : 11, l.id), r = rules.find(x => !x.fallback && x.net === l.vid && x.action !== 'Discard');
+      const rest = rules.find(x => x.fallback && x.match.startsWith('Tagged'));
+      l.host = r ? r.host : l.vid;
+      l.action = r ? r.action : !rules.length || (rest && rest.action !== 'Discard') ? 'Transparent' : 'Discard';
+      l.state = l.vid === half ? (l.up.some(g => g.gem === halfGem) ? 'halfbridge' : 'standby') : l.action === 'Discard' ? 'discard' : l.up.some(g => used.has(g.gem)) ? 'active' : 'standby';
+      out.push(l);
+    }
+  }
+  return out;
+}
+
+const icon = d => { const e = s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); e.append(...d.map(x => s('path', { d: x }))); return e; };
+const ICONS = { olt: ['M4 21V5l8-3v19M12 8l8 2v11M2 21h20M7 8v.01M7 12v.01M7 16v.01M16 13v.01M16 17v.01'], sfp: ['M3 8h13l5 2v4l-5 2H3zM6 12h6'], host: ['M3 14h18v6H3zM7 17v.01M11 17v.01M8 14l-2-8M16 14l2-8'] };
+
+function lane(l, j, st, n) {
+  const half = l.state === 'halfbridge', b = st.half_bridge, ac = j.scan.results.find(r => r.vid === l.vid && r.answer === 'server');
+  const pill = (c, main, sub) => el('span', { class: 'nj-pill ' + c }, el('span', { class: 'nj-pill-main' }, main), el('span', { class: 'nj-pill-sub' }, sub));
+  const mark = { active: ['Active', 'good'], halfbridge: ['PPPoE Half-Bridge', 'on'], standby: ['Not in use', ''], discard: ['Discard', ''] }[l.state];
+  const tag = v => v === 'untagged' ? 'Untagged' : v == null ? 'VLAN any' : `VLAN ${v}`;
+  return el('div', { class: `nj-lane c${n % 4} ` + ({ standby: 'off', discard: 'off drop', halfbridge: 'half' }[l.state] || '') },
+    el('p', { class: 'nj-lane-title' }, el('i', { class: 'nj-lane-dot' }), `VLAN ${l.vid}`, el('span', { class: 'nj-lane-uni' }, l.name), el('span', { class: 'chip ' + mark[1] }, mark[0]),
+      ac && el('span', { class: 'nj-lane-uni' }, `PPPoE AC: ${ac.name || '-'}`)),
+    el('div', { class: 'nj-lane-track' },
+      pill('', `VLAN ${l.vid}`, [...l.up.map(g => `GEM ${g.gem} / Alloc-ID ${g.alloc ?? '-'}` + (g.pbits !== 255 ? ` / P-bit ${span(bits(g.pbits))}` : '')), ...l.down.map(g => `DS GEM ${g.gem}`)].join(', ')),
+      half ? pill('mid', 'PPPoE terminated', b.up ? `MTU ${b.mtu}, ${b.hardware ? 'Hardware' : 'CPU'} forwarding` : 'Disconnected') : pill('mid', l.action, l.name),
+      half ? pill('', 'Untagged', b.up ? `IPoE, DHCP ${b.address}` : 'IPoE, DHCP') : pill('', l.state === 'discard' ? '-' : tag(l.host), l.state === 'standby' ? 'Not in use' : 'Host')));
 }
 
 export async function vlans(page) {
   const box = el('div');
   let wait;
   const read = async () => {
-    const j = await api('vlans'), scan = j.scan;
-    const list = j.vlans.map(v => {
-      const unis = [...new Set(v.ways.map(w => w.uni))].sort();
-      const gems = new Map();
-      v.ways.forEach(w => w.gems.forEach(g => gems.set(`${w.uni} ${g.gem}`, { ...g, uni: w.uni })));
-      return el('tr', {}, el('td', {}, el('strong', {}, v.vid), v.vid === j.half_bridge_vlan && [' ', ...chips(['Half-Bridge'], 'on')]),
-        el('td', {}, unis.length ? chips(unis, 'good') : el('span', { class: 'mute' }, '-')),
-        el('td', {}, [...gems.values()].map(g => el('div', {}, `${g.uni}: GEM ${g.gem}` + (g.down_only ? ', downstream only' : `, Alloc-ID ${g.alloc ?? '-'}`) +
-          (g.pbits !== 255 ? `, P-bit ${span(bits(g.pbits))}` : '')))),
-        el('td', {}, scanCell(v, scan)));
-    });
+    const [j, m, st] = await Promise.all([api('vlans'), api('mib'), api('status')]), scan = j.scan, mib = new Mib(m.entities);
+    showState(st);
+    const lanes = lanesOf(j, mib), rate = st.host.link ? RATE[st.host.mode] : null;
+    const light = st.pon.rx_dbm == null ? 'LOS' : `${st.pon.rx_dbm.toFixed(1)} dBm`, speed = rate ? `${rate} Mbit/s` : 'Link down';
+    const node = (k, name, sub) => el('span', { class: 'nj-end-node' }, el('span', { class: 'nj-end-icon' }, icon(ICONS[k])), el('strong', {}, name), el('span', {}, sub));
+    const wire = (text, ok) => el('span', { class: 'wire ' + (ok ? 'good' : 'bad') }, '\u25c0 ', text, ' \u25b6');
+    const ends = el('div', { class: 'nj-lane-track nj-ends' }, node('olt', 'OLT', vendor(j.olt)), node('sfp', 'SFP', st.device.ont || '-'), node('host', 'Host', st.half_bridge.on ? 'IPoE' : 'Bridge'),
+      el('span', { class: 'nj-wires' }, wire(light, st.pon.state === 'O5'), wire(speed, rate)));
     const go = el('button', { disabled: scan.running || !!scan.refused || !j.vlans.length, onclick: async () => {
       try { await api('scan', {}); note('scan'); wait = setTimeout(read, 1500); go.disabled = true; } catch (e) { note('scan', e.message, 'bad'); }
     } }, scan.running ? 'Discovery running' : 'PPPoE Discovery');
+    const found = v => { const r = scan.results.filter(x => x.vid === v); return !r.length ? '-' : r[0].answer === 'server' ? r.map(x => x.name || 'AC-Name empty').join(', ') : r[0].answer === 'none' ? 'No PADO' : 'Not available'; };
     const rules = j.rules.map(ruleText).filter(Boolean);
-    const table = (title, up) => el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'scroll' }, el('table', {},
-      el('tr', {}, el('th', {}, 'Match'), el('th', {}, 'Action')),
+    const table = (title, up) => card(title, el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, el('th', {}, 'Match'), el('th', {}, 'Action')),
       rules.filter(r => r.up === up).map(r => el('tr', {}, el('td', {}, r.match), el('td', {}, r.what))))));
-    box.replaceChildren(...[card(null, j.vlans.length ? el('div', { class: 'scroll' }, el('table', {},
-      el('tr', {}, ['VLAN ID', 'UNI', 'GEM Port / Alloc-ID', 'PPPoE AC'].map(t => el('th', {}, t))), list)) :
-      el('p', {}, j.have ? 'No VLAN configured by OLT.' : 'No OMCI data. ONU state O5 required.'),
-      el('p', {}, go, ' ', el('span', { class: 'mute' }, scan.refused ? `Not available: ${scan.refused}.` : scan.seconds_ago != null && scan.results.length ? `Last run: ${time(scan.seconds_ago)} ago.` : 'Sends PADI on each VLAN. No session is created.'))),
-      j.half_bridge_vlan && el('p', { class: 'mute' }, `VLAN ${j.half_bridge_vlan}: terminated by PPPoE Half-Bridge, not bridged to LAN.`),
-      rules.length ? el('div', { class: 'cards' }, table('Upstream VLAN Rules', true), table('Downstream VLAN Rules', false))  : null].filter(Boolean));
+    box.replaceChildren(...[
+      el('section', { class: 'card lanes' }, ends, el('p', { class: 'chain' }, el('strong', {}, 'OLT'), wire(light, st.pon.state === 'O5'), el('strong', {}, 'SFP'), wire(speed, rate), el('strong', {}, 'Host')), lanes.length ? lanes.map((l, i) => lane(l, j, st, i)) :
+        el('p', {}, j.have ? 'No VLAN configured by OLT.' : 'No OMCI data. ONU state O5 required.')),
+      card('PPPoE Discovery', j.vlans.length ? el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, el('th', {}, 'VLAN ID'), el('th', {}, 'AC-Name')), j.vlans.map(v => el('tr', {}, el('td', {}, v.vid), el('td', {}, found(v.vid)))))) : null,
+        el('p', {}, go, ' ', el('span', { class: 'mute' }, scan.refused ? `Not available: ${scan.refused}.` : scan.seconds_ago != null && scan.results.length ? `Last run: ${time(scan.seconds_ago)} ago.` : 'Sends PADI on each VLAN. No session is created.'))),
+      rules.length ? el('div', { class: 'cards' }, table('Upstream VLAN Rules', true), table('Downstream VLAN Rules', false)) : null].filter(Boolean));
     if (scan.running) wait = setTimeout(read, 1500);
   };
-  page.append(...head('VLAN Status', 'This page shows the VLAN configuration provisioned by the OLT. PPTP and VEIP are both mapped to the LAN port.'), box);
+  page.append(...head('VLAN Status', 'This page shows the VLAN configuration provisioned by the OLT and the path of each VLAN. PPTP and VEIP are both mapped to the LAN port.'), box);
   await read();
   return () => { clearTimeout(wait); note('scan'); };
 }
@@ -174,62 +243,6 @@ function map(nodes, links, heads, width, height, label) {
 
 const POLICY = ['Null', 'SP', 'WRR'];
 
-/* ---- OMCI Topology: T-CONT, GEM port, mapper, bridge port, bridge, bridge port, UNI */
-export function topologyOf(mib) {
-  const X = [0, 166, 332, 498, 664, 710, 876], W = 148, H = 62, STEP = 74, TOP = 26;
-  const nodes = [], links = [], have = new Set();
-  const put = n => { if (!have.has(n.key)) { have.add(n.key); nodes.push({ w: W, h: H, ...n }); } };
-  let y = TOP;
-  const used = new Set(), usedGem = new Set();
-  const bridges = mib.of(45).map(b => {
-    const ports = mib.of(47).filter(p => num(p, 1) === b.id);
-    return { b, fibre: ports.filter(p => !isUni(p)), unis: ports.filter(isUni) };
-  }).sort((a, b) => !a.fibre.length - !b.fibre.length || a.b.id - b.b.id);
-  for (const { b, fibre, unis } of bridges) {
-    const top = y, idle = !fibre.length || !unis.length;
-    for (const p of fibre) {
-      const start = y, gems = gemsOf(mib, p), mapper = num(p, 3) === 3, vl = filterVlans(mib, p.id);
-      let fresh = 0;
-      for (const { gem: g, multicast } of gems) {
-        const gk = 'g' + g.id, t = num(g, 3) !== 2 && mib.get(262, num(g, 2));
-        usedGem.add(g.id);
-        if (!have.has(gk)) {
-          const gy = start + STEP * fresh++;
-          put({ key: gk, x: X[1], y: gy, title: 'GEM ' + num(g, 1), sub: num(g, 3) === 2 ? 'DS' : num(g, 3) === 1 ? 'US' : 'US/DS', chip: multicast ? 'multicast' : null, h: multicast ? H : 44, olt: true });
-          if (t) {
-            used.add(t.id);
-            put({ key: 't' + t.id, x: X[0], y: gy, title: 'Alloc-ID ' + num(t, 1), sub: POLICY[num(t, 3)] || 'T-CONT ' + hex4(t.id), h: 44 });
-          }
-        }
-        if (t) links.push(['t' + t.id, gk]);
-        links.push([gk, mapper ? 'm' + num(p, 4) : 'p' + p.id]);
-      }
-      if (mapper) {
-        const lost = !mib.get(130, num(p, 4));
-        put({ key: 'm' + num(p, 4), x: X[2], y: start, title: hex4(num(p, 4)), sub: lost ? 'missing' : gems.length === 1 ? `P-bit ${span(gems[0].pbits)}` : `${gems.length} GEM ports`, h: 44, olt: true, lost });
-        links.push(['m' + num(p, 4), 'p' + p.id]);
-      }
-      put({ key: 'p' + p.id, x: X[3], y: start, title: hex4(p.id), sub: mapper ? 'mapper' : 'GEM port', chip: vl.length ? 'VLAN ' + vl.join(', ') : 'VLAN any', olt: true, lost: !gems.length });
-      links.push(['p' + p.id, 'b' + b.id]);
-      y = start + STEP * Math.max(1, fresh);
-    }
-    let uy = top + Math.max(0, (y - top - STEP * unis.length) / 2);
-    for (const p of unis) {
-      const u = mib.get(num(p, 3) === 1 ? 11 : 329, num(p, 4)), r = mib.of(171).filter(e => num(e, 7) === num(p, 4)).reduce((n, e) => n + e.table.length, 0);
-      put({ key: 'p' + p.id, x: X[5], y: uy, title: hex4(p.id), sub: uniName(p), h: 44, olt: true, idle });
-      put({ key: 'u' + p.id, x: X[6], y: uy, title: `${uniName(p)} ${hex4(num(p, 4))}`, sub: num(p, 3) === 1 ? 'Ethernet UNI' : 'Virtual Ethernet', chip: `VLAN rules: ${r}`, idle, lost: !u });
-      links.push(['b' + b.id, 'p' + p.id], ['p' + p.id, 'u' + p.id]);
-      uy += STEP;
-    }
-    y = Math.max(y, uy, top + STEP);
-    put({ key: 'b' + b.id, x: X[4], y: top, w: 28, h: y - top - (STEP - H), title: hex4(b.id), olt: true, tall: true, idle });
-    y += 10;
-  }
-  const rest = [mib.of(262).filter(t => !used.has(t.id)).length, mib.of(268).filter(g => !usedGem.has(g.id)).length];
-  return { nodes, links, heads: [[X[0], 'T-CONT'], [X[1], 'GEM Port'], [X[2], '802.1p Mapper'], [X[3], 'Bridge Port (ANI)'], [X[4] - 8, 'Bridge'], [X[5], 'Bridge Port (UNI)'], [X[6], 'UNI']]
-    .map(([x, t]) => [Math.max(0, x), t]).filter(([, t]) => t !== 'Bridge'), width: X[6] + W + 2, height: y, rest };
-}
-
 async function readMib() {
   const j = await api('mib');
   return j.entities.length ? new Mib(j.entities) : null;
@@ -237,13 +250,8 @@ async function readMib() {
 const nothing = () => card(null, el('p', {}, 'No OMCI data. ONU state O5 required.'));
 
 export async function topology(page) {
-  page.append(...head('OMCI Topology', 'This page shows the OMCI managed entities and their relations, ANI side to UNI side. Select an entity to trace the path.'));
-  const mib = await readMib();
-  if (!mib) { page.append(nothing()); return; }
-  const t = topologyOf(mib);
-  page.append(el('div', { class: 'card' }, el('div', { class: 'scroll' }, map(t.nodes, t.links, t.heads, t.width, t.height, 'OMCI topology')),
-    el('p', { class: 'key' }, el('span', {}, el('i', { class: 'olt' }), 'Created by OLT'), el('span', {}, el('i'), 'Created by ONU'), el('span', {}, 'Faded: not in use'), el('span', {}, 'Red: invalid pointer')),
-    (t.rest[0] || t.rest[1]) ? el('p', { class: 'mute' }, `Not shown: ${t.rest[0]} T-CONT, ${t.rest[1]} GEM port without bridge.`) : null));
+  page.append(...head('OMCI Topology', 'This page shows the OMCI managed entities and their relations, ANI side to UNI side.'));
+  return (await import('./topology.js')).show(page);
 }
 
 /* ---- QoS Mapper: which priority goes to which GEM port, queue and T-CONT */

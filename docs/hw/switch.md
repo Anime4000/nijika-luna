@@ -60,7 +60,9 @@ power cut they have random content.
 | 0x198 | port 0: state now, bit 4 link, bit 5 obeys PAUSE, bit 6 sends PAUSE |
 | 0x1106c | routing engine: bit 0 on |
 | 0x27004 | where port 2 (bits 10:0) and port 3 (bits 21:11) may send to: bits 3:0 the ports, bits 10:4 extensions of the CPU port. At the start all are open. A frame of the PON comes to the CPU only when bit 3 and the extensions are open, and the extensions in the VLAN row too: bits 17:11 (`verified`, `half-bridge.md`) |
-| 0x32200 + 0x80 per port | receive counters. Word 8 unicast, 10 multicast, 11 broadcast frames |
+| 0x138, 0x13c | temperature of the chip: bit 16 on, and degrees C in bits 22:16. Good to some degrees. `odi`, not checked on a unit |
+| 0x32028 + 0x80 per port | bytes sent, two words, the low one first. `odi`, not checked on a unit |
+| 0x32200 + 0x80 per port | receive counters. Words 0 and 1 bytes, the low one first (`odi`), word 8 unicast, 10 multicast, 11 broadcast frames |
 
 This firmware closes the way from the PON port to the CPU port and back right after the
 start. The network device also drops each frame of port 2 that is not OMCI, and sends
