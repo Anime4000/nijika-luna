@@ -121,11 +121,18 @@ A PC as the router, `tools/router-test.sh`, on the same unit and day. MTU 1492. 
 | Management address, telnet, another source address | closed for the router |
 | Router off for 3 s, DHCP again | the same address, the session stayed |
 
-**The router must use the MTU of the DHCP lease on its WAN interface.** An IPv4 packet above the PPP MTU without the DF bit is
-fragmented by the CPU, not by the engine. Seen on the line of Unifi with r125, 2026-12-28: MTU 1492, a MikroTik with
-`actual-mtu` 1500, torrents over UDP. 2950 of 2989 packets/s that the CPU forwarded were fragmented (`/proc/net/snmp`), and the CPU was
-85 percent busy, before that traffic 14. The session, O5 and the ping to the unit had no fault. RouterOS did not
-take the MTU of the lease, so it is set on the interface by hand.
+**IPv4 fragments take the CPU path.** The engine gives them to the CPU (0x800010 bit 23, `docs/hw/l34.md`). Seen on the line of Unifi with
+r125, 2026-12-28, MTU 1492, with a torrent program behind the router that sends UDP packets of 1500 bytes:
+
+| MTU of the router on its WAN interface | Who makes the fragments | Packets/s on the CPU | CPU busy |
+|---|---|---|---|
+| any, before that program sent so much | - | few | 14 % |
+| 1500 | the unit | 3000 in, 5900 out | 85 to 95 % |
+| 1492 | the PC or the router | 4900 in and out | 70 to 80 % |
+
+- The router needs the MTU of the lease, 1492 here. RouterOS did not take it, so it is set on the interface by hand. That alone does not end the load.
+- The session, O5 and the ping to the unit had no fault.
+- Open: whether the engine can route fragments with bit 23 at 0. The route has no NAT, so it does not need the ports.
 | SSH at 198.51.100.1 | failed: the server listened on 192.168.1.1 only. Changed after the test: it listens on both. Not tested from a router yet |
 
 - The server has a limit of 1 Gbit/s for the session, so it is not the cause of the 90 Mbit/s. It
