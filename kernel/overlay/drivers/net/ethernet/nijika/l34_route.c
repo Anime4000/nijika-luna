@@ -8,6 +8,9 @@
  *
  * The VLAN, the flow and the addresses of this unit come from the kernel itself. A read gives
  * the line back while the engine routes, else "off".
+ *
+ * /proc/nijika_l34_fragments: "cpu" (default) or "switch", who routes IPv4 fragments. A test, until
+ * the next start. tools/fragment-test.sh
  */
 #include <linux/errno.h>
 #include <linux/etherdevice.h>
@@ -132,11 +135,49 @@ static const struct proc_ops route_ops = {
 	.proc_write = route_write,
 };
 
+static ssize_t fragments_write(struct file *f, const char __user *from, size_t n, loff_t *pos)
+{
+	char s[16];
+
+	if (!n || n >= sizeof(s))
+		return -EINVAL;
+	if (copy_from_user(s, from, n))
+		return -EFAULT;
+	s[n] = 0;
+	strim(s);
+	if (strcmp(s, "cpu") && strcmp(s, "switch"))
+		return -EINVAL;
+	nj_bridge_lock();
+	nj_l34_fragments(s[0] == 's');
+	nj_bridge_unlock();
+	return (ssize_t)n;
+}
+
+static int fragments_show(struct seq_file *s, void *v)
+{
+	seq_printf(s, "%s\n", nj_l34_has_fragments() ? "switch" : "cpu");
+	return 0;
+}
+
+static int fragments_open(struct inode *i, struct file *f)
+{
+	return single_open(f, fragments_show, NULL);
+}
+
+static const struct proc_ops fragments_ops = {
+	.proc_open = fragments_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+	.proc_write = fragments_write,
+};
+
 static int __init route_init(void)
 {
 	if (!nj_switch_ready())
 		return -ENODEV;
 	proc_create("nijika_l34_route", 0600, NULL, &route_ops);
+	proc_create("nijika_l34_fragments", 0600, NULL, &fragments_ops);
 	return 0;
 }
 device_initcall(route_init);

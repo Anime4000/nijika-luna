@@ -24,6 +24,7 @@
 #define L34_CONTROL	0x800010
 #define  CONTROL_MASK	(3U << 29 | 1U << 23 | 1U << 12 | 0xfU << 8)
 #define  CONTROL_VAL	(1U << 23 | 1U << 12 | 0xeU << 8)
+#define  FRAGMENTS_TO_CPU (1U << 23)
 #define L34_BINDING	0x80002c
 #define L34_COMMAND	0x800100
 #define L34_READ	(1U << 25)
@@ -105,6 +106,7 @@ enum { HOP_SERVER, HOP_ROUTER, HOPS };
 enum { TO_CPU = 0, BY_ARP = 2, BY_NEXTHOP = 3 };
 
 static bool on, cleaned;
+static bool fragments;	/* the engine routes IPv4 fragments too. Not tested on a unit yet */
 static bool client;	/* this unit has the PPPoE session of the VLAN */
 static u8 mac_server[6], mac_router[6];	/* static in the L2 table */
 static bool have_macs;
@@ -494,7 +496,7 @@ static int fill(const struct nj_l34_route *r)
 			return rc;
 		cleaned = true;
 	}
-	nj_switch_update(L34_CONTROL, CONTROL_MASK, CONTROL_VAL);
+	nj_switch_update(L34_CONTROL, CONTROL_MASK, fragments ? CONTROL_VAL & ~FRAGMENTS_TO_CPU : CONTROL_VAL);
 
 	memcpy(mac_server, r->server, 6);
 	memcpy(mac_router, r->router, 6);
@@ -585,6 +587,19 @@ int nj_l34_set(const struct nj_l34_route *r)
 	nj_switch_update(L34_MASTER, MASTER_ON, MASTER_ON);
 	on = true;
 	return 0;
+}
+
+/* The route has no NAT, so it needs no ports, which only the first fragment has */
+void nj_l34_fragments(bool by_engine)
+{
+	fragments = by_engine;
+	if (on)
+		nj_switch_update(L34_CONTROL, FRAGMENTS_TO_CPU, by_engine ? 0 : FRAGMENTS_TO_CPU);
+}
+
+bool nj_l34_has_fragments(void)
+{
+	return fragments;
 }
 
 bool nj_l34_is_on(void)

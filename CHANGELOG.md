@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Test: `/proc/nijika_l34_fragments` lets the switch route IPv4 fragments, `cpu` (default) or `switch`, until the next start. `tools/fragment-test.sh`
+  compares both on a running unit. Not run on a unit yet.
 - PON Logger: the recording stops with a complete capture, 20 min after light, or after 1 h without O5. It starts again with a loss of light or O5. Before, it
   went on all the time with the messages that an OLT repeats: 274 KB in 13 h on the line of Unifi. Tested on the PC only.
 - Unifi, new page `docs/isp/unifi.md`: each VLAN interface of the router needs its own MAC address. With the same one on VLAN 209 and 400 only one of them

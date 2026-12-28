@@ -132,7 +132,8 @@ r125, 2026-12-28, MTU 1492, with a torrent program behind the router that sends 
 
 - The router needs the MTU of the lease, 1492 here. RouterOS did not take it, so it is set on the interface by hand. That alone does not end the load.
 - The session, O5 and the ping to the unit had no fault.
-- Open: whether the engine can route fragments with bit 23 at 0. The route has no NAT, so it does not need the ports.
+- Open: whether the engine can route fragments with bit 23 at 0. The route has no NAT, so it does not need the ports. To try it on a unit:
+  `tools/fragment-test.sh`, which uses `/proc/nijika_l34_fragments` and goes back to the CPU by itself.
 | SSH at 198.51.100.1 | failed: the server listened on 192.168.1.1 only. Changed after the test: it listens on both. Not tested from a router yet |
 
 - The server has a limit of 1 Gbit/s for the session, so it is not the cause of the 90 Mbit/s. It

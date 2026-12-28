@@ -24,6 +24,9 @@ struct nj_l34_route {
 int nj_l34_set(const struct nj_l34_route *r);
 void nj_l34_off(void);
 bool nj_l34_is_on(void);
+/* IPv4 fragments: true the engine, false the CPU. With nj_bridge_lock(), at any time */
+void nj_l34_fragments(bool by_engine);
+bool nj_l34_has_fragments(void);
 /* True while this unit is the PPPoE client: untagged frames of the host port go to the CPU only */
 void nj_l34_client(bool now);
 

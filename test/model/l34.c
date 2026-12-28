@@ -250,6 +250,7 @@ static void bad(struct nj_l34_route r)
 
 int main(void)
 {
+	u32 n_writes;
 	struct nj_l34_route r = good;
 	struct seq_file s;
 	unsigned int i;
@@ -402,6 +403,25 @@ int main(void)
 		CHECK(empty());
 		r = good;
 	}
+
+	/* Fragments: to the CPU, until it is told otherwise. A change takes one write, with the engine on */
+	CHECK(nj_l34_set(&r) == 0 && control >> 23 & 1 && !nj_l34_has_fragments());
+	{
+		u32 before = control, n = writes;
+
+		nj_l34_fragments(true);
+		CHECK(control == (before & ~(1u << 23)) && nj_l34_is_on() && (master & 1));
+		nj_l34_fragments(false);
+		CHECK(control == before);
+		nj_l34_fragments(true);
+		CHECK(writes <= n + 3);
+	}
+	CHECK(nj_l34_set(&r) == 0 && !(control >> 23 & 1));	/* the next session has it too */
+	nj_l34_off();
+	n_writes = writes;
+	nj_l34_fragments(false);
+	CHECK(writes == n_writes);		/* off: nothing to write */
+	CHECK(nj_l34_set(&r) == 0 && control >> 23 & 1);
 
 	/* Another session and router: nothing of the old one stays */
 	r.session = 0x17;
