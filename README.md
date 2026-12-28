@@ -51,7 +51,8 @@ Test setup: M110, lab OLT, PPPoE Half-Bridge, MTU 1500, hardware forwarding.
 Not tested:
 
 - ISP lines: Maxis, TIME. OMCI data is verified by simulation only.
-- Unifi: VoIP registration (VLAN 400), IPTV. TR-069 (VLAN 209): no DHCP reply in the last test, cause unknown.
+- Unifi: VoIP registration (VLAN 400), IPTV. VLAN 209 and 400 require a different MAC address for each VLAN interface of the router
+  (`docs/isp/unifi.md`).
 - Huawei OLT, multicast (IGMP).
 - Reading of the module EEPROM by the host.
 
