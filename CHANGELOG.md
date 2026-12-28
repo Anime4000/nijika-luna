@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- PON Logger: the recording stops with a complete capture, 20 min after light, or after 1 h without O5. It starts again with a loss of light or O5. Before, it
+  went on all the time with the messages that an OLT repeats: 274 KB in 13 h on the line of Unifi. Tested on the PC only.
 - Unifi, new page `docs/isp/unifi.md`: each VLAN interface of the router needs its own MAC address. With the same one on VLAN 209 and 400 only one of them
   gets a DHCP lease. No change of the firmware.
 - Fixed: the host got an EEPROM of zeros. The module was read 2.7 s after the start, before it had loaded its data. The driver waits for a valid checksum now.

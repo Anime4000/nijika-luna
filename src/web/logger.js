@@ -77,10 +77,12 @@ export async function logger(page) {
         card('Capture', el('p', {}, el('span', { class: 'dot ' + kind }, name)), el('p', { class: 'mute' }, help),
           el('dl', {}, [['Attempt', cap.attempt || '-'], ['Time since Light', cap.attempt ? span(light) : '-'], ['O5 after Light', cap.o5 ? span(cap.o5 - cap.light) : '-'],
             ['O5 Lost', cap.lost ?? '-'], ['Highest State', cap.highest ? 'O' + cap.highest : '-'], ['Dark Baseline', cap.baseline ? 'Yes' : 'No'],
+            ['Recording', cap.recording == null ? '-' : cap.recording ? 'On' : 'Stopped'],
             ['Complete in', cap.ready_in ? span(cap.ready_in) : cap.attempt ? 'Complete' : '-']].map(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))])),
           cap.ready_in && el('div', { class: 'meter' }, el('i', { style: `width:${Math.min(100, 100 * light / total)}%` })),
           el('p', { class: 'actions' }, el('a', { class: 'button' + (cap.ready_in || !cap.attempt ? '' : ' main'), href: '/api/report', download: 'nijika-pon-report.txt' }, 'Download Report')),
-          el('small', { class: 'mute' }, (cap.ready_in ? 'Capture not complete. ' : '') + 'Serial number, accounts and public IP addresses are masked. Events are cleared on reboot.')),
+          el('small', { class: 'mute' }, (cap.ready_in ? 'Capture not complete. ' : '') + 'Serial number, accounts and public IP addresses are masked. Events are cleared on reboot. '
+            + 'Recording stops with a complete capture, or 1 h after light without O5. It starts again on loss of light or O5.')),
         card('Registration', el('table', {}, steps(st, vl, cap, events).map(([k, s, t]) => el('tr', {}, el('td', {}, el('span', { class: 'dot ' + s }, k)), el('td', {}, t)))))));
       if (!hold.checked && text) draw();
     } catch (e) { if (closed || e.message === 'signed out') return; }

@@ -67,12 +67,14 @@ it come back. The CLI has no trial.
 
 | Request | Content |
 |---|---|
-| GET `/api/capture` | `phase`, `attempt`, `light`, `o5`, `dark` (ms since the start, null: none), `lost`, `highest`, `baseline`, `ready_in` (ms, null: complete), `now` |
+| GET `/api/capture` | `phase`, `attempt`, `light`, `o5`, `dark` (ms since the start, null: none), `lost`, `highest`, `baseline`, `recording`, `ready_in` (ms, null: complete), `now` |
 | GET `/api/ponlog/<n>` | text, the events after number n, 0 for all: `<number> <seconds>.<ms> <kind> <text>` |
 | GET `/api/report` | text, everything for troubleshooting, personal data masked |
 
 - `phase`: `baseline`, `wait_fibre`, `ranging`, `o5_settling`, `ready` (20 min after light with O5), `no_o5` (5 min after light without
   O5). Light after 5 min without it starts a new attempt. These are the times of the PON Logger of Peter-PON.
+- `recording`: false when the capture is complete, or 1 h after light without O5. A loss of light or O5 starts it again, until 20 min after O5
+  is back. While it is stopped, changes of light, ONU state and LAN link are still written, and the system log has the rest.
 - The service `nijika logger` writes the events, 288 KB of RAM at most. It only reads. Events of the start stay, the others are the
   newest. They are lost at a reboot.
 - Masked in the report: serial number, PLOAM password, LOID, PPPoE account, last half of MAC addresses, public IPv4 and all IPv6

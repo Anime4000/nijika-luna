@@ -120,6 +120,12 @@ A PC as the router, `tools/router-test.sh`, on the same unit and day. MTU 1492. 
 | TCP with 4 streams, 8 s, to a PC behind the PPPoE server | 88 Mbit/s up, 90 Mbit/s down |
 | Management address, telnet, another source address | closed for the router |
 | Router off for 3 s, DHCP again | the same address, the session stayed |
+
+**The router must use the MTU of the DHCP lease on its WAN interface.** An IPv4 packet above the PPP MTU without the DF bit is
+fragmented by the CPU, not by the engine. Seen on the line of Unifi with r125, 2026-12-28: MTU 1492, a MikroTik with
+`actual-mtu` 1500, torrents over UDP. 2950 of 2989 packets/s that the CPU forwarded were fragmented (`/proc/net/snmp`), and the CPU was
+85 percent busy, before that traffic 14. The session, O5 and the ping to the unit had no fault. RouterOS did not
+take the MTU of the lease, so it is set on the interface by hand.
 | SSH at 198.51.100.1 | failed: the server listened on 192.168.1.1 only. Changed after the test: it listens on both. Not tested from a router yet |
 
 - The server has a limit of 1 Gbit/s for the session, so it is not the cause of the 90 Mbit/s. It

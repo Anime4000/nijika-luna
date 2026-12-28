@@ -71,6 +71,32 @@ cli('logger', 'once')
 e = events()
 check('a restart goes on and repeats no PLOAM', e[n][3] == 'restarted' and len([x for x in e if x[2] == 'ploam']) == 7 and int(e[-1][0]) == len(e), e[n:])
 
+# O5 for longer than the capture takes: nothing is recorded, until O5 is lost. This run has the clock of the PC
+with open('/proc/uptime', encoding='ascii') as f:
+    up = int(float(f.read().split()[0]) * 1000)
+with open(R + '/proc/nijika_pon', encoding='ascii') as f:
+    pon = f.read()
+state = R + '/var/run/nijika/ponlog.state'
+with open(state, encoding='ascii') as f:
+    kept = f.read()
+OLD = f'attempt 1\nlight {up - 1300000}\no5 {up - 1290000}\ndark -1\nlost 0\nsince {up - 1300000}\nhighest 5\nin_o5 1\nbaseline 0\n'
+for name, now, want in (('stopped', pon, False), ('again with the loss of O5', re.sub(r'(?m)^state .*', 'state O2', pon), True)):
+    with open(state, 'w', encoding='ascii') as f:
+        f.write(OLD)
+    with open(R + '/proc/nijika_pon', 'w', encoding='ascii') as f:
+        f.write(now)
+    n = int(events()[-1][0])
+    # Without the log of the kernel: a change of the state there starts the recording too
+    os.rename(R + '/var/log/kmsg', R + '/var/log/kmsg.off')
+    cli('logger', 'once')
+    os.rename(R + '/var/log/kmsg.off', R + '/var/log/kmsg')
+    e = events()[n:]
+    check('recording ' + name, any(x[2] == 'optics' for x in e) == want, e)
+with open(R + '/proc/nijika_pon', 'w', encoding='ascii') as f:
+    f.write(pon)
+with open(state, 'w', encoding='ascii') as f:
+    f.write(kept)
+
 r = cli('report')
 for k, v in {**SECRET, 'serial': 'TEST12345678', 'serial bytes': '12 34 56 78', 'serial half': '12345678'}.items():
     check(f'report without {k}', v.lower() not in r.lower())
@@ -89,14 +115,15 @@ if HOOKS:
     check('at most 288 KB, the start stays, the end is there', max(size.values()) <= 96 * 1024 and e[0][3] == 'started' and e[-1][3].endswith(', 0') and
           [int(x[0]) for x in e] == sorted(int(x[0]) for x in e), size)
 
-    # seconds, light, state of the ONU, and the phase, attempt and losses of O5 after it
-    STEPS = [(1, 0, 1, 'baseline 0 0'), (300, 0, 1, 'baseline 0 0'), (301, 0, 1, 'wait_fibre 0 0'), (302, 1, 2, 'ranging 1 0'), (310, 1, 5, 'o5_settling 1 0'),
-             (400, 0, 1, 'o5_settling 1 1'), (410, 1, 5, 'o5_settling 1 1'), (1501, 1, 5, 'o5_settling 1 1'), (1502, 1, 5, 'ready 1 1'), (1600, 0, 1, 'ready 1 2'),
-             (1899, 1, 5, 'ready 1 2'), (2000, 0, 1, 'ready 1 3'), (2300, 1, 2, 'ranging 2 0'), (2599, 1, 3, 'ranging 2 0'), (2600, 1, 3, 'no_o5 2 0'), (2700, 1, 5, 'o5_settling 2 0'),
-             (3500, 1, 5, 'ready 2 0')]
+    # seconds, light, state of the ONU, and after it the phase, attempt, losses of O5 and if it records
+    STEPS = [(1, 0, 1, 'baseline 0 0 on'), (300, 0, 1, 'baseline 0 0 on'), (301, 0, 1, 'wait_fibre 0 0 on'), (302, 1, 2, 'ranging 1 0 on'), (310, 1, 5, 'o5_settling 1 0 on'),
+             (400, 0, 1, 'o5_settling 1 1 on'), (410, 1, 5, 'o5_settling 1 1 on'), (1501, 1, 5, 'o5_settling 1 1 on'), (1502, 1, 5, 'ready 1 1 on'), (1609, 1, 5, 'ready 1 1 on'),
+             (1610, 1, 5, 'ready 1 1 off'), (1700, 0, 1, 'ready 1 2 on'), (1899, 1, 5, 'ready 1 2 on'), (2000, 0, 1, 'ready 1 3 on'), (2300, 1, 2, 'ranging 2 0 on'),
+             (2599, 1, 3, 'ranging 2 0 on'), (2600, 1, 3, 'no_o5 2 0 on'), (2700, 1, 5, 'o5_settling 2 0 on'), (3500, 1, 5, 'ready 2 0 on'), (3899, 1, 5, 'ready 2 0 on'),
+             (3900, 1, 5, 'ready 2 0 off'), (4000, 1, 1, 'ready 2 1 on'), (7599, 1, 3, 'ready 2 1 on'), (7600, 1, 3, 'ready 2 1 off'), (9000, 1, 5, 'ready 2 1 on')]
     out = cli('capture', text=''.join(f'{a} {b} {c}\n' for a, b, c, _ in STEPS)).splitlines()
     check('capture: 5 min dark, 20 min with O5, 5 min without', out == [x[3] for x in STEPS], [(a, b) for a, b in zip(out, STEPS) if a != b[3]])
     out = cli('capture', text='1 1 5\n1200 1 5\n1201 1 5\n').splitlines()
-    check('capture: light from the start', out == ['o5_settling 1 0', 'o5_settling 1 0', 'ready 1 0'], out)
+    check('capture: light from the start', out == ['o5_settling 1 0 on', 'o5_settling 1 0 on', 'ready 1 0 off'], out)
 print(f'logger: {passed} passed, {failed} failed')
 sys.exit(failed > 0)

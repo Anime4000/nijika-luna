@@ -26,7 +26,7 @@ soon=$(($(date +%s) + 270))
 echo "$soon 00030001020000000002 00000001 2001:db8:1200::/56 fe80::2 0" >"$to/var/run/halfbridge/leases6"
 # The PON Logger: light 400 s ago, so the capture is not complete
 up=$(cut -d. -f1 /proc/uptime)
-printf 'attempt 1\nlight %s000\no5 %s412\ndark -1\nlost 1\nhighest 5\nin_o5 1\nbaseline 0\n' "$((up - 400))" "$((up - 398))" >"$to/var/run/nijika/ponlog.state"
+printf 'attempt 1\nlight %s000\no5 %s412\ndark -1\nlost 1\nsince %s000\nhighest 5\nin_o5 1\nbaseline 0\n' "$((up - 400))" "$((up - 398))" "$((up - 400))" >"$to/var/run/nijika/ponlog.state"
 cp test/fixtures/ponlog.txt "$to/var/run/nijika/ponlog.first"
 # The vendor of the OLT is masked in the recording
 sed -i 's/^\(131\/0x0000 OLT-G[^:]*:\) 00000000/\1 414c434c/' "$to/var/run/omcid.mib"

@@ -340,7 +340,7 @@ check('the version before the sign-in, for the login page', data(ask('/api/sessi
 n = ask('/api/ponlog/26', cookie=cookie)[2].decode().splitlines()
 check('PON Logger: the lines after a number', [x.split()[0] for x in n] == ['27', '28'] and ask('/api/ponlog/28', cookie=cookie)[0] == 200, n)
 c = data(ask('/api/capture', cookie=cookie))
-check('capture', c['phase'] == 'o5_settling' and 700000 < c['ready_in'] <= 800000 and c['attempt'] == 1, c)
+check('capture', c['phase'] == 'o5_settling' and 700000 < c['ready_in'] <= 800000 and c['attempt'] == 1 and c['recording'] is True, c)
 r = ask('/api/report', cookie=cookie)
 check('report by the web', r[0] == 200 and 'attachment; filename=' in r[1] and b'not-a-real-one' not in r[2] and b'TEST12345678' not in r[2] and b'user@isp' not in r[2])
 check('signed in', a[0] == 200 and 'HttpOnly' in a[1] and 'SameSite=Strict' in a[1])

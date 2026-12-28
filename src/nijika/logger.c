@@ -180,10 +180,14 @@ static void alarms(void)
  * first light, starts an attempt. Its capture is complete 20 minutes after the light when the ONU
  * reached O5, and 5 minutes after it when it never did. A short loss of O5 is part of the attempt. The 5 minutes without
  * light before it are the baseline.
+ *
+ * The recording ends with the capture: an OLT repeats some messages all day, and after 20 minutes there is
+ * nothing new. A loss of light or of O5 starts it again, until 20 minutes after O5 is back. Without O5 it ends
+ * after an hour. While it is stopped, the messages of the kernel, the light and the state are still followed.
  */
-enum { DARK = 300000, NO_O5 = 300000, READY = 1200000 };
+enum { DARK = 300000, NO_O5 = 300000, READY = 1200000, LIMIT = 3600000 };
 #define CAPTURE "/var/run/nijika/ponlog.state"
-static struct capture { long long light, o5, dark, lost; int attempt, highest, in_o5, baseline; } cap = { .dark = -1 };
+static struct capture { long long light, o5, dark, lost, since; int attempt, highest, in_o5, baseline; } cap = { .dark = -1 };
 
 static const char *capture_phase(const struct capture *c, long long now)
 {
@@ -194,6 +198,12 @@ static const char *capture_phase(const struct capture *c, long long now)
 	return now - c->light >= NO_O5 ? "no_o5" : c->dark >= 0 ? "wait_fibre" : "ranging";
 }
 
+/* since: the last change of light or O5 */
+static bool capture_recording(const struct capture *c, long long now)
+{
+	return !c->attempt || now - c->since < (c->in_o5 ? READY : LIMIT);
+}
+
 /* True: something changed */
 static bool capture_step(struct capture *c, long long now, bool light, int state)
 {
@@ -201,7 +211,7 @@ static bool capture_step(struct capture *c, long long now, bool light, int state
 
 	if (!light) {
 		if (c->dark < 0)
-			c->dark = now;
+			c->dark = c->since = now;
 	} else if (c->dark >= 0 || !c->attempt) {
 		long long dark = c->dark < 0 ? 0 : now - c->dark;
 
@@ -209,7 +219,11 @@ static bool capture_step(struct capture *c, long long now, bool light, int state
 			*c = (struct capture){ .light = now, .attempt = c->attempt + 1, .baseline = dark >= DARK };
 		}
 		c->dark = -1;
+		c->since = now;
 	}
+	/* The first O5 soon after light: the recording ends with the capture */
+	if (c->attempt && c->in_o5 != (state == 5) && (c->o5 || now - c->light >= NO_O5))
+		c->since = now;
 	if (c->attempt && light) {
 		if (state > c->highest && state <= 5)
 			c->highest = state;
@@ -222,21 +236,32 @@ static bool capture_step(struct capture *c, long long now, bool light, int state
 	return memcmp(&was, c, sizeof(was));
 }
 
-static void capture(void)
+static bool state_changed;	/* told by the kernel: it can be shorter than the time between two looks */
+
+/* True: record */
+static bool capture(void)
 {
 	static const char *before;
+	static bool recording = true;
 	char *p = read_file("/proc/nijika_pon", 4096), v[16], text[256];
 	long los = value(p, "los", -1);
 	const char *phase;
+	bool changed;
 
 	if (los < 0 || !line_value(p, "state", ' ', v, sizeof(v)) || v[0] != 'O') {
 		free(p);
-		return;		/* the PON is off */
+		return recording;	/* the PON is off */
 	}
 	free(p);
-	if (capture_step(&cap, now_ms(), !los, atoi(v + 1)) || !before) {
-		snprintf(text, sizeof(text), "attempt %d\nlight %lld\no5 %lld\ndark %lld\nlost %lld\nhighest %d\nin_o5 %d\nbaseline %d\n", cap.attempt,
-			 cap.light, cap.o5, cap.dark, cap.lost, cap.highest, cap.in_o5, cap.baseline);
+	changed = capture_step(&cap, now_ms(), !los, atoi(v + 1));
+	if (state_changed && !capture_recording(&cap, now_ms())) {
+		cap.since = now_ms();
+		changed = true;
+	}
+	state_changed = false;
+	if (changed || !before) {
+		snprintf(text, sizeof(text), "attempt %d\nlight %lld\no5 %lld\ndark %lld\nlost %lld\nsince %lld\nhighest %d\nin_o5 %d\nbaseline %d\n", cap.attempt,
+			 cap.light, cap.o5, cap.dark, cap.lost, cap.since, cap.highest, cap.in_o5, cap.baseline);
 		write_file(CAPTURE, text, 0600);
 	}
 	phase = capture_phase(&cap, now_ms());
@@ -248,7 +273,13 @@ static void capture(void)
 		else if (!strcmp(phase, "ranging"))
 			event(now_ms(), "logger", "attempt %d: light%s", cap.attempt, cap.baseline ? ", after a baseline of 5 min without light" : "");
 	}
+	if (recording != capture_recording(&cap, now_ms())) {
+		recording = !recording;
+		if (recording || before)
+			event(now_ms(), "logger", recording ? "recording started" : "recording stopped. It starts again with a loss of light or O5");
+	}
 	before = phase;
+	return recording;
 }
 
 static bool capture_load(struct capture *c)
@@ -265,6 +296,7 @@ static bool capture_load(struct capture *c)
 		GET("o5", c->o5);
 		GET("dark", c->dark);
 		GET("lost", c->lost);
+		GET("since", c->since);
 		line_value(t, "highest", ' ', v, sizeof(v)), c->highest = atoi(v);
 		line_value(t, "in_o5", ' ', v, sizeof(v)), c->in_o5 = atoi(v);
 		line_value(t, "baseline", ' ', v, sizeof(v)), c->baseline = atoi(v);
@@ -289,7 +321,8 @@ void capture_json(struct out *o)
 	put(o, c.o5 ? "%lld" : "null", c.o5);
 	put(o, ",\"dark\":");
 	put(o, c.dark >= 0 ? "%lld" : "null", c.dark);
-	put(o, ",\"lost\":%lld,\"highest\":%d,\"baseline\":%s,\"ready_in\":", c.lost, c.highest, c.baseline ? "true" : "false");
+	put(o, ",\"lost\":%lld,\"highest\":%d,\"baseline\":%s,\"recording\":%s,\"ready_in\":", c.lost, c.highest, c.baseline ? "true" : "false",
+	    capture_recording(&c, now) ? "true" : "false");
 	put(o, ready > 0 ? "%lld}" : "null}", ready);
 }
 
@@ -301,7 +334,7 @@ void logger_fill(int n)
 		event(n, "logger", "line with some text to fill the files, %d", n);
 }
 
-/* "<seconds> <light> <state>" lines: the phase after each */
+/* "<seconds> <light> <state>" lines: the phase after each, and if it records */
 int capture_test(void)
 {
 	struct capture c = { .dark = -1 };
@@ -309,7 +342,7 @@ int capture_test(void)
 
 	while (scanf("%d %d %d", &s, &light, &state) == 3) {
 		capture_step(&c, s * 1000LL, light, state);
-		printf("%s %d %lld\n", capture_phase(&c, s * 1000LL), c.attempt, c.lost);
+		printf("%s %d %lld %s\n", capture_phase(&c, s * 1000LL), c.attempt, c.lost, capture_recording(&c, s * 1000LL) ? "on" : "off");
 	}
 	return 0;
 }
@@ -379,10 +412,12 @@ static void kernel_line(const char *p)
 			continue;
 		text += 1 + n;
 		/* A change of the state has its own time, before that of the message */
-		if (sscanf(text, "%u.%3u O%n", &s, &ms, (int *)&skip) == 2 && skip)
+		if (sscanf(text, "%u.%3u O%n", &s, &ms, (int *)&skip) == 2 && skip) {
+			state_changed = true;
 			event(s * 1000LL + ms, kinds[i][1], "%.*s", (int)strcspn(text + skip - 1, "\n"), text + skip - 1);
-		else
+		} else {
 			event((long long)(us / 1000), kinds[i][1], "%.*s", (int)strcspn(text, "\n"), text);
+		}
 		return;
 	}
 }
@@ -434,6 +469,7 @@ int logger_main(bool once)
 	char line[2048], part[2048];
 	size_t have = 0;
 	int kmsg, services = -1;
+	bool recording;
 	unsigned int turn;
 	long long next;
 	pid_t pid = -1;
@@ -452,8 +488,6 @@ int logger_main(bool once)
 	} else {
 		event(now_ms(), "logger", "started");
 	}
-	if (!root_dir[0])
-		pid = follow(&services);
 	for (turn = 0, next = now_ms(); !stop; ) {
 		struct pollfd p[2] = { { .fd = kmsg, .events = POLLIN }, { .fd = services, .events = POLLIN } };
 		long long left = next - now_ms();
@@ -490,13 +524,24 @@ int logger_main(bool once)
 		}
 		next = now_ms() + 1000;
 		alarms();
-		capture();
-		ploam(false);
-		if (!(turn % 5))
-			optics();
-		if (!(turn % 10))
-			errors();
-		if (services < 0 && !root_dir[0] && turn % 10 == 9) {	/* syslogd was not there yet, or it started again */
+		recording = capture();
+		if (recording) {
+			ploam(false);	/* after a stop also what came shortly before: the reason of a loss */
+			if (!(turn % 5))
+				optics();
+			if (!(turn % 10))
+				errors();
+		} else if (pid > 0) {
+			kill(pid, SIGTERM);
+			waitpid(pid, NULL, 0);
+			pid = -1;
+			if (services >= 0)
+				close(services);
+			services = -1;
+			have = 0;
+		}
+		/* Each 10 s: syslogd was not there yet, or it started again */
+		if (recording && services < 0 && !root_dir[0] && (pid < 0 || turn % 10 == 9)) {
 			if (pid > 0)
 				waitpid(pid, NULL, 0);
 			pid = follow(&services);
@@ -691,6 +736,7 @@ void report(struct out *o)
 		"Masked: serial number, PLOAM password, LOID, PPPoE account, last half of MAC addresses, public IPv4 and all IPv6\n"
 		"addresses. Never recorded: passwords and encryption keys. Times are seconds since the start of the device.\n"
 		"Capture: complete with the phase ready (20 min after light with O5) or no_o5 (5 min after light without O5).\n"
+		"The recording stops with a complete capture, 1 h after light without O5, and starts again with a loss of light or O5.\n"
 		"Events: <number> <time> <kind> <text>. PLOAM: ITU-T G.984.3, OMCI: G.988, class/instance and result code.\n");
 	section(&r, "Capture");
 	capture_json(&r);
