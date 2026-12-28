@@ -173,12 +173,19 @@ static void session_json(struct out *o)
 	bool on = setting_get("HALF_BRIDGE", v, sizeof(v)) && !strcmp(v, "on");
 	bool up = on && line_value(s, "ST", '=', v, sizeof(v)) && !strcmp(v, "up");
 	long long now = uptime();
+	int mru;
 
 	put(o, "\"half_bridge\":{\"on\":%s,\"up\":%s,", on ? "true" : "false", up ? "true" : "false");
 	put_key(o, "address", up && line_value(s, "WANIP", '=', v, sizeof(v)) ? v : NULL);
 	put(o, ",");
 	put_key(o, "gateway", up && line_value(s, "GW", '=', v, sizeof(v)) ? v : NULL);
 	put(o, ",\"mtu\":%d,", up && line_value(s, "MTU", '=', v, sizeof(v)) ? atoi(v) : 0);
+	/* What the ISP may send. Null: not told */
+	mru = up && line_value(p, "MRU", '=', v, sizeof(v)) ? atoi(v) : 0;
+	if (mru > 0)
+		put(o, "\"mru\":%d,", mru);
+	else
+		put(o, "\"mru\":null,");
 	put(o, "\"seconds\":%lld,", up && line_value(s, "SINCE", '=', v, sizeof(v)) ? since(atoll(v), now) : 0);
 	put_key(o, "dns", up && line_value(p, "DNS", '=', v, sizeof(v)) ? v : NULL);
 	put(o, ",");

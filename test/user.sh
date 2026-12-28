@@ -190,8 +190,8 @@ check "Half-Bridge: the programs are there, the DHCP server starts" hb_commands
 
 ppp_scripts() { # the state files of ip-up and ip-down, and an account with quotes
 	shell 'mount -t tmpfs none /var && mkdir -p /var/run/nijika && cd /usr/libexec/nijika
-		DNS1=192.0.2.1 DNS2=192.0.2.2 sh /dev/fd/5 5<ip-up lo pon0.500 0 100.64.0.3 100.64.0.1 2>/dev/null
-		[ "$(tr "\n" " " </var/run/nijika/session)" = "PPP=lo IP=100.64.0.3 GW=100.64.0.1 DNS=192.0.2.1 192.0.2.2 " ] || exit 1
+		DNS1=192.0.2.1 DNS2=192.0.2.2 MRU=1500 sh /dev/fd/5 5<ip-up lo pon0.500 0 100.64.0.3 100.64.0.1 2>/dev/null
+		[ "$(tr "\n" " " </var/run/nijika/session)" = "PPP=lo IP=100.64.0.3 GW=100.64.0.1 DNS=192.0.2.1 192.0.2.2 MRU=1500 " ] || exit 1
 		sh /dev/fd/5 5<ip-down lo 2>/dev/null
 		[ ! -e /var/run/nijika/session ] && [ -e /var/run/nijika/down ] || exit 1
 		eval "$(grep "^quote()" /etc/init.d/pppoe)"

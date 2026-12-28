@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Device Status and Status > PPPoE Half-Bridge: the MRU of the session beside the MTU. `pppd` gives the negotiated value to `ip-up`.
+- Under the Hood, Frame Format: the IPv6 frame, TCP, and the MTU and MSS to set on the router.
 - Test: `/proc/nijika_l34_fragments` lets the switch route IPv4 fragments, `cpu` (default) or `switch`, until the next start. `tools/fragment-test.sh`
   compares both on a running unit. Not run on a unit yet.
 - PON Logger: the recording stops with a complete capture, 20 min after light, or after 1 h without O5. It starts again with a loss of light or O5. Before, it

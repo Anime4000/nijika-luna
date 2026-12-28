@@ -28,7 +28,7 @@ if [ "$mtu" -gt 1492 ] && [ -n "$line" ]; then
 		exit 0
 	fi
 fi
-{ echo "PPP=$ppp"; echo "IP=$ip"; echo "GW=$gw"; echo "DNS=$DNS1 $DNS2"; } >$d/session.new
+{ echo "PPP=$ppp"; echo "IP=$ip"; echo "GW=$gw"; echo "DNS=$DNS1 $DNS2"; echo "MRU=$MRU"; } >$d/session.new
 mv $d/session.new $d/session
 : >$d/was_up
-logger -t pppoe "session up on $ppp, MTU $mtu"
+logger -t pppoe "session up on $ppp, MTU $mtu, MRU $MRU"

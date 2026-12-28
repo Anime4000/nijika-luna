@@ -85,7 +85,7 @@ mib = cli('json', 'mib')
 classes = {e[0] for e in json.loads(mib)['entities']}
 check('no identity in the entities', not classes & {256, 257, 131, 134, 148, 157, 340} and {262, 268, 171, 84} <= classes, classes)
 s = json.loads(cli('json', 'status'))
-check('status', s['pon']['state'] == 'O5' and s['pon']['rx_dbm'] == -18.51 and s['half_bridge']['address'] == '100.64.0.2' and s['device']['slot'] == 0 and s['device']['ont'] == 'DPN-FX3060V' and s['host']['eeprom'] == 'on')
+check('status', s['pon']['state'] == 'O5' and s['pon']['rx_dbm'] == -18.51 and s['half_bridge']['address'] == '100.64.0.2' and s['half_bridge']['mru'] == 1500 and s['device']['slot'] == 0 and s['device']['ont'] == 'DPN-FX3060V' and s['host']['eeprom'] == 'on')
 h = json.loads(cli('json', 'halfbridge'))
 check('leases that have not ended', [(l['mac'], l['address'], l['host'], l['static']) for l in h['leases']] == [('02:00:00:00:00:02', '100.64.0.2', 'router', False)] and 200 < h['leases'][0]['seconds'] <= 270, h)
 check('the prefix of the router', [(l['prefix'], l['router']) for l in h['prefixes']] == [('2001:db8:1200::/56', 'fe80::2')] and h['addresses'] == 1 and h['part'] == 56 and h['lease_time'] == 300 and h['subnet'] is None, h)

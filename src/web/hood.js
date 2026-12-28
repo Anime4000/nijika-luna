@@ -71,16 +71,26 @@ function frame(half, b, vlan, vids) {
   const part = (name, bytes, grow, kind) => el('div', { class: 'part ' + (kind || ''), style: `flex: ${grow} 1 0` }, el('b', {}, name), el('span', {}, bytes));
   const lineOf = (title, sub, ...parts) => el('div', { class: 'frame' }, el('div', { class: 'frame-name' }, el('b', {}, title), el('span', {}, sub)), el('div', { class: 'frame-parts' }, parts));
   const mtu = half ? b.mtu || 1500 : 1500;
-  const ip = () => [part('IPv4', '20 B', 2, 'ip'), part('Payload', `up to ${mtu - 20} B`, 6)];
+  /* MSS: the data of a TCP segment without options */
+  const ip = v => [part('IPv' + v, v === 4 ? '20 B' : '40 B', v === 4 ? 2 : 2.6, 'ip'), part('TCP', '20 B', 1.6), part('Data (MSS)', `up to ${mtu - (v === 4 ? 40 : 60)} B`, v === 4 ? 4.4 : 3.8)];
+  const mss = m => [String(m), String(m - 40), String(m - 60)];
   if (half) return [
-    lineOf('PON', 'OLT - ONU', part('GEM', '5 B', 1.2, 'tag'), part('Ethernet', '14 B', 2), part(`VLAN ${vlan}`, '4 B', 1.8, 'tag'), part('PPPoE', '6 B', 1.5, 'tag'), part('PPP', '2 B', 1.2, 'tag'), ip()),
-    lineOf('LAN', 'ONU - Router', part('', '', 1.2, 'none'), part('Ethernet', '14 B', 2), part(b.hardware ? 'Removed by switch' : 'Removed by CPU', '', 4.5, 'gone'), ip()),
-    el('p', { class: 'mute' }, `Upstream: PPPoE session and VLAN ${vlan} are added by the ${b.hardware ? 'switch' : 'CPU'}. MTU ${mtu} is sent to the router by DHCP option 26.`)];
+    ...(b.up && !b.prefix ? [4] : [4, 6]).flatMap(v => [
+      lineOf('PON', `OLT - ONU, IPv${v}`, part('GEM', '5 B', 1.2, 'tag'), part('Ethernet', '14 B', 2), part(`VLAN ${vlan}`, '4 B', 1.8, 'tag'), part('PPPoE', '6 B', 1.5, 'tag'), part('PPP', '2 B', 1.2, 'tag'), ip(v)),
+      lineOf('LAN', `ONU - Router, IPv${v}`, part('', '', 1.2, 'none'), part('Ethernet', '14 B', 2), part((v === 6 ? b.hardware6 : b.hardware) ? 'Removed by switch' : 'Removed by CPU', '', 4.5, 'gone'), ip(v))]),
+    el('p', { class: 'mute' }, `Upstream: PPPoE session and VLAN ${vlan} are added by the ${b.hardware ? 'switch' : 'CPU'}. MTU ${mtu} is sent to the router by DHCP option 26.`),
+    b.up && el('h3', {}, 'Router Settings'),
+    b.up && table(['WAN Interface', 'MTU', 'MSS IPv4', 'MSS IPv6'], [['IPoE (DHCP)', ...mss(mtu)]]),
+    b.up && el('p', { class: 'mute' }, 'Set this MTU on the WAN interface of the router when it does not accept DHCP option 26. IPv4 packets above it are fragmented, and fragments are forwarded by the CPU. MSS: maximum value for a TCP MSS clamp on the router.')];
   const tag = vids.length ? `VLAN ${vids.length > 3 ? vids.length + ' IDs' : vids.join(', ')}` : 'VLAN any';
   return [
-    lineOf('PON', 'OLT - ONU', part('GEM', '5 B', 1.2, 'tag'), part('Ethernet', '14 B', 2), part(tag, '4 B', 2.4, 'tag'), ip()),
-    lineOf('LAN', 'ONU - Host', part('', '', 1.2, 'none'), part('Ethernet', '14 B', 2), part(tag, '4 B', 2.4, 'tag'), ip()),
-    el('p', { class: 'mute' }, 'Transparent bridge. The VLAN rules of the OLT are applied by the switch, refer to ', el('a', { href: '#vlan' }, 'VLAN Status'), '.')];
+    ...[4, 6].flatMap(v => [
+      lineOf('PON', `OLT - ONU, IPv${v}`, part('GEM', '5 B', 1.2, 'tag'), part('Ethernet', '14 B', 2), part(tag, '4 B', 2.4, 'tag'), ip(v)),
+      lineOf('LAN', `ONU - Host, IPv${v}`, part('', '', 1.2, 'none'), part('Ethernet', '14 B', 2), part(tag, '4 B', 2.4, 'tag'), ip(v))]),
+    el('p', { class: 'mute' }, 'Transparent bridge. The VLAN rules of the OLT are applied by the switch, refer to ', el('a', { href: '#vlan' }, 'VLAN Status'), '.'),
+    el('h3', {}, 'Router Settings'),
+    table(['WAN Interface', 'MTU', 'MSS IPv4', 'MSS IPv6'], [['IPoE (DHCP)', ...mss(1500)], ['PPPoE', ...mss(1492)]]),
+    el('p', { class: 'mute' }, 'MSS: maximum value for a TCP MSS clamp on the router.')];
 }
 
 /* ---- the data of each part: st status, h hood, j vlans, x values between two answers */
@@ -145,7 +155,7 @@ const bytes = v => { if (v == null) return '-'; const u = ['B', 'KB', 'MB', 'GB'
 
 export async function show(page) {
   let chosen = 'optics', st, h, j, last, lastAt, lastHood, hoodAt;
-  const x = { irq: {} }, pickBar = el('div', { class: 'tabs' }), detail = el('div'), title = el('h2'), mode = el('span', { class: 'chip on' }), frames = el('div');
+  const x = { irq: {} }, pickBar = el('div', { class: 'tabs' }), detail = el('div'), title = el('h2'), mode = el('span', { class: 'chip on' }), frames = el('div'), notes = el('div');
   const d = drawing(k => { choose(k); detail.closest('.card').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
   const buttons = Object.entries(DETAILS).map(([k, [name]]) => [k, el('button', { type: 'button', onclick: () => choose(k) }, name)]);
   pickBar.append(...buttons.map(([, b]) => b));
@@ -186,7 +196,10 @@ export async function show(page) {
     d.show('hw', !cpu); d.show('cpu', cpu); d.flow('hw', cpu ? 0 : down, cpu ? 0 : up); d.flow('cpu', cpu ? down : 0, cpu ? up : 0);
     for (const k of ['pppoe', 'dhcp']) d.box[k].classList.toggle('dim', !half);
     [['olt', up5], ['ploam', up5], ['omci', !unknown, true], ['optics', p.rx_dbm != null], ['lan', link], ['host', link], ...(half ? [['pppoe', b.up], ['dhcp', b.router, true]] : [])].forEach(([k, good, soft]) => { d.box[k].classList.toggle('bad', !good && !soft); d.box[k].classList.toggle('warn', !good && !!soft); });
-    frames.replaceChildren(...frame(half, b, j.half_bridge_vlan ?? '-', vids).flat());
+    /* Only the frames scroll on a narrow screen */
+    const parts = frame(half, b, j.half_bridge_vlan ?? '-', vids).filter(Boolean), drawn = e => e.classList.contains('frame');
+    frames.replaceChildren(...parts.filter(drawn));
+    notes.replaceChildren(...parts.filter(e => !drawn(e)));
     details();
   };
   const hood = async () => {
@@ -210,7 +223,7 @@ export async function show(page) {
   await Promise.all([hood(), read()]);
   page.append(...head('Under the Hood', 'This page shows the traffic path through the device and the status of each component. Select a component for details.'),
     card(null, el('div', { class: 'hood-head' }, el('h2', {}, 'Traffic Path'), mode, el('span', { class: 'gap' }), el('a', { href: '#overview' }, 'Device Status')), el('div', { class: 'scroll' }, d.root)),
-    card('Frame Format', el('div', { class: 'scroll' }, el('div', { class: 'frames' }, frames))), el('section', { class: 'card' }, pickBar, title, detail));
+    card('Frame Format', el('div', { class: 'scroll' }, el('div', { class: 'frames' }, frames)), notes), el('section', { class: 'card' }, pickBar, title, detail));
   paint();
   choose(chosen);
   const ends = [every(2, async () => { await read(); paint(); }), every(10, hood)];
