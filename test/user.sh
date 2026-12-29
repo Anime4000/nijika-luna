@@ -188,6 +188,19 @@ hb_commands() { # each program that the scripts of that project need for IPv4
 }
 check "Half-Bridge: the programs are there, the DHCP server starts" hb_commands
 
+hb_rules() { # each match and target of the rules for the port is in this ip6tables and iptables
+	shell 'PATH=/usr/libexec/halfbridge:$PATH; . /usr/share/halfbridge/lib.sh; hb_config; HB_FW=iptables
+		hb_chain() { shift 4; for r in "$@"; do echo "$r"; done; }
+		rules=$(hb_fw6 ppp0 1492 2001:db8::ff00 2001:db8:1200::/56; hb_fw4 ppp0 1500 100.64.0.2/32)
+		[ "$(echo "$rules" | wc -l)" -ge 12 ] || { echo "$rules"; exit 1; }
+		for m in $(echo "$rules" | sed -n "s/.* -m \([a-z0-9]*\).*/\1/p" | sort -u); do
+			ip6tables -m $m -h >/dev/null 2>&1 || { echo "no match $m"; exit 1; }; done
+		for m in $(echo "$rules" | sed -n "s/.* -j \([A-Z]*\).*/\1/p" | sort -u); do
+			case $m in ACCEPT|DROP|RETURN) continue ;; esac
+			ip6tables -j $m -h >/dev/null 2>&1 || { echo "no target $m"; exit 1; }; done'
+}
+check "Half-Bridge: this iptables knows each rule" hb_rules
+
 ppp_scripts() { # the state files of ip-up and ip-down, and an account with quotes
 	shell 'mount -t tmpfs none /var && mkdir -p /var/run/nijika && cd /usr/libexec/nijika
 		DNS1=192.0.2.1 DNS2=192.0.2.2 MRU=1500 sh /dev/fd/5 5<ip-up lo pon0.500 0 100.64.0.3 100.64.0.1 2>/dev/null

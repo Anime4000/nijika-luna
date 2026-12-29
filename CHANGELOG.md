@@ -2,12 +2,14 @@
 
 ## Unreleased
 
+- Fixed: a message of `ip6tables` about `conntrack` on the console every 10 s, with an ISP that announces a /64 (r139). The kernel has no connection
+  tracking, so the rule is left out. Before, the rules of IPv6 for the unit itself were written again each time.
 - "Ignore PPP-Max-Payload" has three values: Disable, IPv4 and IPv4 + IPv6 (`off`, `ipv4`, `both`). With `ipv4`, IPv4 has MTU 1500 and IPv6 stays at
   1492, for an ISP that sends 1492 bytes at most and splits IPv4, as Unifi. IPv6 must not be split, and servers were slow to answer. `on` of the
   test images r132 to r137 counts as `ipv4`.
 - IPv6 of the Half-Bridge: the address of the router (IA_NA) comes from the ISP when it gives one: that of DHCPv6, else one of the /64 of its
   router advertisement. Before, it was always the last one of the delegated prefix, which stays for an ISP that gives neither. An ISP that
-  only announces a /64 works as well: the router gets that /64. pppoe-half-bridge c4fab3b.
+  only announces a /64 works as well: the router gets that /64. pppoe-half-bridge 6b8aabe.
 - Half-Bridge: the switch routes IPv4 fragments, no longer the CPU. A packet above the MTU still goes to the CPU, which splits it. `cpu` in
   `/proc/nijika_l34_fragments` goes back until the next start.
 - New setting `PPPOE_IGNORE_MAX_PAYLOAD`, on the page "Ignore PPP-Max-Payload", default off: PPPoE MTU 1500 whatever the server gives in PPP-Max-Payload and in
