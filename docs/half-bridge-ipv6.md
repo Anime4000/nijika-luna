@@ -62,7 +62,8 @@ A router asks for an address (IA_NA) beside the prefix. The first of these that 
 - The engine forwards the address of the router both ways, as the prefix. All others of the /64 go down over the CPU: the router would send a
   packet for nobody back, and the engine again to the router.
 - **r139 to r141: the address did not work.** The access list let only the prefix go on to the engine, and the CPU got the other packets with the PPPoE
-  header on, see `hw/l34.md`. r142 has the fix, not tested on a unit yet.
+  header on, see `hw/l34.md`. Fixed in r142. M110 from slot 0 on the line of Unifi, 2026-12-30: RouterOS pings two targets from
+  this address, 5 of 5 each, and 5 of 5 with 1492 bytes.
 - **State:** M110 on the line of Unifi, r138 from the RAM with a corrected `run-c`, 2026-12-30: RouterOS has the address of the RA /64, and this unit
   answers a PC behind the router at its own address in it, so the engine gives that /64 to the CPU. An ISP with IA_NA, and one
   with RA only: tests on the PC.
