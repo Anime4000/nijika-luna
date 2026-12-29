@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: the router had no answer when it used its own IPv6 address (IA_NA) from the /64 or the DHCPv6 of the ISP (r139 to r141). The LANs with the prefix
+  were not affected. The switch forwards that address too now.
 - Page PPPoE Half-Bridge and the card on the Device page: IPv6 Address, that of the unit itself in the /64 that the ISP announces. `address6` in the API.
 - Fixed: a message of `ip6tables` about `conntrack` on the console every 10 s, with an ISP that announces a /64 (r139). The kernel has no connection
   tracking, so the rule is left out. Before, the rules of IPv6 for the unit itself were written again each time.

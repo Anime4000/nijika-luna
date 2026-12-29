@@ -59,8 +59,10 @@ A router asks for an address (IA_NA) beside the prefix. The first of these that 
   router as a prefix is, so the router needs no NDP proxy for its LAN. This expects that the ISP routes the
   whole /64 to the session.
 - This unit has `::ffff:ffff:ffff:ff00` of the /64, for ICMPv6 errors that a router passes on.
-- The engine sends packets for the /64, or for the address of the ISP, to the CPU. Its default route would send them back
-  to the ISP. Only traffic of the router itself uses that address, the LANs use the prefix.
+- The engine forwards the address of the router both ways, as the prefix. All others of the /64 go down over the CPU: the router would send a
+  packet for nobody back, and the engine again to the router.
+- **r139 to r141: the address did not work.** The access list let only the prefix go on to the engine, and the CPU got the other packets with the PPPoE
+  header on, see `hw/l34.md`. r142 has the fix, not tested on a unit yet.
 - **State:** M110 on the line of Unifi, r138 from the RAM with a corrected `run-c`, 2026-12-30: RouterOS has the address of the RA /64, and this unit
   answers a PC behind the router at its own address in it, so the engine gives that /64 to the CPU. An ISP with IA_NA, and one
   with RA only: tests on the PC.

@@ -20,7 +20,9 @@ struct nj_l34_route {
 	u8 locals;
 	/* IPv6 prefix of the router, 0 bits: IPv6 stays with the CPU */
 	u8 prefix6[16], bits6;
-	/* Where the address of the router is when it is not in that prefix: over the CPU */
+	/* The address of the router when it is not in that prefix, 128 bits: to the router. Less, the
+	 * prefix that it is from: down over the CPU, which knows who has an address. Up all of it goes on.
+	 */
 	struct { u8 address[16], bits; } wan6[NJ_L34_WANS6];
 };
 

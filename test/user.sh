@@ -263,7 +263,7 @@ check "pppoe-ctl: frames, and wrong arguments" frames
 
 offload() { # the line for the engine, from made-up state files
 	shell 'mount -t tmpfs none /var && mkdir -p /var/x
-		sed -e "s#^state=.*#state=/var/x/state#; s#^leases=.*#leases=/var/x/leases#" \
+		sed -e "s#^state=.*#state=/var/x/state#; s#^leases=.*#leases=/var/x/leases#; s#^own6=.*#own6=/var/x/own6#" \
 			-e "s#/proc/net/pppoe#/var/x/pppoe#; /^until/,\$d" /etc/init.d/offload >/var/x/f
 		mode=auto; . /var/x/f
 		is() { [ "$(wanted)" = "$1" ] || { echo "$(wanted), not $1"; exit 1; }; }
@@ -283,6 +283,9 @@ offload() { # the line for the engine, from made-up state files
 		mac6=02:00:00:00:00:66; is "$four"
 		mac6=02:00:00:00:00:55; is "$four 2001:db8:0:100::/56"
 		echo W6=2001:db8:5::/64 >>/var/x/state; is "$four 2001:db8:0:100::/56,2001:db8:5::/64"
+		# The router has the address below that of the unit
+		echo 2001:db8:5:0:ffff:ffff:ffff:ff00 >/var/x/own6
+		is "$four 2001:db8:0:100::/56,2001:db8:5::/64,2001:db8:5:0:ffff:ffff:ffff:fffe/128"
 		echo A6=2001:db8:9::4 >>/var/x/state; is "$four 2001:db8:0:100::/56,2001:db8:5::/64,2001:db8:9::4/128"
 		sed -i "/^[WA]6=/d" /var/x/state; echo MTU6=1492 >>/var/x/state; is "$four-1492 2001:db8:0:100::/56"
 		sed -i "s/^MTU6=.*/MTU6=1500/" /var/x/state; is "$four 2001:db8:0:100::/56"

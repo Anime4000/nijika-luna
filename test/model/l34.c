@@ -24,7 +24,8 @@ static u32 table[16][128][5], in[5], data[5], command_reg, control = 0x64000020,
 static u32 classify_setup = 0x1009, parts[4], l2_words[3], l2_status, writes;
 static struct { u32 w0, w1, port; bool valid; } l2[2048];
 static int locked;
-static u32 acl_on, acl_pass = 0xf, acl_parts[7], tmpl[7][2], acl[3][7][5], window[8];
+#define ROWS 10		/* of the access list */
+static u32 acl_on, acl_pass = 0xf, acl_parts[ROWS], tmpl[7][2], acl[3][ROWS][5], window[8];
 static u32 fail_type = 99, fail_entry;		/* this entry reads back wrong */
 static bool stuck, l2_full;
 
@@ -74,7 +75,7 @@ void nj_switch_write(u32 off, u32 v)
 	} else if (off >= 0x15008 && off < 0x15040) {
 		CHECK(!acl_on);
 		tmpl[(off - 0x15008) / 8][off / 4 % 2 ? 1 : 0] = v;
-	} else if (off >= 0x15048 && off < 0x15064) {
+	} else if (off >= 0x15048 && off < 0x15048 + 4 * ROWS) {
 		acl_parts[(off - 0x15048) / 4] = v;
 	} else if (off >= 0x23144 && off < 0x23164) {
 		CHECK(!acl_on && off != 0x23150);	/* that one stops the engine */
@@ -126,7 +127,7 @@ void nj_bridge_unlock(void) { locked--; }
 static struct nj_sw_cf_entry rows[4];
 int nj_table_write(enum nj_sw_table t, u32 index, const u32 *w, u32 n)
 {
-	CHECK(index < 7 && !(master & 1) && n == (t == NJ_SW_TBL_ACL_ACTION ? 3 : 5));
+	CHECK(index < ROWS && !(master & 1) && n == (t == NJ_SW_TBL_ACL_ACTION ? 3 : 5));
 	CHECK(!acl_on);
 	memcpy(acl[t == NJ_SW_TBL_ACL_ONES ? 0 : t == NJ_SW_TBL_ACL_ZEROS ? 1 : 2][index], w, 4 * n);
 	return 0;
@@ -143,7 +144,7 @@ static int list(struct frame f)
 
 	if (!(acl_on >> f.port & 1))
 		return -1;
-	for (row = 0; row < 7; row++) {
+	for (row = 0; row < ROWS; row++) {
 		const u32 *ones = acl[0][row], *zeros = acl[1][row];
 
 		t = ones[4] & 7;
@@ -234,7 +235,7 @@ static bool empty(void)
 	for (i = 0; i < 2048; i++)
 		if (l2[i].valid)
 			return false;
-	for (i = 0; i < 7; i++)
+	for (i = 0; i < ROWS; i++)
 		if (acl[0][i][0])
 			return false;
 	return !acl_on && !rows[2].used && !rows[3].used && !table[13][0][1] && !rows[0].used && !rows[1].used && !(master & 1) &&
@@ -364,6 +365,7 @@ int main(void)
 	{
 		static const u8 in6[16] = { 0x20, 1, 0xd, 0xb8, 0, 0x12, 0x34, 0x56, 1 };
 		static const u8 out6[16] = { 0x20, 1, 0xd, 0xb8, 0, 0x12, 0x35, 0x56, 1 };
+		static const u8 other6[16] = { 0x20, 1, 0xd, 0xb8, 0, 0x12, 0x35, 0x57, 1 };
 		static const u8 near6[16] = { 0xfe, 0x80 }, many[6] = { 0x33, 0x33, 0, 0, 0, 1 };
 
 		memcpy(r.prefix6, in6, 7);
@@ -376,20 +378,33 @@ int main(void)
 		CHECK(word(5, 3, 3, 0xff000000) && word(5, 3, 4, 0x4008));
 		CHECK(word(3, 0, 3, 0x180000) && word(3, 1, 3, 0x100000));
 		CHECK(!table[5][4][4] && !table[5][5][4]);
-		/* The address of the router: a /64 and a single one, both to the CPU */
+		/* The address of the router: a /64 and a single one, which goes to the router */
 		memcpy(r.wan6[0].address, out6, 8);
 		r.wan6[0].bits = 64;
 		memcpy(r.wan6[1].address, out6, 16);
 		r.wan6[1].bits = 128;
 		CHECK(nj_l34_set(&r) == 0);
 		CHECK(word(5, 4, 3, 0x20010db8) && word(5, 4, 2, 0x00123556) && word(5, 4, 1, 0) && word(5, 4, 4, 0x4040));
-		CHECK(word(5, 5, 3, 0x20010db8) && word(5, 5, 1, 0x01000000) && word(5, 5, 4, 0x4080));
+		CHECK(word(5, 5, 3, 0x20010db8) && word(5, 5, 1, 0x01000000) && word(5, 5, 4, 0x7180));
 		CHECK(table[2][1][0] == (2 | table[13][0][1] >> 1 << 8));
 		CHECK(acl_on == 1);
 		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = in6, .next = 17 }) == -1);
 		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = in6, .next = 6, .flags = 2 }) == -1);
-		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = out6 }) == 8);
-		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = near6 }) == 8);
+		/* The address of the router beside its prefix goes to the engine too. Any other one to the CPU as it
+		 * came: after the engine it has the PPPoE header
+		 */
+		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = out6, .next = 58 }) == -1);
+		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = other6, .next = 58 }) == UNCHANGED);
+		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = near6 }) == UNCHANGED);
+		memset(r.wan6, 0, sizeof(r.wan6));
+		CHECK(nj_l34_set(&r) == 0);
+		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = out6, .next = 58 }) == UNCHANGED);
+		CHECK(!table[5][4][4] && !table[5][5][4]);
+		memcpy(r.wan6[0].address, out6, 8);
+		r.wan6[0].bits = 64;
+		memcpy(r.wan6[1].address, out6, 16);
+		r.wan6[1].bits = 128;
+		CHECK(nj_l34_set(&r) == 0);
 		CHECK(list((struct frame){ .type = 0x86dd, .to = many, .source6 = in6 }) == 8);
 		CHECK(list((struct frame){ .type = 0x800, .source = 0x64400002, .to = good.own }) == -1);
 		/* Routed frames, and broadcast and advertisement of the PON side, which are not */

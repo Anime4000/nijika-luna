@@ -18,6 +18,7 @@ conf=/etc/config/nijika/settings
 engine=/proc/nijika_l34_route
 state=/var/run/halfbridge/state
 leases=/var/run/halfbridge/leases
+own6=/var/run/halfbridge/own6	# <the /64 of the ISP>:ffff:ffff:ffff:ff00, this unit. The router has fffe
 reason=/var/run/nijika/offload	# why the CPU routes: disabled, subnet, router, refused. Empty: the switch does
 log() { logger -t offload "$*"; }
 value() { sed -n "s/^$1=//p" $conf 2>/dev/null | head -n 1; }
@@ -50,8 +51,12 @@ X
 	[ -n "$mac" ] || { echo off; return; }
 	bits=${P6#*/}
 	if [ -z "$P6" ] || [ "$mac6" != "$mac" ] || [ "$bits" -lt 16 ] || [ "$bits" -gt 64 ]; then P6=""; fi
-	# The address of the router beside its prefix: over the CPU, or the engine sends it back to the ISP
-	[ -z "$P6" ] || P6=$P6${W6:+,$W6}${A6:+,$A6/128}
+	# The address of the router beside its prefix, that of DHCPv6 or one of the /64 of the ISP. Without it the
+	# engine sends the packets for it back to the ISP
+	if [ -n "$P6" ]; then
+		[ -n "$A6" ] || [ -z "$W6" ] || A6=$(sed -n 's/:ff00$/:fffe/p' $own6 2>/dev/null)
+		P6=$P6${W6:+,$W6}${A6:+,$A6/128}
+	fi
 	# Less for IPv6: its first packets of a TCP connection go over the CPU, those of IPv4 do not
 	[ -z "$P6" ] || [ "${MTU6:-$MTU}" -ge "$MTU" ] || MTU=$MTU-$MTU6
 	echo "$sid $server $WANIP $mac $MTU${P6:+ $P6}"

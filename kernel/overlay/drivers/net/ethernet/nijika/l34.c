@@ -82,8 +82,8 @@ enum { ACL_SEND = 1, ACL_COPY = 2, ACL_TO_CPU = 3 };
 #define TEMPLATE_TAG	4
 #define TEMPLATE_TCP	5
 #define TEMPLATE_IP6	6			/* the last one: 7 would be ACL_ON */
-enum { ROW_SYN_UP, ROW_SYN_DOWN, ROW_SYN6_UP, ROW_SYN6_DOWN, ROW_ROUTER, ROW_ROUTER6, ROW_UNTAGGED,
-       ACL_ROWS };
+enum { ROW_SYN_UP, ROW_SYN_DOWN, ROW_SYN6_UP, ROW_SYN6_DOWN, ROW_ROUTER, ROW_ROUTER6, ROW_WAN6,
+       ROW_REST6 = ROW_WAN6 + NJ_L34_WANS6, ROW_UNTAGGED, ACL_ROWS };
 
 #define PORT_HOST	0
 #define PORT_CPU	3
@@ -234,10 +234,14 @@ static int routes6(const struct nj_l34_route *r)
 		rc = route6(2, local, 10, TO_CPU, 0, false);
 	if (!rc)
 		rc = route6(3, multicast, 8, TO_CPU, 0, false);
-	/* The default route would send these back to the ISP */
+	/* The default route would send these back to the ISP. A whole prefix goes to the CPU: the router would
+	 * send what is for nobody back to this unit, again and again
+	 */
 	for (i = 0; i < NJ_L34_WANS6 && !rc; i++)
 		if (r->wan6[i].bits)
-			rc = route6(4 + i, r->wan6[i].address, r->wan6[i].bits, TO_CPU, 0, false);
+			rc = route6(4 + i, r->wan6[i].address, r->wan6[i].bits,
+				    r->wan6[i].bits == 128 ? BY_NEXTHOP : TO_CPU,
+				    r->wan6[i].bits == 128 ? HOP_ROUTER : 0, false);
 	return rc;
 }
 
@@ -365,8 +369,8 @@ static int filter_syn(const struct nj_l34_route *r)
 	return syn_rows(ROW_SYN6_UP, TEMPLATE_TCP6, 6 << 8, 0xff00, r->vlan);
 }
 
-/* IPv6 to the MAC address of this unit from the prefix of the router */
-static int filter_router6(const struct nj_l34_route *r)
+/* IPv6 to the MAC address of this unit from a prefix, up to 64 bits of it */
+static int from6(u32 row, const struct nj_l34_route *r, const u8 *prefix, u32 length, u32 decision)
 {
 	struct acl_row a = { .ones = { 0 } };
 	unsigned int i;
@@ -379,19 +383,33 @@ static int filter_router6(const struct nj_l34_route *r)
 	for (i = 0; i < 3; i++)
 		acl_field(&a, 1 + i, (u32)r->own[4 - 2 * i] << 8 | r->own[5 - 2 * i], 0xffff);
 	for (i = 0; i < 4; i++) {
-		u32 bits = r->bits6 > 16 * i ? r->bits6 - 16 * i : 0;
+		u32 bits = length > 16 * i ? length - 16 * i : 0;
 
 		nj_switch_write(WINDOW(W_SOURCE6 + i), IPV6(SOURCE6 + 2 * i));
-		acl_field(&a, 4 + i, (u32)r->prefix6[2 * i] << 8 | r->prefix6[2 * i + 1],
+		acl_field(&a, 4 + i, (u32)prefix[2 * i] << 8 | prefix[2 * i + 1],
 			  bits > 15 ? 0xffff : 0xffff & ~(0xffffU >> bits));
 	}
-	return acl_write(ROW_ROUTER6, PORT_HOST, TEMPLATE_IP6, &a, ACL_COPY, 0);
+	return acl_write(row, PORT_HOST, TEMPLATE_IP6, &a, decision, 0);
+}
+
+/* What the router sends goes on to the engine. The rest to the CPU as it came: the row for all frames
+ * without a tag gives it after the engine, with the PPPoE header, and the kernel does not know it.
+ */
+static int filter_router6(const struct nj_l34_route *r)
+{
+	unsigned int i;
+	int rc = from6(ROW_ROUTER6, r, r->prefix6, r->bits6, ACL_COPY);
+
+	for (i = 0; i < NJ_L34_WANS6 && !rc; i++)
+		if (r->wan6[i].bits)
+			rc = from6(ROW_WAN6 + i, r, r->wan6[i].address, r->wan6[i].bits, ACL_COPY);
+	return rc ? rc : from6(ROW_REST6, r, r->prefix6, 0, ACL_TO_CPU);
 }
 
 /* While this unit is the PPPoE client, each frame of the host port without a tag goes to the CPU
  * alone. Else the switch would keep multicast from it, and with that the first question of a
  * router for IPv6.
- * With the engine on, IPv4 of the router's own address and IPv6 of its prefix go on to it, and
+ * With the engine on, IPv4 of the router's own address and IPv6 of its prefix and address go on to it, and
  * nothing else: the engine routes any source address, it sends IPv4 broadcasts of the router to
  * the PON, and the classifier cannot tell them.
  * r: what the engine has, or NULL.
