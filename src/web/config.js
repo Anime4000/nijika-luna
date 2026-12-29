@@ -5,7 +5,7 @@ import { api, card, change, el, every, head, note, rows, tabs } from './app.js';
 import { Mib, filterVlans, hex4 } from './service.js';
 import { time } from './status.js';
 
-const LABEL = { HALF_BRIDGE: 'Enable', PPPOE_VLAN: 'VLAN ID', PPPOE_USER: 'User Name', PPPOE_PASSWORD: 'Password', PPPOE_MTU: 'MTU',
+const LABEL = { HALF_BRIDGE: 'Enable', PPPOE_VLAN: 'VLAN ID', PPPOE_USER: 'User Name', PPPOE_PASSWORD: 'Password', PPPOE_MTU: 'MTU', PPPOE_IGNORE_MAX_PAYLOAD: 'Ignore PPP-Max-Payload',
   PPPOE_PADT: 'PADT Before Connect', HALF_BRIDGE_IPV6: 'IPv6 Prefix Delegation', HALF_BRIDGE_DNS: 'DNS Server', HALF_BRIDGE_SUBNET: 'Routed IPv4 Prefix',
   HALF_BRIDGE_LEASE: 'Lease Time', HALF_BRIDGE_RECONF: 'Use Reconfigure', OFFLOAD: 'Hardware Forwarding',
   LAN_MAC: 'UNI MAC Address', LAN_IP: 'IP Address', LAN_MASK: 'Subnet Mask', NEIGHBOR: 'Neighbor Discovery (MNDP, LLDP)', LAN_GATEWAY: 'Default Gateway', LAN_DNS: 'DNS Server', NTP: 'NTP Client', NTP_SERVER: 'NTP Server', TIMEZONE: 'Time Zone', TELNET: 'Telnet', HOST_EEPROM: 'Host-side EEPROM', HOST_MODE: 'SerDes', HOST_PAUSE: 'Flow Control (Tx)',
@@ -53,7 +53,7 @@ export async function halfBridge(page) {
   const tags = [...servers].map(([vid, name]) => el('button', { type: 'button', class: 'chip good', title: 'Discovered AC', onclick: () => put(document.getElementById('f-PPPOE_VLAN'), String(vid)) }, `${vid}: ${name || 'PPPoE AC'}`));
   const all = (...keys) => keys.map(k => field(by[k], k === 'PPPOE_VLAN' ? { after: tags } : k === 'HALF_BRIDGE_SUBNET' ? { placeholder: 'A.B.C.D/29' } : {}));
   page.append(...head('PPPoE Half-Bridge', 'This page is used to configure the PPPoE Half-Bridge. The device terminates PPPoE and assigns the WAN IP address to the router by DHCP.'),
-    card('PPPoE Settings', all('HALF_BRIDGE', 'PPPOE_VLAN', 'PPPOE_USER', 'PPPOE_PASSWORD', 'PPPOE_MTU', 'PPPOE_PADT')),
+    card('PPPoE Settings', all('HALF_BRIDGE', 'PPPOE_VLAN', 'PPPOE_USER', 'PPPOE_PASSWORD', 'PPPOE_MTU', 'PPPOE_IGNORE_MAX_PAYLOAD', 'PPPOE_PADT')),
     card('Router Settings', all('HALF_BRIDGE_SUBNET', 'HALF_BRIDGE_LEASE', 'HALF_BRIDGE_RECONF', 'HALF_BRIDGE_DNS', 'HALF_BRIDGE_IPV6', 'OFFLOAD')),
     el('p', { class: 'mute' }, `Management address when enabled: ${by.LAN_IP.value}, 198.51.100.1. `, el('a', { href: '#session' }, 'Status')),
     el('p', { class: 'mute' }, 'PPPoE Half-Bridge, Open PON Foundation'));

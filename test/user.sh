@@ -199,6 +199,37 @@ ppp_scripts() { # the state files of ip-up and ip-down, and an account with quot
 }
 check "PPPoE: session file of ip-up and ip-down, quotes in the account" ppp_scripts
 
+mtu_1500() { # the options of a session, and what ip-up does with a server that answers no large echo
+	shell 'mount -t tmpfs none /var && mkdir -p /var/run/nijika /var/ppp /var/config/nijika /var/x && cd /var/x
+		conf=/var/config/nijika/settings run=/var/run/nijika vlan=500 user=a ipv6=""
+		eval "$(sed -n "/^value()/p; /^quote()/p; /^options() {/,/^}/p" /etc/init.d/pppoe)"
+		got() { options; grep -E "^(mtu|mru|send-mru|ignore-peer-mru)" /var/ppp/options | tr "\n" " "; }
+		: >$conf
+		[ "$(got)" = "mtu 1500 mru 1500 send-mru " ] || { got; exit 1; }
+		echo PPPOE_IGNORE_MAX_PAYLOAD=on >$conf
+		[ "$(got)" = "mtu 1500 mru 1500 send-mru ignore-peer-mru " ] || { got; exit 1; }
+		echo PPPOE_MTU=1492 >>$conf
+		[ "$(got)" = "mtu 1492 mru 1492 " ] || { got; exit 1; }
+		pppd nodetach send-mru ignore-peer-mru dryrun notty noauth >out 2>&1
+		grep -q "unrecognized" out && { cat out; exit 1; }
+		sed "s#/proc/net/pppoe#/var/x/pppoe#; s#/sys/class/net/.ppp/mtu#/var/x/mtu#; s#/etc/config/#/var/config/#; s#^last=.*#last=/var/x/last#; /^export PATH/d" \
+			/usr/libexec/nijika/ip-up >up
+		printf "Id  Address  Device\n0000001A 02:00:00:00:00:09  pon0.500\n" >pppoe
+		echo 1500 >mtu
+		pppoe-ctl() { echo $5 >>asked; [ $5 -le $most ]; }
+		logger() { :; }
+		sync() { :; }
+		kill() { echo killed >>asked; }
+		try() { rm -f asked $run/session $run/mtu_1492; most=$1; (set -- ppp0 x 0 100.64.0.3 100.64.0.1; . ./up); echo "$(cat asked 2>/dev/null | tr "\n" " ")$([ -e $run/session ] && echo up)"; }
+		: >$conf
+		[ "$(try 1500)" = "1500 up" ] || { echo "whole: $(try 1500)"; exit 1; }
+		[ "$(try 1492)" = "1500 1492 killed " ] || { echo "OLT: $(try 1492)"; exit 1; }
+		[ "$(try 512)" = "1500 1492 up" ] || { echo "Unifi: $(try 512)"; exit 1; }
+		echo PPPOE_IGNORE_MAX_PAYLOAD=on >$conf
+		[ "$(try 512)" = up ] || { echo "ignore: $(try 512)"; exit 1; }'
+}
+check "PPPoE: options for MTU 1500, and the check of the way" mtu_1500
+
 frames() { # RFC 2516 and RFC 1661. No answer: the exit code is 1
 	shell 'a=$(pppoe-ctl padt - 02:00:00:00:00:09 0000000D)
 		[ "$a" = 020000000009000000000000886311a7000d0000 ] || { echo "$a"; exit 1; }

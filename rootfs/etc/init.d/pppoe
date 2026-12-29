@@ -83,6 +83,11 @@ options() {
 	# lost, it makes the file mtu_1492.
 	mtu=1500
 	[ "$(value PPPOE_MTU)" != 1492 ] && [ ! -e $run/mtu_1492 ] || mtu=1492
+	# 1500 is the default of PPP, so pppd asks for it only with send-mru
+	more=""
+	[ $mtu != 1500 ] || more=send-mru
+	[ $mtu != 1500 ] || [ "$(value PPPOE_IGNORE_MAX_PAYLOAD)" != on ] || more="send-mru
+ignore-peer-mru"
 	umask 077
 	cat >/var/ppp/options.new <<X
 nic-pon0.$vlan
@@ -90,6 +95,7 @@ user "$(quote "$user")"
 password "$(quote "$(value PPPOE_PASSWORD)")"
 mtu $mtu
 mru $mtu
+${more:-# MRU 1492}
 unit 0
 noauth
 noipdefault

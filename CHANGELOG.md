@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+- New setting `PPPOE_IGNORE_MAX_PAYLOAD`, on the page "Ignore PPP-Max-Payload", default off: PPPoE MTU 1500 whatever the server gives in PPP-Max-Payload and in
+  its MRU. The session asks for the MRU of 1500 by name now, and the log has the MRU of both sides.
+- Fixed: the check of a 1500 session went back to 1492 when the server answers no large LCP echo at all.
 - Unifi, `docs/isp/unifi.md`: IPv4 packets of 1500 bytes pass up through the PPPoE session, and come down in pieces of 1492. The server answers no LCP echo
-  of 1000 bytes or more, so the check of a 1500 session in `ip-up` is not usable there. No change of the firmware.
+  of 1000 bytes or more.
 - Device Status and Status > PPPoE Half-Bridge: the MRU of the session beside the MTU. `pppd` gives the negotiated value to `ip-up`.
 - Under the Hood, Frame Format: the IPv6 frame, TCP, and the MTU and MSS to set on the router.
 - Test: `/proc/nijika_l34_fragments` lets the switch route IPv4 fragments, `cpu` (default) or `switch`, until the next start. `tools/fragment-test.sh`

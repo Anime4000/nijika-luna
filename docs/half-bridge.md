@@ -41,6 +41,7 @@ that a password is set, never the password.
 | `PPPOE_USER`, `PPPOE_PASSWORD` | account | in `pppoe` |
 | `PPPOE_PADT` | `off`: do not end the old session | in `pppoe` |
 | `PPPOE_MTU` | `1492`: do not ask for 1500 | in `pppoe` |
+| `PPPOE_IGNORE_MAX_PAYLOAD` | `on`: MTU 1500, whatever the server gives in PPP-Max-Payload and in its MRU. Default `off`. The server can still send at most its own size down | in `pppoe` |
 | `HALF_BRIDGE_IPV6` | `off`: no IPv6, see `half-bridge-ipv6.md` | in `pppoe` and `dhcp6c` |
 | `OFFLOAD` | `off`: the CPU routes. Else the switch does, with 1500 and with 1492 bytes. With `HALF_BRIDGE_SUBNET` always the CPU: the engine has a route for one address, and its default route would send packets for the prefix back to the ISP | in `offload` |
 | `HALF_BRIDGE_SUBNET` | routed IPv4 prefix, /24 to /30. Each router gets one /32 of it | pppoe-half-bridge |
@@ -149,7 +150,7 @@ r125, 2026-12-28, MTU 1492, with a torrent program behind the router that sends 
 | Rule | How |
 |---|---|
 | Old session at the server | `ip-up` keeps session number and server on the flash, `/etc/config/nijika/pppoe_session`, one write for each session. Before each login a PADT for it goes out from the same MAC address. `PPPOE_PADT=off` turns it off |
-| 1500 bytes | after the login an LCP echo of 1500 bytes. When it does not come back three times, the session starts again with 1492, until the next start of the service. **Not usable on Unifi**: that server answers no echo of 1000 bytes or more, so the check would go back to 1492 there without need (`docs/isp/unifi.md`) |
+| 1500 bytes | after the login an LCP echo of 1500 bytes. When it does not come back three times, the session starts again with 1492, until the next start of the service. A server that answers no echo of 1492 bytes either (Unifi, `isp/unifi.md`) says nothing about the way: then 1500 stays, with a log line. No check with `PPPOE_IGNORE_MAX_PAYLOAD=on` |
 | Refused login | 5, 10, 20, 40, 60 s |
 | LCP under a full upload | LCP, login and discovery have an upstream flow and a queue of their own, on the GEM port and T-CONT of the data. The queue is the last strict one, so it goes first |
 | Full send ring | the last 4 of 32 places are for discovery, LCP and OMCI. Data waits or is dropped before |

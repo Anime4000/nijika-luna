@@ -20,6 +20,8 @@ const struct setting settings[] = {
 	{ "PPPOE_PASSWORD", 's', "", 1, 128, COST_INTERNET, "PPPoE password" },
 	{ "PPPOE_MTU", 'c', "1500|1492", 0, 0, COST_INTERNET,
 	  "1500: RFC 4638, fallback to 1492" },
+	{ "PPPOE_IGNORE_MAX_PAYLOAD", 'c', "off|on", 0, 0, COST_INTERNET,
+	  "Enable: MTU 1500 regardless of the PPP-Max-Payload and MRU of the server. MTU setting must be 1500" },
 	{ "PPPOE_PADT", 'c', "on|off", 0, 0, COST_INTERNET,
 	  "Send PADT for the previous session before PADI" },
 	{ "HALF_BRIDGE_IPV6", 'c', "on|off", 0, 0, COST_INTERNET, "Delegate the IPv6 prefix to the router by DHCPv6-PD" },

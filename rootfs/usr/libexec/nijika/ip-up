@@ -17,11 +17,16 @@ if [ -n "$line" ] && [ "$line" != "$(cat $last 2>/dev/null)" ]; then
 	echo "$line" >$last.new && mv $last.new $last && sync
 fi
 
-# An OLT can drop the larger frames that 1500 bytes need
-if [ "$mtu" -gt 1492 ] && [ -n "$line" ]; then
+# An OLT can drop the larger frames that 1500 bytes need. A server that answers no echo of 1492 bytes
+# either, as that of Unifi, says nothing about the way. Not with the MTU set by hand
+if [ "$mtu" -gt 1492 ] && [ -n "$line" ] && ! grep -qx PPPOE_IGNORE_MAX_PAYLOAD=on /etc/config/nijika/settings; then
 	# shellcheck disable=SC2086 # three words
 	set -- $line
-	if ! pppoe-ctl echo "$3" "$2" "$1" "$mtu"; then
+	if pppoe-ctl echo "$3" "$2" "$1" "$mtu"; then
+		:
+	elif ! pppoe-ctl echo "$3" "$2" "$1" 1492; then
+		logger -t pppoe "the server answers no large LCP echo, MTU $mtu not checked"
+	else
 		logger -t pppoe "a frame with $mtu bytes does not come back, again with 1492"
 		: >$d/mtu_1492
 		kill "$PPPD_PID"
