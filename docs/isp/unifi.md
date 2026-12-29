@@ -76,7 +76,7 @@ contacted before, first connection:
 | 1440 | 12 of 14 |
 
 - The likely reason: packets of 1500 bytes do not fit the 1492 of the server, and a router may not split IPv6. The servers find
-  the size after a while. **With the setting on, IPv6 needs an MSS of 1432: use `ipv4`, not `both`.** The test of
-  `ipv4` on this line is open.
-- Two router solicitations on `ppp0` had no answer, 2026-12-30, engine on and off, and no advertisement came in 30 minutes with the engine on. Not
-  looked at: the start of a session. The /56 came by DHCPv6.
+  the size after a while. **With the setting on, IPv6 needs an MSS of 1432: use `ipv4`, not `both`.** With `ipv4`
+  (r138, 2026-12-30, the unit sets the MSS) no first connection of the 14 was slow.
+- **The server announces a /64 by RA at the start of a session**, a part of the network beside the /56 of DHCPv6. Seen with r138, 2026-12-30: 2
+  advertisements after 1 solicitation. In a session that is 12 hours old it answers no solicitation, and none came in 30 minutes.
