@@ -149,7 +149,7 @@ r125, 2026-12-28, MTU 1492, with a torrent program behind the router that sends 
 | Rule | How |
 |---|---|
 | Old session at the server | `ip-up` keeps session number and server on the flash, `/etc/config/nijika/pppoe_session`, one write for each session. Before each login a PADT for it goes out from the same MAC address. `PPPOE_PADT=off` turns it off |
-| 1500 bytes | after the login an LCP echo of 1500 bytes. When it does not come back three times, the session starts again with 1492, until the next start of the service |
+| 1500 bytes | after the login an LCP echo of 1500 bytes. When it does not come back three times, the session starts again with 1492, until the next start of the service. **Not usable on Unifi**: that server answers no echo of 1000 bytes or more, so the check would go back to 1492 there without need (`docs/isp/unifi.md`) |
 | Refused login | 5, 10, 20, 40, 60 s |
 | LCP under a full upload | LCP, login and discovery have an upstream flow and a queue of their own, on the GEM port and T-CONT of the data. The queue is the last strict one, so it goes first |
 | Full send ring | the last 4 of 32 places are for discovery, LCP and OMCI. Data waits or is dropped before |

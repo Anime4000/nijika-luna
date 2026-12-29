@@ -31,3 +31,21 @@ RouterOS 7.25 has the setting on the VLAN interface, `Forced. MAC Address` (`for
 a VLAN interface has the address of its port, so all VLANs have the same one.
 
 For the firmware: a TR-069 client on VLAN 209 needs a MAC address of its own, not that of the PPPoE session.
+
+## 1500 bytes in the PPPoE session
+
+M110, r125, 2026-12-29, one line. The session has MTU 1492: the server answers PPP-Max-Payload 1500 in PADO, and its MRU in LCP
+is 1492. ICMP echo requests with DF went into the running session from `pon0.500`, each whole in one PPPoE frame:
+
+| IP packet up | Answered, two targets | Reply |
+|---|---|---|
+| 1493 | 20 of 20 | two pieces, 1492 + 21 bytes |
+| 1496 | 20 of 20 | two pieces, 1492 + 24 bytes |
+| 1500 | 20 of 20 | two pieces, 1492 + 28 bytes |
+
+- Up, 1500 bytes pass the unit, the OLT and the server. Down, packets are split at 1492. The split fits the MRU of the server, so
+  a forced MTU of 1500 on the unit does not change it. Which device splits was not seen.
+- Requests of 1400 and 1492 bytes showed no reply to the test program. The switch gives whole packets to the router without the CPU.
+- LCP echo: 64, 128, 256 and 512 bytes are answered, 1000 and more are not, 1492 too. So no answer to a large LCP echo says
+  nothing about the way.
+- Not tested: a whole packet of 1500 bytes down, TCP and IPv6 with 1500 bytes. PADS and LCP were not recorded.
