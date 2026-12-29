@@ -7,6 +7,7 @@
 #include <linux/types.h>
 
 #define NJ_L34_LOCALS	4
+#define NJ_L34_WANS6	2
 
 struct nj_l34_route {
 	u16 session, mtu, vlan;
@@ -18,6 +19,8 @@ struct nj_l34_route {
 	u8 locals;
 	/* IPv6 prefix of the router, 0 bits: IPv6 stays with the CPU */
 	u8 prefix6[16], bits6;
+	/* Where the address of the router is when it is not in that prefix: over the CPU */
+	struct { u8 address[16], bits; } wan6[NJ_L34_WANS6];
 };
 
 /* Both with nj_bridge_lock() held. An error of set leaves the engine off, so the CPU routes. */

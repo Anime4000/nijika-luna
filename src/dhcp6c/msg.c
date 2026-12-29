@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
- * DHCPv6 messages: RFC 8415, name servers RFC 3646. All of a received message is untrusted:
+ * DHCPv6 messages: RFC 8415, name servers RFC 3646. Router advertisements: RFC 4861. All of a received message is untrusted:
  * each length is checked against what is left before it is used.
  */
 #include <string.h>
 
 #include "dhcp6c.h"
 
-enum { O_CLIENTID = 1, O_SERVERID = 2, O_ORO = 6, O_PREFERENCE = 7, O_ELAPSED = 8, O_STATUS = 13,
+enum { O_CLIENTID = 1, O_SERVERID = 2, O_IA_NA = 3, O_IAADDR = 5, O_ORO = 6, O_PREFERENCE = 7, O_ELAPSED = 8, O_STATUS = 13,
 	O_DNS = 23, O_IA_PD = 25, O_IAPREFIX = 26 };
 
 static uint8_t *put16(uint8_t *p, uint32_t v)
@@ -35,7 +35,7 @@ static uint8_t *put_duid(uint8_t *p, uint16_t code, const struct duid *d)
 
 size_t msg_build(uint8_t *out, uint8_t type, uint32_t xid, const struct duid *client,
 		 const struct duid *server, uint32_t iaid, const struct prefix *pd,
-		 uint16_t elapsed)
+		 const struct prefix *na, uint16_t elapsed)
 {
 	uint8_t *p = put32(out, (uint32_t)type << 24 | (xid & 0xffffff));
 
@@ -53,6 +53,15 @@ size_t msg_build(uint8_t *out, uint8_t type, uint32_t xid, const struct duid *cl
 		*p++ = pd->len;
 		memcpy(p, &pd->addr, 16);
 		p += 16;
+	}
+	if (na) {
+		p = put16(put16(p, O_IA_NA), na->len ? 12 + 28 : 12);
+		p = put32(put32(put32(p, iaid), 0), 0);
+		if (na->len) {
+			p = put16(put16(p, O_IAADDR), 24);
+			memcpy(p, &na->addr, 16);
+			p = put32(put32(p + 16, 0), 0);
+		}
 	}
 	return (size_t)(p - out);
 }
@@ -88,6 +97,12 @@ static void mask(struct in6_addr *a, unsigned int len)
 				 (uint8_t)(0xff00 >> (len - i * 8));
 }
 
+static int global(const struct in6_addr *a)
+{
+	return !IN6_IS_ADDR_UNSPECIFIED(a) && !IN6_IS_ADDR_LOOPBACK(a) && !IN6_IS_ADDR_MULTICAST(a) &&
+	       !IN6_IS_ADDR_LINKLOCAL(a);
+}
+
 static void ia_prefix(struct answer *a, const uint8_t *d, size_t len)
 {
 	const uint8_t *p = d + 25, *end = d + len, *od;
@@ -114,8 +129,7 @@ static void ia_prefix(struct answer *a, const uint8_t *d, size_t len)
 	    x.len > 64 || a->pd.len)
 		return;
 	mask(&x.addr, x.len);
-	if (IN6_IS_ADDR_UNSPECIFIED(&x.addr) || IN6_IS_ADDR_MULTICAST(&x.addr) ||
-	    IN6_IS_ADDR_LINKLOCAL(&x.addr))
+	if (!global(&x.addr))
 		return;
 	a->pd = x;
 }
@@ -138,6 +152,54 @@ static void ia_pd(struct answer *a, const uint8_t *d, size_t len, uint32_t iaid)
 		else if (code == O_IAPREFIX)
 			ia_prefix(a, od, ol);
 	}
+}
+
+/* An address is an extra: what is wrong with it does not touch the prefix */
+static void ia_na(struct answer *a, const uint8_t *d, size_t len, uint32_t iaid)
+{
+	const uint8_t *p = d + 12, *end = d + len, *od;
+	struct prefix x = { .len = 128 };
+	size_t ol;
+	int code;
+
+	if (len < 12 || get32(d) != iaid)
+		return;
+	while ((code = next(&p, end, &od, &ol)) >= 0) {
+		if (code != O_IAADDR || ol < 24 || a->na.len)
+			continue;
+		memcpy(&x.addr, od, 16);
+		x.preferred = get32(od + 16);
+		x.valid = get32(od + 20);
+		if (!x.valid)
+			a->na_ended = 1;
+		else if (x.preferred <= x.valid && global(&x.addr))
+			a->na = x;
+	}
+}
+
+int ra_parse(const uint8_t *in, size_t len, struct prefix *p)
+{
+	const uint8_t *o, *end = in + len;
+	size_t n;
+
+	if (len < 16 || in[0] != 134 || in[1])
+		return -1;
+	for (o = in + 16; end - o >= 2; o += n) {
+		n = (size_t)o[1] * 8;
+		if (!n || (size_t)(end - o) < n)
+			return -1;
+		/* A /64 with the flag for addresses */
+		if (o[0] != 3 || n != 32 || o[2] != 64 || !(o[3] & 0x40))
+			continue;
+		p->len = 64;
+		p->valid = get32(o + 4);
+		p->preferred = get32(o + 8);
+		memcpy(&p->addr, o + 16, 16);
+		mask(&p->addr, 64);
+		if (p->preferred <= p->valid && global(&p->addr))
+			return 0;
+	}
+	return -1;
 }
 
 /* Name servers go on to the router, which cannot reach a link-local address of this link */
@@ -192,6 +254,9 @@ int msg_parse(const uint8_t *in, size_t len, uint32_t xid, const struct duid *cl
 			break;
 		case O_IA_PD:
 			ia_pd(a, d, l, iaid);
+			break;
+		case O_IA_NA:
+			ia_na(a, d, l, iaid);
 			break;
 		case O_DNS:
 			name_servers(a, d, l);

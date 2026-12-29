@@ -189,7 +189,7 @@ static void session_json(struct out *o)
 	put(o, "\"seconds\":%lld,", up && line_value(s, "SINCE", '=', v, sizeof(v)) ? since(atoll(v), now) : 0);
 	put_key(o, "dns", up && line_value(p, "DNS", '=', v, sizeof(v)) ? v : NULL);
 	put(o, ",");
-	put_key(o, "prefix", up && line_value(x, "PD", '=', v, sizeof(v)) ? v : NULL);
+	put_key(o, "prefix", up && (line_value(x, "PD", '=', v, sizeof(v)) || line_value(x, "RA", '=', v, sizeof(v))) ? v : NULL);
 	put(o, ",");
 	put_key(o, "dns6", up && line_value(x, "DNS", '=', v, sizeof(v)) && v[0] ? v : NULL);
 	put(o, ",");

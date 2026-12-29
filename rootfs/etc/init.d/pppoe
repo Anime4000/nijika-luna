@@ -49,6 +49,8 @@ ipv6_rules() {
 	for t in 1 2 3 4 135 136; do
 		ip6tables -w 10 -A INPUT -i ppp+ -p icmpv6 --icmpv6-type $t -j ACCEPT || return
 	done
+	# The /64 of the ISP, for the address of the router. The kernel itself does not take it
+	ip6tables -w 10 -A INPUT -i ppp+ -s fe80::/10 -p icmpv6 --icmpv6-type 134 -j ACCEPT || return
 	ip6tables -w 10 -A INPUT -i ppp+ -s fe80::/10 -p udp --sport 547 --dport 546 -j ACCEPT || return
 	echo 1 >$v6/all/forwarding
 }

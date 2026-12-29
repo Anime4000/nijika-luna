@@ -226,12 +226,19 @@ static int routes6(const struct nj_l34_route *r)
 {
 	static const u8 any[16], local[16] = { 0xfe, 0x80 }, multicast[16] = { 0xff };
 	int rc = route6(0, any, 0, BY_NEXTHOP, HOP_SERVER, true);
+	unsigned int i;
 
 	if (!rc)
 		rc = route6(1, r->prefix6, r->bits6, BY_NEXTHOP, HOP_ROUTER, false);
 	if (!rc)
 		rc = route6(2, local, 10, TO_CPU, 0, false);
-	return rc ? rc : route6(3, multicast, 8, TO_CPU, 0, false);
+	if (!rc)
+		rc = route6(3, multicast, 8, TO_CPU, 0, false);
+	/* The default route would send these back to the ISP */
+	for (i = 0; i < NJ_L34_WANS6 && !rc; i++)
+		if (r->wan6[i].bits)
+			rc = route6(4 + i, r->wan6[i].address, r->wan6[i].bits, TO_CPU, 0, false);
+	return rc;
 }
 
 static int interface(u32 entry, const struct nj_l34_route *r, u32 vlan, bool tagged)
@@ -574,6 +581,10 @@ int nj_l34_set(const struct nj_l34_route *r)
 	/* The access list compares up to 64 bits. Not link-local or multicast. */
 	if (r->bits6 && (r->bits6 < 16 || r->bits6 > 64 || r->prefix6[0] >= 0xfe))
 		return -EINVAL;
+	for (i = 0; i < NJ_L34_WANS6; i++)
+		if (r->wan6[i].bits && (!r->bits6 || r->wan6[i].bits < 16 || r->wan6[i].bits > 128 ||
+					r->wan6[i].address[0] >= 0xfe))
+			return -EINVAL;
 	for (i = 0; i < r->locals; i++)
 		if (r->local[i].prefix < 1 || r->local[i].prefix > 32 ||
 		    r->local[i].address == r->address)

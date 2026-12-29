@@ -48,7 +48,7 @@ is 1492. ICMP echo requests with DF went into the running session from `pon0.500
 - Requests of 1400 and 1492 bytes showed no reply to the test program. The switch gives whole packets to the router without the CPU.
 - LCP echo: 64, 128, 256 and 512 bytes are answered, 1000 and more are not, 1492 too. So no answer to a large LCP echo says
   nothing about the way.
-- Not tested: IPv6 with 1500 bytes.
+- IPv6 with 1500 bytes: see "IPv6 and the setting" below.
 
 r132, 2026-12-29, the same line, engine off so that each frame is seen, logs `log/r132-20261229`:
 
@@ -64,3 +64,17 @@ r132, 2026-12-29, the same line, engine off so that each frame is seen, logs `lo
 - With the setting on, TCP takes an MSS of 1460, so each full packet down comes as two. Up to r133 the CPU routes them, so leave it off there.
 - r134, the setting on and the WAN of the router at 1500: a torrent program on a PC sent 660 to 1540 UDP packets/s that its system split. No piece came to the
   unit in 4 rounds of 9 s, also not with `cpu` in `/proc/nijika_l34_fragments`. The router had 1500 bytes for them, so the likely reason is that it sends them whole. CPU busy 14 to 16 % with 220 to 420 Mbit/s up.
+
+## IPv6 and the setting
+
+r134, 2026-12-29, `PPPOE_IGNORE_MAX_PAYLOAD=on`, so the MSS of IPv6 is 1440. Time of the TLS start from a PC, 14 servers that it had not
+contacted before, first connection:
+
+| MSS | Slow (0.8 s or more) or failed |
+|---|---|
+| 1432, set by the program | 3 of 14 |
+| 1440 | 12 of 14 |
+
+- The likely reason: packets of 1500 bytes do not fit the 1492 of the server, and a router may not split IPv6. The servers find
+  the size after a while. **With the setting on, IPv6 needs an MSS of 1432. Not built yet, so leave the setting off.**
+- Two router solicitations on `ppp0` had no answer, 2026-12-30, engine on and off. The /56 came by DHCPv6.

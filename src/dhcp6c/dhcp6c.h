@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora) */
-/* DHCPv6 client for one delegated prefix (RFC 8415). docs/half-bridge-ipv6.md */
+/* DHCPv6 client for one delegated prefix and one address (RFC 8415), and the /64 of a router
+ * advertisement (RFC 4861). docs/half-bridge-ipv6.md */
 #ifndef DHCP6C_H
 #define DHCP6C_H
 
@@ -29,18 +30,24 @@ struct answer {
 	uint16_t status;	/* the first one that is not a success */
 	struct duid server;
 	struct prefix pd;
+	struct prefix na;	/* an address: length 128 */
 	uint32_t t1, t2;
 	struct in6_addr dns[DNS_MAX];
 	uint8_t dns_count;
 	uint8_t ended;		/* a prefix with the lifetime 0 was in it */
+	uint8_t na_ended;
 };
 
-/* msg.c. The length of the message. server and pd may be NULL. */
+/* msg.c. The length of the message. server, pd and na may be NULL. na with the length 0 asks for any
+ * address.
+ */
 size_t msg_build(uint8_t *out, uint8_t type, uint32_t xid, const struct duid *client,
 		 const struct duid *server, uint32_t iaid, const struct prefix *pd,
-		 uint16_t elapsed);
+		 const struct prefix *na, uint16_t elapsed);
 /* 0, or -1 for a message that is not a correct answer to this client and xid */
 int msg_parse(const uint8_t *in, size_t len, uint32_t xid, const struct duid *client,
 	      uint32_t iaid, struct answer *a);
+/* The /64 for addresses in a router advertisement. -1: it has none. ICMPv6 from its type on */
+int ra_parse(const uint8_t *in, size_t len, struct prefix *p);
 
 #endif

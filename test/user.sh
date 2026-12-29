@@ -264,6 +264,8 @@ offload() { # the line for the engine, from made-up state files
 		is "$four"
 		mac6=02:00:00:00:00:66; is "$four"
 		mac6=02:00:00:00:00:55; is "$four 2001:db8:0:100::/56"
+		echo W6=2001:db8:5::/64 >>/var/x/state; is "$four 2001:db8:0:100::/56,2001:db8:5::/64"
+		echo A6=2001:db8:9::4 >>/var/x/state; is "$four 2001:db8:0:100::/56,2001:db8:5::/64,2001:db8:9::4/128"
 		sed -i "s#/56#/65#" /var/x/state; is "$four"
 		printf "ST=down\nWANIP=100.64.0.2\nMTU=1500\n" >/var/x/state
 		is off'

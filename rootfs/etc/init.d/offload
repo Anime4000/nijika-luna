@@ -35,13 +35,13 @@ router6() {
 
 # What the engine should have: the line for it, or off
 wanted() {
-	ST="" WANIP="" MTU="" P6="" dev=""	# it runs in a shell of its own
+	ST="" WANIP="" MTU="" P6="" W6="" A6="" dev=""	# it runs in a shell of its own
 	read -r sid server dev <<X
 $(sed -n 's/  */ /g; 2p' /proc/net/pppoe 2>/dev/null)
 X
 	if [ -z "$dev" ] || [ ! -f $state ]; then echo off; return; fi
 	while IFS='=' read -r k v; do
-		case $k in ST) ST=$v ;; WANIP) WANIP=$v ;; MTU) MTU=$v ;; P6) P6=$v ;; esac
+		case $k in ST) ST=$v ;; WANIP) WANIP=$v ;; MTU) MTU=$v ;; P6) P6=$v ;; W6) W6=$v ;; A6) A6=$v ;; esac
 	done <$state
 	if [ "$ST" != up ] || [ -z "$WANIP" ]; then echo off; return; fi
 	# The router: as the kernel sees it now, else as it asked for its address
@@ -50,6 +50,8 @@ X
 	[ -n "$mac" ] || { echo off; return; }
 	bits=${P6#*/}
 	if [ -z "$P6" ] || [ "$mac6" != "$mac" ] || [ "$bits" -lt 16 ] || [ "$bits" -gt 64 ]; then P6=""; fi
+	# The address of the router beside its prefix: over the CPU, or the engine sends it back to the ISP
+	[ -z "$P6" ] || P6=$P6${W6:+,$W6}${A6:+,$A6/128}
 	echo "$sid $server $WANIP $mac $MTU${P6:+ $P6}"
 }
 

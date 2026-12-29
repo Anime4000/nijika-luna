@@ -12,13 +12,19 @@
  *	VALID=<end of the valid lifetime>
  *	DNS=<address> <address>
  *
- * Without a prefix there is no file. The DUID is made from the MAC address, so the server knows
+ *	ADDR=<address>			when the server gives one (IA_NA)
+ *	RA=<prefix>/64			when the ISP announces a /64 for addresses, with
+ *	RAPREF=, RAVALID=		the ends of its lifetimes
+ *
+ * An ISP without DHCPv6 has the lines of RA only, 15 s after the start. Without any of it there is no
+ * file. The DUID is made from the MAC address, so the server knows
  * this unit after a restart. SIGTERM gives the prefix back. The program ends when the interface
  * goes, init starts it again.
  */
 #include <arpa/inet.h>
 #include <errno.h>
 #include <net/if.h>
+#include <netinet/icmp6.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -35,6 +41,9 @@
 #define IAID		1
 #define NEVER		0xffffffffU
 #define HINT_LEN	56
+#define ALONE		15	/* s until an advertisement counts without a prefix by DHCPv6 */
+#define SOLICITATIONS	3	/* RFC 4861, 10, 4 s apart */
+#define NA_TRIES	3	/* then without IA_NA, for a server that does not answer it */
 #ifdef DHCP6C_TEST	/* file number 3 is the server, and a second lasts 20 ms */
 #define SECOND		20
 #elif !defined(SECOND)	/* a test build against a real server can have a shorter one */
@@ -55,6 +64,10 @@ static struct duid me;
 static struct answer lease, best;	/* pd.len 0: none */
 static int64_t bound;			/* when the lease was given, in ms */
 static uint8_t state;			/* the message that is sent, 0: the lease runs */
+static struct prefix ra;		/* len 0: none */
+static int64_t ra_at, begin, rs_next;
+static unsigned int rs_count;
+static int ra_fd, alone;
 static uint32_t xid, tries;
 static int64_t started, sent, wait_ms;
 
@@ -92,12 +105,16 @@ static void send_now(void)
 	struct sockaddr_in6 to = { .sin6_family = AF_INET6, .sin6_port = htons(547),
 				   .sin6_scope_id = ifindex };
 	static const struct prefix hint = { .len = HINT_LEN };
+	static const struct prefix any;
+	const struct prefix *na = state == SOLICIT ? tries < NA_TRIES ? &any : NULL :
+				  state == REQUEST ? best.na.len ? &best.na : NULL :
+				  lease.na.len ? &lease.na : NULL;
 	uint8_t m[MSG_MAX];
 	int64_t e = (now_ms() - started) * 100 / SECOND;
 	const struct prefix *pd = lease.pd.len ? &lease.pd : best.pd.len ? &best.pd : &hint;
 	const struct duid *server = state == REQUEST ? &best.server :
 				    state == RENEW || state == RELEASE ? &lease.server : NULL;
-	size_t n = msg_build(m, state, xid, &me, server, IAID, state == SOLICIT ? &hint : pd,
+	size_t n = msg_build(m, state, xid, &me, server, IAID, state == SOLICIT ? &hint : pd, na,
 			     (uint16_t)(tries ? e > 0xffff ? 0xffff : e : 0));
 
 #ifdef DHCP6C_TEST
@@ -131,14 +148,29 @@ static void enter(uint8_t type)
 		send_now();
 }
 
+/* What is left of a lifetime. No end: ten years */
+static long long left_of(uint32_t life, int64_t age)
+{
+	return life == NEVER ? 315360000 : life > age / SECOND ? life - age / SECOND : 0;
+}
+
+static void put_prefix(FILE *f, const char *name, const char *of, const struct prefix *p, int64_t age)
+{
+	char text[INET6_ADDRSTRLEN];
+	long long t = time(NULL);
+
+	fprintf(f, "%s=%s/%u\n%sPREF=%lld\n%sVALID=%lld\n", name, inet_ntop(AF_INET6, &p->addr, text, sizeof(text)),
+		p->len, of, t + left_of(p->preferred, age), of, t + left_of(p->valid, age));
+}
+
 static void write_file(void)
 {
 	char tmp[256], text[INET6_ADDRSTRLEN];
-	time_t t = time(NULL);
 	unsigned int i;
 	FILE *f;
 
-	if (!lease.pd.len) {
+	alone = !lease.pd.len && ra.len && now_ms() - begin >= ALONE * SECOND;
+	if (!lease.pd.len && !alone) {
 		unlink(path);
 		return;
 	}
@@ -148,14 +180,17 @@ static void write_file(void)
 		syslog(LOG_ERR, "%s: %s", tmp, strerror(errno));
 		return;
 	}
-	inet_ntop(AF_INET6, &lease.pd.addr, text, sizeof(text));
-	/* No end: ten years */
-	fprintf(f, "PD=%s/%u\nPREF=%lld\nVALID=%lld\nDNS=", text, lease.pd.len,
-		(long long)t + (lease.pd.preferred == NEVER ? 315360000 : lease.pd.preferred),
-		(long long)t + (lease.pd.valid == NEVER ? 315360000 : lease.pd.valid));
-	for (i = 0; i < lease.dns_count; i++)
-		fprintf(f, "%s%s", i ? " " : "", inet_ntop(AF_INET6, &lease.dns[i], text, sizeof(text)));
-	fputc('\n', f);
+	if (lease.pd.len) {
+		put_prefix(f, "PD", "", &lease.pd, now_ms() - bound);
+		fprintf(f, "DNS=");
+		for (i = 0; i < lease.dns_count; i++)
+			fprintf(f, "%s%s", i ? " " : "", inet_ntop(AF_INET6, &lease.dns[i], text, sizeof(text)));
+		fputc('\n', f);
+		if (lease.na.len)
+			fprintf(f, "ADDR=%s\n", inet_ntop(AF_INET6, &lease.na.addr, text, sizeof(text)));
+	}
+	if (ra.len)
+		put_prefix(f, "RA", "RA", &ra, now_ms() - ra_at);
 	if (fclose(f) || rename(tmp, path))
 		syslog(LOG_ERR, "%s: %s", path, strerror(errno));
 }
@@ -181,6 +216,8 @@ static void take(const struct answer *a)
 		memcpy(lease.dns, old.dns, sizeof(lease.dns));
 		lease.dns_count = old.dns_count;
 	}
+	if (same && !lease.na.len && !lease.na_ended)
+		lease.na = old.na;
 	bound = now_ms();
 	/* RFC 8415, 14.2: the client decides when the server does not */
 	if (!lease.t1 || !lease.t2 || lease.t2 > lease.pd.valid) {
@@ -248,6 +285,115 @@ static void receive(void)
 	}
 }
 
+/* The advertisement of the ISP. The kernel does not take it: this unit forwards */
+static void advertisement(void)
+{
+	uint8_t m[1500];
+	char text[INET6_ADDRSTRLEN];
+	struct prefix p;
+	int64_t t = now_ms(), more;
+	int same;
+#ifdef DHCP6C_TEST
+	ssize_t n = recv(ra_fd, m, sizeof(m), MSG_DONTWAIT);
+
+	if (n <= 0)
+		return;
+#else
+	struct sockaddr_in6 from = { 0 };
+	union { char b[CMSG_SPACE(sizeof(int))]; struct cmsghdr align; } c;
+	struct iovec io = { m, sizeof(m) };
+	struct msghdr h = { .msg_name = &from, .msg_namelen = sizeof(from), .msg_iov = &io, .msg_iovlen = 1,
+			    .msg_control = c.b, .msg_controllen = sizeof(c.b) };
+	ssize_t n = recvmsg(ra_fd, &h, MSG_DONTWAIT);
+	struct cmsghdr *k;
+	int hops = 0;
+
+	if (n <= 0)
+		return;
+	for (k = CMSG_FIRSTHDR(&h); k; k = CMSG_NXTHDR(&h, k))
+		if (k->cmsg_level == IPPROTO_IPV6 && k->cmsg_type == IPV6_HOPLIMIT)
+			memcpy(&hops, CMSG_DATA(k), sizeof(hops));
+	if (hops != 255 || !IN6_IS_ADDR_LINKLOCAL(&from.sin6_addr))
+		return;
+#endif
+	if (ra_parse(m, (size_t)n, &p))
+		return;
+	same = ra.len && !memcmp(&ra.addr, &p.addr, 16);
+	if (!p.valid) {
+		if (!same)
+			return;
+		syslog(LOG_NOTICE, "the ISP takes back its /64");
+		ra.len = 0;
+		write_file();
+		return;
+	}
+	/* Each one moves the ends a little. The file is for those that matter */
+	more = same ? left_of(p.valid, 0) - left_of(ra.valid, t - ra_at) : 0;
+	if (same && more >= 0 && more < 60 && p.valid > 120)
+		return;
+	if (!same)
+		syslog(LOG_NOTICE, "the ISP announces %s/64, valid for %u s",
+		       inet_ntop(AF_INET6, &p.addr, text, sizeof(text)), p.valid);
+	ra = p;
+	ra_at = t;
+	write_file();
+}
+
+static void solicit_router(void)
+{
+	static const uint8_t m[8] = { 133 };
+#ifdef DHCP6C_TEST
+	(void)!send(ra_fd, m, sizeof(m), 0);
+#else
+	struct sockaddr_in6 to = { .sin6_family = AF_INET6, .sin6_scope_id = ifindex };
+
+	inet_pton(AF_INET6, "ff02::2", &to.sin6_addr);
+	(void)!sendto(ra_fd, m, sizeof(m), 0, (struct sockaddr *)&to, sizeof(to));
+#endif
+}
+
+/* Asks at the start, and again each minute when half of the lifetime is over. The time until the next
+ * thing, in ms
+ */
+static int64_t router_work(void)
+{
+	int64_t t = now_ms(), next = 60 * (int64_t)SECOND, end;
+
+	if (ra_fd < 0)
+		return next;
+	if (ra.len && ra.valid != NEVER) {
+		end = ra_at + (int64_t)ra.valid * SECOND;
+		if (t >= end) {
+			syslog(LOG_NOTICE, "the /64 of the ISP ended");
+			ra.len = 0;
+			rs_count = 0;
+			write_file();
+		} else if (t >= ra_at + (int64_t)ra.valid * SECOND / 2 && t >= rs_next) {
+			solicit_router();
+			rs_next = t + 60 * SECOND;
+		}
+		if (end - t > 0 && end - t < next)
+			next = end - t;
+	}
+	if (!ra.len && rs_count < SOLICITATIONS) {
+		if (t >= rs_next) {
+			solicit_router();
+			rs_count++;
+			rs_next = t + 4 * SECOND;
+		}
+		if (rs_next - t < next)
+			next = rs_next - t;
+	}
+	if (ra.len && !lease.pd.len && !alone) {
+		end = begin + ALONE * SECOND - t;
+		if (end <= 0)
+			write_file();
+		else if (end < next)
+			next = end;
+	}
+	return next < 1 ? 1 : next;
+}
+
 /* What the clock brings. The time until the next thing, in ms */
 static int64_t clock_work(void)
 {
@@ -306,6 +452,31 @@ static int make_socket(void)
 #endif
 }
 
+/* -1: the client goes on without */
+static int make_ra_socket(void)
+{
+#ifdef DHCP6C_TEST
+	return 4;
+#else
+	int s = socket(AF_INET6, SOCK_RAW | SOCK_CLOEXEC, IPPROTO_ICMPV6), on = 1, hops = 255;
+	struct icmp6_filter f;
+
+	ICMP6_FILTER_SETBLOCKALL(&f);
+	ICMP6_FILTER_SETPASS(ND_ROUTER_ADVERT, &f);
+	if (s < 0 || setsockopt(s, IPPROTO_ICMPV6, ICMP6_FILTER, &f, sizeof(f)) ||
+	    setsockopt(s, SOL_SOCKET, SO_BINDTODEVICE, ifname, (socklen_t)strlen(ifname) + 1) ||
+	    setsockopt(s, IPPROTO_IPV6, IPV6_MULTICAST_IF, &ifindex, sizeof(ifindex)) ||
+	    setsockopt(s, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &hops, sizeof(hops)) ||
+	    setsockopt(s, IPPROTO_IPV6, IPV6_RECVHOPLIMIT, &on, sizeof(on))) {
+		syslog(LOG_WARNING, "no router advertisements: %s", strerror(errno));
+		if (s >= 0)
+			close(s);
+		return -1;
+	}
+	return s;
+#endif
+}
+
 int main(int argc, char **argv)
 {
 	struct sigaction act = { .sa_handler = on_signal };
@@ -332,24 +503,34 @@ int main(int argc, char **argv)
 		syslog(LOG_ERR, "%s: %s", ifname, strerror(errno));
 		return 1;
 	}
+	begin = now_ms();
+	ra_fd = make_ra_socket();
 	enter(SOLICIT);
 	while (!stop) {
-		struct pollfd p = { .fd = fd, .events = POLLIN };
-		int64_t next = clock_work();
+		struct pollfd p[2] = { { .fd = fd, .events = POLLIN }, { .fd = ra_fd, .events = POLLIN } };
+		int64_t next = clock_work(), other = router_work();
+
+		if (other < next)
+			next = other;
 
 		/* The interface of the next session has another number */
 #ifndef DHCP6C_TEST
 		if (if_nametoindex(ifname) != ifindex) {
+			ra.len = 0;
 			lose("the session ended");
 			return 0;
 		}
 #endif
-		if (poll(&p, 1, (int)(next < 2 * SECOND ? next : 2 * SECOND)) > 0) {
-			if (p.revents & (POLLERR | POLLNVAL | POLLHUP) && !(p.revents & POLLIN))
+		if (poll(p, 2, (int)(next < 2 * SECOND ? next : 2 * SECOND)) > 0) {
+			if ((p[0].revents | p[1].revents) & (POLLERR | POLLNVAL | POLLHUP) &&
+			    !((p[0].revents | p[1].revents) & POLLIN))
 				usleep(100000);
 			receive();
+			if (p[1].revents & POLLIN)
+				advertisement();
 		}
 	}
+	ra.len = 0;
 	if (lease.pd.len) {	/* two tries, one second each */
 		int64_t end = now_ms() + 2 * SECOND;
 
@@ -364,5 +545,6 @@ int main(int argc, char **argv)
 		}
 		lose("given back");
 	}
+	unlink(path);
 	return 0;
 }

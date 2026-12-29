@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- IPv6 of the Half-Bridge: the address of the router (IA_NA) comes from the ISP when it gives one: that of DHCPv6, else one of the /64 of its
+  router advertisement. Before, it was always the last one of the delegated prefix, which stays for an ISP that gives neither. An ISP that
+  only announces a /64 works as well: the router gets that /64. Tests on the PC only. pppoe-half-bridge a366803.
 - Half-Bridge: the switch routes IPv4 fragments, no longer the CPU. A packet above the MTU still goes to the CPU, which splits it. `cpu` in
   `/proc/nijika_l34_fragments` goes back until the next start.
 - New setting `PPPOE_IGNORE_MAX_PAYLOAD`, on the page "Ignore PPP-Max-Payload", default off: PPPoE MTU 1500 whatever the server gives in PPP-Max-Payload and in

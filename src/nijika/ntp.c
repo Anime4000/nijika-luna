@@ -127,8 +127,8 @@ out:
 	return error;
 }
 
-/* Adds seconds to each number of a file that is a time: "PREF=", "VALID=", "SINCE=" lines, or the first word of
- * a line, and both words with all. 0 is "no end".
+/* Adds seconds to each number of a file that is a time: "PREF=", "VALID=", "SINCE=" lines, also those of RA,
+ * or the first word of a line, and up to four words with all. 0 is "no end".
  */
 static void move(const char *file, long long add, bool all)
 {
@@ -137,12 +137,12 @@ static void move(const char *file, long long add, bool all)
 
 	for (p = t; p && *p; p = next) {
 		char *v, *end;
-		int left = all ? 2 : 1;
+		int left = all ? 4 : 1;
 
 		next = strchr(p, '\n');
 		if (next)
 			*next++ = 0;
-		if (!strncmp(p, "PREF=", 5) || !strncmp(p, "VALID=", 6) || !strncmp(p, "SINCE=", 6)) {
+		if (!strncmp(p, "PREF=", 5) || !strncmp(p, "RAPREF=", 7) || !strncmp(p, "RAVALID=", 8) || !strncmp(p, "VALID=", 6) || !strncmp(p, "SINCE=", 6)) {
 			v = strchr(p, '=') + 1;
 			put(&o, "%.*s", (int)(v - p), p);
 			p = v;

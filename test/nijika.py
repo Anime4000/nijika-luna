@@ -233,8 +233,8 @@ if '--test-build' in os.environ.get('NIJIKA_TEST', ''):
     os.makedirs(HBD, exist_ok=True)
     keep = {}
     for f, t in (('leases', '300 02:00:00:00:00:02 100.64.0.2 0 router\n0 02:00:00:00:00:03 100.64.0.3 1 -\n'), ('leases6', '310 00030001020000000002 00000001 2001:db8::/56 fe80::2 0\n'),
-                 ('keep6', '2001:db8::/56 0000001A\n310 0003 00000001 2001:db8::/56 fe80::2 0\n'), ('lifetimes6', '400 500\n'), ('state', 'ST=up\nWANIP=100.64.0.2\nSINCE=20\nMTU=1492\n'),
-                 ('../nijika/prefix', 'PD=2001:db8::/56\nPREF=400\nVALID=500\nDNS=2001:db8::53\n')):
+                 ('keep6', '2001:db8::/56 0000001A\n310 0003 00000001 2001:db8::/56 fe80::2 0\n'), ('lifetimes6', '400 500 40 50\n'), ('state', 'ST=up\nWANIP=100.64.0.2\nSINCE=20\nMTU=1492\n'),
+                 ('../nijika/prefix', 'PD=2001:db8::/56\nPREF=400\nVALID=500\nDNS=2001:db8::53\nRA=2001:db8:5::/64\nRAPREF=40\nRAVALID=50\n')):
         if os.path.exists(HBD + f):
             with open(HBD + f, encoding='ascii') as x:
                 keep[f] = x.read()
@@ -251,8 +251,8 @@ if '--test-build' in os.environ.get('NIJIKA_TEST', ''):
         else:
             os.unlink(HBD + f)
     check('NTP: the times of the Half-Bridge move with the clock', after == {'leases': '1300 02:00:00:00:00:02 100.64.0.2 0 router\n0 02:00:00:00:00:03 100.64.0.3 1 -\n',
-          'leases6': '1310 00030001020000000002 00000001 2001:db8::/56 fe80::2 0\n', 'keep6': '2001:db8::/56 0000001A\n1310 0003 00000001 2001:db8::/56 fe80::2 0\n', 'lifetimes6': '1400 1500\n',
-          'state': 'ST=up\nWANIP=100.64.0.2\nSINCE=1020\nMTU=1492\n', '../nijika/prefix': 'PD=2001:db8::/56\nPREF=1400\nVALID=1500\nDNS=2001:db8::53\n'}, after)
+          'leases6': '1310 00030001020000000002 00000001 2001:db8::/56 fe80::2 0\n', 'keep6': '2001:db8::/56 0000001A\n1310 0003 00000001 2001:db8::/56 fe80::2 0\n', 'lifetimes6': '1400 1500 1040 1050\n',
+          'state': 'ST=up\nWANIP=100.64.0.2\nSINCE=1020\nMTU=1492\n', '../nijika/prefix': 'PD=2001:db8::/56\nPREF=1400\nVALID=1500\nDNS=2001:db8::53\nRA=2001:db8:5::/64\nRAPREF=1040\nRAVALID=1050\n'}, after)
 
 # ---- the answer of a PPPoE server
 if '--test-build' in os.environ.get('NIJIKA_TEST', ''):

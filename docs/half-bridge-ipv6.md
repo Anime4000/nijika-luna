@@ -29,9 +29,8 @@ router <- DHCPv6: the whole prefix, name servers, MTU <---+ route of the prefix 
 
 ## The DHCPv6 client
 
-RFC 8415, on `ppp0`, IA_PD only. An address (IA_NA) is not built: this unit needs none, and the lab server
-gives none. A UDP socket on port
-546, no raw socket: the kernel has the link-local address from IPV6CP.
+RFC 8415, on `ppp0`: a prefix (IA_PD), and an address (IA_NA) for the router. A UDP socket on port 546; the kernel has
+the link-local address from IPV6CP. A second socket reads router advertisements, see "The address of the router".
 
 - Solicit, Request, Renew, Rebind and Release, with the waiting times of the RFC. A hint of /56.
 - The DUID is made from the MAC address (DUID-LL), so it is the same after a restart, and the ISP can give the
@@ -40,9 +39,34 @@ gives none. A UDP socket on port
 - A new prefix, a lifetime that ends, or the end of the session change or remove the file.
 - All of a message is untrusted: lengths are checked, and the tests run with the sanitizers.
 
+## The address of the router
+
+A router asks for an address (IA_NA) beside the prefix. The first of these that the ISP gives:
+
+| ISP gives | Address of the router | Prefix of the router |
+|---|---|---|
+| IA_NA and IA_PD | the address of the ISP, as it is | the one of the ISP |
+| IA_PD, and a /64 in its router advertisement (RA) | `::ffff:ffff:ffff:fffe` of that /64 | the one of the ISP |
+| only a /64 by RA | `::ffff:ffff:ffff:fffe` of it | that /64 |
+| only IA_PD | the last but one address of the prefix | the one of the ISP |
+
+- The client sends 3 router solicitations at the start, and again when half of the lifetime is over. It takes an
+  advertisement only with hop limit 255 from a link-local address, with a /64 that is for addresses. The kernel ignores
+  it, because this unit forwards. The firewall lets it in on `ppp0`.
+- A server that answers no Solicit with IA_NA gets the fourth one without it.
+- Without DHCPv6 the /64 counts after 15 s, so a slow prefix does not come second.
+- The /64 is routed to the host port, where the kernel finds the router by NDP. A /64 that comes alone is routed to the
+  router as a prefix is, so the router needs no NDP proxy for its LAN. This expects that the ISP routes the
+  whole /64 to the session.
+- This unit has `::ffff:ffff:ffff:ff00` of the /64, for ICMPv6 errors that a router passes on.
+- The engine sends packets for the /64, or for the address of the ISP, to the CPU. Its default route would send them back
+  to the ISP. Only traffic of the router itself uses that address, the LANs use the prefix.
+- **State:** tests on the PC only. Not run on a unit, and no ISP was seen to send such an advertisement yet, see
+  `isp/unifi.md`.
+
 ## Rules
 
-- The prefix belongs to the router. This unit has no address of it, except for one if the next point needs it.
+- The prefix belongs to the router. This unit has no address of it.
 - ICMPv6 "Packet Too Big" comes from `fe80::1` with the C programs, and a router does not pass on such a
   source (FINDINGS of pppoe-half-bridge, section 5). The MSS rule covers TCP: 1440 with 1500 bytes, 1432 with
   1492. For the rest, test first if one address at the end of the prefix is a clean way.

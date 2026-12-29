@@ -3,8 +3,10 @@
 # SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 """The DHCPv6 client against a server made here: test/dhcp6c.py <program...>
 
-The program is built with -DDHCP6C_TEST: its socket is file number 3, and a second lasts 20 ms.
+The program is built with -DDHCP6C_TEST: its socket is file number 3, the one for
+router advertisements number 4, and a second lasts 20 ms.
 """
+import fcntl
 import ipaddress
 import os
 import random
@@ -60,6 +62,15 @@ def ia(*inner, t1=50, t2=80, iaid=1):
     return opt(25, struct.pack(">III", iaid, t1, t2) + b"".join(inner))
 
 
+def ia_na(addr="2001:db8:9::4", pref=100, valid=200, iaid=1, more=b""):
+    return opt(3, struct.pack(">III", iaid, 50, 80) + opt(5, ipaddress.ip_address(addr).packed + struct.pack(">II", pref, valid)) + more)
+
+
+def advert(p="2001:db8:5::", pref=100, valid=200, bits=64, flags=0x40, kind=134, more=b"\5\1\0\0\0\0\5\xd4"):
+    return bytes([kind, 0, 0, 0, 64, 0, 7, 8]) + bytes(8) + more + bytes([3, 4, bits, flags]) + \
+        struct.pack(">III", valid, pref, 0) + ipaddress.ip_address(p).packed
+
+
 def status(n):
     return opt(13, struct.pack(">H", n) + b"text")
 
@@ -69,13 +80,19 @@ class Client:
         self.s, c = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.dir = tempfile.TemporaryDirectory()
         self.file = self.dir.name + "/prefix"
-        fd = c.fileno()
+        self.r, d = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        a, b = os.dup(c.fileno()), os.dup(d.fileno())     # not 3 or 4 themselves
+        a, b = [fcntl.fcntl(x, fcntl.F_DUPFD, 20) for x in (a, b)]
 
         def pre():
-            os.dup2(fd, 3)
+            os.dup2(a, 3)
+            os.dup2(b, 4)
         self.p = subprocess.Popen(sys.argv[1:] + ["lo", "02:00:00:00:00:55", self.file], preexec_fn=pre,
                                   close_fds=False, stderr=subprocess.PIPE)
+        for x in (a, b):
+            os.close(x)
         c.close()
+        d.close()
 
     def get(self, kind=None, seconds=30):
         """The next message, or the next one of this kind"""
@@ -111,6 +128,7 @@ class Client:
         err = self.p.stderr.read().decode()
         self.p.wait()
         self.s.close()
+        self.r.close()
         self.dir.cleanup()
         check("no error of the sanitizers", "runtime error" not in err and "Sanitizer" not in err, err[:2000])
 
@@ -283,7 +301,99 @@ def servers():
     c.end()
 
 
-for test in (normal, servers, loss, choice, wrong, rubbish):
+def address():
+    c = Client()
+    m = c.get()
+    check("Solicit asks for an address too", dict(options(m[4:])).get(3) == struct.pack(">III", 1, 0, 0))
+    good = ia(prefix(), t1=5, t2=80), ia_na()
+    c.answer(m, ADVERTISE, *good)
+    q = c.get(REQUEST)
+    check("Request: the address of the Advertise", ipaddress.ip_address("2001:db8:9::4").packed in dict(options(q[4:]))[3])
+    c.answer(q, REPLY, *good)
+    check("the address is in the file", c.state().get("ADDR") == "2001:db8:9::4")
+    m = c.get(RENEW)
+    check("Renew has both", {3, 25} <= dict(options(m[4:])).keys())
+    c.answer(m, REPLY, ia(prefix(), t1=5, t2=80))
+    time.sleep(.05)
+    check("a renewal without it keeps it", c.state().get("ADDR") == "2001:db8:9::4")
+    c.answer(c.get(RENEW), REPLY, ia(prefix(), t1=5, t2=80), ia_na(pref=0, valid=0))
+    time.sleep(.05)
+    check("its lifetime 0 ends it, the prefix stays", "ADDR" not in c.state() and c.state()["PD"] == "fd00:1:2::/56")
+    check("the next Renew is without it", 3 not in dict(options(c.get(RENEW)[4:])))
+    c.end()
+
+    c = Client()
+    f = c.bound(ia(prefix()), opt(3, struct.pack(">III", 1, 0, 0) + status(2)))
+    check("no address for us: the prefix alone", f and "ADDR" not in f)
+    c.end()
+    for bad in (ia_na("fe80::1"), ia_na("ff02::1"), ia_na("::"), ia_na(pref=300), ia_na(iaid=2), opt(3, b"\0\0\0\1"), opt(3, bytes(12) + opt(5, bytes(23)))):
+        c = Client()
+        f = c.bound(ia(prefix()), bad)
+        check("a wrong address does not count", f and "ADDR" not in f, f)
+        c.end()
+
+    c = Client()
+    n = [3 in dict(options(c.get(SOLICIT, 40)[4:])) for _ in range(4)]
+    check("no answer: the 4th Solicit is for a prefix alone", n == [True, True, True, False], n)
+    c.end()
+
+
+def router():
+    c = Client()
+    m = c.r.recv(100)
+    check("Router Solicitation", m == b"\x85" + bytes(7))
+    c.r.send(advert())
+    time.sleep(.05)
+    check("an advertisement alone waits for DHCPv6", not os.path.exists(c.file))
+    f = c.bound(ia(prefix(pref=1000, valid=2000), t1=900, t2=950))
+    now = time.time()
+    check("both in the file", f["PD"] == "fd00:1:2::/56" and f["RA"] == "2001:db8:5::/64" and abs(int(f["RAPREF"]) - now - 100) < 9 and
+          abs(int(f["RAVALID"]) - now - 200) < 9 and abs(int(f["VALID"]) - now - 2000) < 3, f)
+    c.r.send(advert("2001:db8:6::"))
+    time.sleep(.05)
+    check("another /64", c.state()["RA"] == "2001:db8:6::/64" and c.state()["PD"] == f["PD"])
+    c.r.settimeout(3)
+    t = time.time()
+    c.r.recv(100)
+    check("asks again after half of the lifetime", 80 < (time.time() - t) / SECOND < 130)
+    c.r.send(advert("2001:db8:6::", 0, 0))
+    time.sleep(.05)
+    check("lifetime 0 takes it back", "RA" not in c.state() and c.state()["PD"] == f["PD"])
+    c.end()
+
+    c = Client()
+    t = time.time()
+    c.r.send(advert(valid=60, pref=60))
+    f = c.state()
+    check("no DHCPv6: the /64 alone after 15 s", f and "PD" not in f and f["RA"] == "2001:db8:5::/64" and .9 < (time.time() - t) / 15 / SECOND < 2, f)
+    check("it goes with its lifetime", c.state(False, 80) is None)
+    c.end()
+
+    c = Client()
+    for _ in range(3):
+        c.r.recv(100)
+    c.r.settimeout(12 * SECOND)
+    try:
+        more = c.r.recv(100)
+    except TimeoutError:
+        more = None
+    check("three solicitations", more is None)
+    for bad in (advert(bits=56), advert(flags=0x80), advert("fe80::"), advert("ff00::"), advert("::"), advert(pref=300), advert(kind=133), advert()[:-1],
+                advert(more=b"\5\0" + bytes(6)), advert(more=b"\1\xff" + bytes(6)), advert()[:12], advert()[:16], b""):
+        c.r.send(bad)
+    rnd = random.Random(2)
+    for _ in range(2000):
+        b = bytearray(advert(flags=0))
+        for _ in range(rnd.randrange(1, 5)):
+            b[rnd.choice((0, 1, 17, 24, 25, 26, rnd.randrange(len(b))))] = rnd.choice((0, 1, 3, 4, 0xff, rnd.randrange(256)))
+        b[27] &= 0xbf       # never for addresses
+        c.r.send(bytes(b[:rnd.randrange(1, len(b) + 1)]))
+    f = c.bound(ia(prefix()))
+    check("wrong advertisements do not count", f and "RA" not in f, f)
+    c.end()
+
+
+for test in (normal, servers, loss, choice, wrong, rubbish, address, router):
     test()
 print(f"dhcp6c: {passed} passed, {failed} failed")
 sys.exit(failed > 0)

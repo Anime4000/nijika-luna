@@ -274,6 +274,9 @@ int main(void)
 	r.bits6 = 56; r.prefix6[0] = 0xfe; bad(r); r = good;
 	r.bits6 = 65; bad(r); r = good;
 	r.bits6 = 8; bad(r); r = good;
+	r.wan6[0].bits = 64; r.wan6[0].address[0] = 0x20; bad(r);	/* without a prefix */
+	r.bits6 = 56; r.prefix6[0] = 0x20; r.wan6[0].bits = 129; bad(r);
+	r.wan6[0].bits = 64; r.wan6[0].address[0] = 0xff; bad(r); r = good;
 
 	/* The client without the engine: all without a tag to the CPU, tagged frames stay */
 	{
@@ -372,6 +375,15 @@ int main(void)
 		CHECK(word(5, 2, 3, 0xfe800000) && word(5, 2, 4, 0x400a));
 		CHECK(word(5, 3, 3, 0xff000000) && word(5, 3, 4, 0x4008));
 		CHECK(word(3, 0, 3, 0x180000) && word(3, 1, 3, 0x100000));
+		CHECK(!table[5][4][4] && !table[5][5][4]);
+		/* The address of the router: a /64 and a single one, both to the CPU */
+		memcpy(r.wan6[0].address, out6, 8);
+		r.wan6[0].bits = 64;
+		memcpy(r.wan6[1].address, out6, 16);
+		r.wan6[1].bits = 128;
+		CHECK(nj_l34_set(&r) == 0);
+		CHECK(word(5, 4, 3, 0x20010db8) && word(5, 4, 2, 0x00123556) && word(5, 4, 1, 0) && word(5, 4, 4, 0x4040));
+		CHECK(word(5, 5, 3, 0x20010db8) && word(5, 5, 1, 0x01000000) && word(5, 5, 4, 0x4080));
 		CHECK(table[2][1][0] == (2 | table[13][0][1] >> 1 << 8));
 		CHECK(acl_on == 1);
 		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = in6, .next = 17 }) == -1);
@@ -392,7 +404,7 @@ int main(void)
 		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = in6, .next = 6, .flags = 0x5010 }) == -1);
 		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = in6, .next = 17, .flags = 0xffff }) == -1);
 		CHECK(list((struct frame){ .port = 2, .type = 0x8864, .vid = 500, .to = good.own, .next = 17, .flags = 2 }) == -1);
-		for (i = 0; i < 4; i++) {
+		for (i = 0; i < 6; i++) {
 			fail_type = 5;
 			fail_entry = i;
 			CHECK(nj_l34_set(&r) == -EIO && !(master & 1) && !rows[2].used && !rows[3].used);
