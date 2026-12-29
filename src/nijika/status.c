@@ -169,7 +169,7 @@ static void session_json(struct out *o)
 {
 	char *s = read_file("/var/run/halfbridge/state", 2048), *p = read_file("/var/run/nijika/session", 1024);
 	char *l = read_file("/var/run/halfbridge/leases", 4096), *e = read_file("/proc/nijika_l34_route", 512);
-	char *x = read_file("/var/run/nijika/prefix", 1024), v[128];
+	char *x = read_file("/var/run/nijika/prefix", 1024), *a6 = read_file("/var/run/halfbridge/own6", 64), v[128];
 	bool on = setting_get("HALF_BRIDGE", v, sizeof(v)) && !strcmp(v, "on");
 	bool up = on && line_value(s, "ST", '=', v, sizeof(v)) && !strcmp(v, "up");
 	long long now = uptime();
@@ -191,6 +191,11 @@ static void session_json(struct out *o)
 	put(o, "\"seconds\":%lld,", up && line_value(s, "SINCE", '=', v, sizeof(v)) ? since(atoll(v), now) : 0);
 	put_key(o, "dns", up && line_value(p, "DNS", '=', v, sizeof(v)) ? v : NULL);
 	put(o, ",");
+	/* Of this unit, in the /64 that the ISP announces. Null: the ISP announces none */
+	if (a6)
+		a6[strcspn(a6, "\n")] = 0;
+	put_key(o, "address6", up && a6 && a6[0] ? a6 : NULL);
+	put(o, ",");
 	put_key(o, "prefix", up && (line_value(x, "PD", '=', v, sizeof(v)) || line_value(x, "RA", '=', v, sizeof(v))) ? v : NULL);
 	put(o, ",");
 	put_key(o, "dns6", up && line_value(x, "DNS", '=', v, sizeof(v)) && v[0] ? v : NULL);
@@ -203,6 +208,7 @@ static void session_json(struct out *o)
 	free(l);
 	free(e);
 	free(x);
+	free(a6);
 }
 
 /* The next word of a line, NULL at its end */

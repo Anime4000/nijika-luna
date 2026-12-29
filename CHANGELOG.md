@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Page PPPoE Half-Bridge and the card on the Device page: IPv6 Address, that of the unit itself in the /64 that the ISP announces. `address6` in the API.
 - Fixed: a message of `ip6tables` about `conntrack` on the console every 10 s, with an ISP that announces a /64 (r139). The kernel has no connection
   tracking, so the rule is left out. Before, the rules of IPv6 for the unit itself were written again each time.
 - "Ignore PPP-Max-Payload" has three values: Disable, IPv4 and IPv4 + IPv6 (`off`, `ipv4`, `both`). With `ipv4`, IPv4 has MTU 1500 and IPv6 stays at

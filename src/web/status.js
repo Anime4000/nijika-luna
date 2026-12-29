@@ -102,7 +102,7 @@ export async function overview(page) {
     shared.className = l && l.percent >= 80 ? 'bad' : l && l.percent >= 50 ? 'warn' : '';
     sharedText.textContent = p.state !== 'O5' ? 'ONU state O5 required.' : l ? `Downstream utilization: ${l.percent.toFixed(1)}%, ${l.mbps.toFixed(l.mbps < 100 ? 1 : 0)} of ${l.of.toFixed(0)} Mbit/s.` : p.ds_frames == null ? 'Not available.' : 'Measuring...';
     half.replaceChildren(b.on ? rows([['Session', b.up ? 'Connected' : 'Disconnected', b.up ? 'good' : 'bad'], b.up && ['Session Time', time(b.seconds)], b.up && ['IP Address', b.address], b.up && ['Gateway', b.gateway],
-      b.up && ['MTU / MRU', `${b.mtu} / ${b.mru ?? '-'}`], b.up && ['DNS', b.dns], b.up && b.prefix && ['IPv6 Prefix', b.prefix], b.up && b.dns6 && ['IPv6 DNS', b.dns6], b.up && ['DHCP Lease', b.router ? 'Bound' : 'None', b.router ? '' : 'warn'],
+      b.up && ['MTU / MRU', `${b.mtu} / ${b.mru ?? '-'}`], b.up && ['DNS', b.dns], b.up && b.address6 && ['IPv6 Address', b.address6], b.up && b.prefix && ['IPv6 Prefix', b.prefix], b.up && b.dns6 && ['IPv6 DNS', b.dns6], b.up && ['DHCP Lease', b.router ? 'Bound' : 'None', b.router ? '' : 'warn'],
       b.up && ['Forwarding', ...forwarding(b)]]) : el('p', { class: 'mute' }, 'Disabled. Bridge mode. ', el('a', { href: '#halfbridge' }, 'Configure')));
     last = s;
     lastAt = at;

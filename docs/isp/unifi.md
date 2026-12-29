@@ -80,3 +80,6 @@ contacted before, first connection:
   (r138, 2026-12-30, the unit sets the MSS) no first connection of the 14 was slow.
 - **The server announces a /64 by RA at the start of a session**, a part of the network beside the /56 of DHCPv6. Seen with r138, 2026-12-30: 2
   advertisements after 1 solicitation. In a session that is 12 hours old it answers no solicitation, and none came in 30 minutes.
+- **Other protocols than TCP, r139, 2026-12-30:** pings of 1493 and 1500 bytes over IPv6 leave whole. Of 4 servers, 3 answer in two pieces, which the server
+  makes itself, and one (2001:4860:4860::8888) does not answer above 1492. So a test like mturoute shows 1500 bytes, but the way down
+  has 1492. There is no MSS for UDP: QUIC finds its size by itself.
