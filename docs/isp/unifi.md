@@ -61,4 +61,6 @@ r132, 2026-12-29, the same line, engine off so that each frame is seen, logs `lo
 | `PPPOE_IGNORE_MAX_PAYLOAD=on` | the session has MTU 1500. The two lines above stay as they are |
 
 - **A ping of 1500 bytes with DF from the Internet proves nothing here**: DF is removed on the way, the router puts the pieces together and answers.
-- With the setting on, TCP takes an MSS of 1460, so each full packet down comes as two. Leave it off while the server sends 1492 at most.
+- With the setting on, TCP takes an MSS of 1460, so each full packet down comes as two. Up to r133 the CPU routes them, so leave it off there.
+- r134, the setting on and the WAN of the router at 1500: a torrent program on a PC sent 660 to 1540 UDP packets/s that its system split. No piece came to the
+  unit in 4 rounds of 9 s, also not with `cpu` in `/proc/nijika_l34_fragments`. The router had 1500 bytes for them, so the likely reason is that it sends them whole. CPU busy 14 to 16 % with 220 to 420 Mbit/s up.
