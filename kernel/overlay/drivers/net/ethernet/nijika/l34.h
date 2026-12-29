@@ -11,6 +11,7 @@
 
 struct nj_l34_route {
 	u16 session, mtu, vlan;
+	u16 mtu6;		/* 0: as mtu. Less: the MSS of IPv6 needs the CPU */
 	u8 flow;		/* upstream flow of the VLAN */
 	u8 own[6];		/* MAC address of this unit, on both sides */
 	u8 server[6], router[6];

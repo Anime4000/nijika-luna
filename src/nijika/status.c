@@ -180,6 +180,8 @@ static void session_json(struct out *o)
 	put(o, ",");
 	put_key(o, "gateway", up && line_value(s, "GW", '=', v, sizeof(v)) ? v : NULL);
 	put(o, ",\"mtu\":%d,", up && line_value(s, "MTU", '=', v, sizeof(v)) ? atoi(v) : 0);
+	/* The same as mtu, or less */
+	put(o, "\"mtu6\":%d,", up && ((line_value(s, "MTU6", '=', v, sizeof(v)) && atoi(v) > 0) || line_value(s, "MTU", '=', v, sizeof(v))) ? atoi(v) : 0);
 	/* What the ISP may send. Null: not told */
 	mru = up && line_value(p, "MRU", '=', v, sizeof(v)) ? atoi(v) : 0;
 	if (mru > 0)

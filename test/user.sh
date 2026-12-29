@@ -206,8 +206,8 @@ mtu_1500() { # the options of a session, and what ip-up does with a server that 
 		got() { options; grep -E "^(mtu|mru|send-mru|ignore-peer-mru)" /var/ppp/options | tr "\n" " "; }
 		: >$conf
 		[ "$(got)" = "mtu 1500 mru 1500 send-mru " ] || { got; exit 1; }
-		echo PPPOE_IGNORE_MAX_PAYLOAD=on >$conf
-		[ "$(got)" = "mtu 1500 mru 1500 send-mru ignore-peer-mru " ] || { got; exit 1; }
+		for v in ipv4 both on; do echo PPPOE_IGNORE_MAX_PAYLOAD=$v >$conf
+		[ "$(got)" = "mtu 1500 mru 1500 send-mru ignore-peer-mru " ] || { got; exit 1; }; done
 		echo PPPOE_MTU=1492 >>$conf
 		[ "$(got)" = "mtu 1492 mru 1492 " ] || { got; exit 1; }
 		pppd nodetach send-mru ignore-peer-mru dryrun notty noauth >out 2>&1
@@ -225,8 +225,13 @@ mtu_1500() { # the options of a session, and what ip-up does with a server that 
 		[ "$(try 1500)" = "1500 up" ] || { echo "whole: $(try 1500)"; exit 1; }
 		[ "$(try 1492)" = "1500 1492 killed " ] || { echo "OLT: $(try 1492)"; exit 1; }
 		[ "$(try 512)" = "1500 1492 up" ] || { echo "Unifi: $(try 512)"; exit 1; }
-		echo PPPOE_IGNORE_MAX_PAYLOAD=on >$conf
-		[ "$(try 512)" = up ] || { echo "ignore: $(try 512)"; exit 1; }'
+		grep MTU6 $run/session && exit 1
+		for v in ipv4 on both; do echo PPPOE_IGNORE_MAX_PAYLOAD=$v >$conf
+			[ "$(try 512)" = up ] || { echo "ignore $v: $(try 512)"; exit 1; }
+			case $v-$(sed -n s/^MTU6=//p $run/session) in ipv4-1492|on-1492|both-) ;; *) echo "$v"; cat $run/session; exit 1 ;; esac
+		done
+		echo 1492 >mtu; echo PPPOE_IGNORE_MAX_PAYLOAD=ipv4 >$conf; try 512 >/dev/null
+		grep MTU6 $run/session && exit 1; true'
 }
 check "PPPoE: options for MTU 1500, and the check of the way" mtu_1500
 
@@ -266,6 +271,8 @@ offload() { # the line for the engine, from made-up state files
 		mac6=02:00:00:00:00:55; is "$four 2001:db8:0:100::/56"
 		echo W6=2001:db8:5::/64 >>/var/x/state; is "$four 2001:db8:0:100::/56,2001:db8:5::/64"
 		echo A6=2001:db8:9::4 >>/var/x/state; is "$four 2001:db8:0:100::/56,2001:db8:5::/64,2001:db8:9::4/128"
+		sed -i "/^[WA]6=/d" /var/x/state; echo MTU6=1492 >>/var/x/state; is "$four-1492 2001:db8:0:100::/56"
+		sed -i "s/^MTU6=.*/MTU6=1500/" /var/x/state; is "$four 2001:db8:0:100::/56"
 		sed -i "s#/56#/65#" /var/x/state; is "$four"
 		printf "ST=down\nWANIP=100.64.0.2\nMTU=1500\n" >/var/x/state
 		is off'

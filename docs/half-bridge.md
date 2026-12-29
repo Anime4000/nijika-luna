@@ -41,7 +41,7 @@ that a password is set, never the password.
 | `PPPOE_USER`, `PPPOE_PASSWORD` | account | in `pppoe` |
 | `PPPOE_PADT` | `off`: do not end the old session | in `pppoe` |
 | `PPPOE_MTU` | `1492`: do not ask for 1500 | in `pppoe` |
-| `PPPOE_IGNORE_MAX_PAYLOAD` | `on`: MTU 1500, whatever the server gives in PPP-Max-Payload and in its MRU. Default `off`. The server can still send at most its own size down | in `pppoe` |
+| `PPPOE_IGNORE_MAX_PAYLOAD` | `ipv4`, `both`: MTU 1500, whatever the server gives in PPP-Max-Payload and in its MRU. Default `off`. The server can still send at most its own size down. `ipv4` keeps IPv6 at 1492, in the MSS and in the router advertisement. `both` is for a server that sends 1500 bytes | in `pppoe`, `ip-up` |
 | `HALF_BRIDGE_IPV6` | `off`: no IPv6, see `half-bridge-ipv6.md` | in `pppoe` and `dhcp6c` |
 | `OFFLOAD` | `off`: the CPU routes. Else the switch does, with 1500 and with 1492 bytes. With `HALF_BRIDGE_SUBNET` always the CPU: the engine has a route for one address, and its default route would send packets for the prefix back to the ISP | in `offload` |
 | `HALF_BRIDGE_SUBNET` | routed IPv4 prefix, /24 to /30. Each router gets one /32 of it | pppoe-half-bridge |

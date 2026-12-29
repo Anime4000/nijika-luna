@@ -18,7 +18,7 @@ const ME = { GPON_SN: 'ME 256, 3', LOID: 'ME 256, 10', LOID_PASSWD: 'ME 256, 11'
 const omcc = v => `0x${(+v).toString(16).toUpperCase()} (${v})`;
 const TRAFFIC = { 0: 'Priority Controlled', 1: 'Rate Controlled', 2: 'Rate & Priority Controlled' };
 const NAME = { HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_PORT: { auto: 'Auto', 1: 'LAN1', 2: 'LAN2', 3: 'LAN3', 4: 'LAN4' }, OMCI_OLT: { auto: 'Auto', huawei: 'Huawei', other: 'Other' }, UNI_FIRST: { veip: 'VEIP (VEIP > PPTP > ME 84)', pptp: 'PPTP (PPTP > VEIP > ME 84)' },
-  PPPOE_MTU: { 1500: '1500 (fallback 1492)', 1492: '1492' }, HALF_BRIDGE_LEASE: { 300: '5 min', 600: '10 min', 1800: '30 min', 3600: '1 h' }, ONT_TRAFFIC: TRAFFIC,
+  PPPOE_MTU: { 1500: '1500 (fallback 1492)', 1492: '1492' }, PPPOE_IGNORE_MAX_PAYLOAD: { off: 'Disable', ipv4: 'IPv4', both: 'IPv4 + IPv6' }, HALF_BRIDGE_LEASE: { 300: '5 min', 600: '10 min', 1800: '30 min', 3600: '1 h' }, ONT_TRAFFIC: TRAFFIC,
   ONT_LAN: { 1: '1 ETH', 2: '2 ETH', 3: '3 ETH', 4: '4 ETH' }, ONT_POTS: { 0: 'No POTS', 1: '1 POTS', 2: '2 POTS' }, ONT_VEIP: { on: 'VEIP', off: 'No VEIP' } };
 const nameOf = (key, v) => key === 'ONT_OMCC' ? omcc(v) : NAME[key]?.[v] || { on: 'Enable', off: 'Disable' }[v] || v;
 

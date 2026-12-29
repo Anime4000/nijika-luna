@@ -396,6 +396,18 @@ int main(void)
 		CHECK(classified(0x47f, true) == 0 && classified(0x27f, true) == 2 && classified(0xf27f, true) == -1);
 		CHECK(classified(0xc00, false) == 1 && classified(0xa00, false) == 3);
 		CHECK(classified(0x500, false) == -1 && classified(0x300, false) == -1);
+		/* 1492 bytes for IPv6 only: TCP of IPv4 stays in the engine from its first packet on */
+		r.mtu6 = 1492;
+		CHECK(nj_l34_set(&r) == 0 && acl_on == 5 && nj_l34_is_on());
+		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = in6, .next = 6, .flags = 0xa002 }) == UNCHANGED);
+		CHECK(list((struct frame){ .port = 2, .type = 0x8864, .vid = 500, .to = good.own, .next = 6, .flags = 0xa012 }) == UNCHANGED);
+		CHECK(list((struct frame){ .type = 0x86dd, .to = good.own, .source6 = in6, .next = 6, .flags = 0x5010 }) == -1);
+		CHECK(list((struct frame){ 0, 0x800, 0, 0x64400002, good.own, 6, 0xa002, NULL, 0 }) == -1);
+		CHECK(list((struct frame){ 2, 0x8864, 500, 1, good.own, 6, 0xa012, NULL, 0 }) == -1);
+		r.mtu6 = 1501; bad(r);
+		r.mtu6 = 1279; bad(r);
+		r.mtu6 = 0;
+		CHECK(nj_l34_set(&r) == 0 && acl_on == 1);
 		/* 1492 bytes: the first packet of TCP goes over the CPU, for IPv6 too */
 		r.mtu = 1492;
 		CHECK(nj_l34_set(&r) == 0 && acl_on == 5);

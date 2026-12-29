@@ -17,9 +17,14 @@ if [ -n "$line" ] && [ "$line" != "$(cat $last 2>/dev/null)" ]; then
 	echo "$line" >$last.new && mv $last.new $last && sync
 fi
 
+# ipv4: the server sends packets of 1492 bytes at most and splits IPv4. IPv6 must not be split, so it stays
+# at 1492. "on" is from the test images r132 to r137
+forced=$(sed -n 's/^PPPOE_IGNORE_MAX_PAYLOAD=//p' /etc/config/nijika/settings 2>/dev/null) mtu6=""
+case $forced in ipv4|on) [ "$mtu" -le 1492 ] || mtu6=1492 ;; both) ;; *) forced="" ;; esac
+
 # An OLT can drop the larger frames that 1500 bytes need. A server that answers no echo of 1492 bytes
 # either, as that of Unifi, says nothing about the way. Not with the MTU set by hand
-if [ "$mtu" -gt 1492 ] && [ -n "$line" ] && ! grep -qx PPPOE_IGNORE_MAX_PAYLOAD=on /etc/config/nijika/settings; then
+if [ "$mtu" -gt 1492 ] && [ -n "$line" ] && [ -z "$forced" ]; then
 	# shellcheck disable=SC2086 # three words
 	set -- $line
 	if pppoe-ctl echo "$3" "$2" "$1" "$mtu"; then
@@ -33,7 +38,7 @@ if [ "$mtu" -gt 1492 ] && [ -n "$line" ] && ! grep -qx PPPOE_IGNORE_MAX_PAYLOAD=
 		exit 0
 	fi
 fi
-{ echo "PPP=$ppp"; echo "IP=$ip"; echo "GW=$gw"; echo "DNS=$DNS1 $DNS2"; echo "MRU=$MRU"; } >$d/session.new
+{ echo "PPP=$ppp"; echo "IP=$ip"; echo "GW=$gw"; echo "DNS=$DNS1 $DNS2"; echo "MRU=$MRU"; [ -z "$mtu6" ] || echo "MTU6=$mtu6"; } >$d/session.new
 mv $d/session.new $d/session
 : >$d/was_up
-logger -t pppoe "session up on $ppp, MTU $mtu, MRU $MRU"
+logger -t pppoe "session up on $ppp, MTU $mtu${mtu6:+, IPv6 $mtu6}, MRU $MRU"

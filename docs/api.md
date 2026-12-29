@@ -47,7 +47,7 @@ Each value is read. What is not there is `null`.
 | `pon` | `state`, `state_seconds`, `onu_id`, `rx_dbm`, `tx_dbm`, `temperature_mc`, `bias_ua`, `supply_uv`, `bip_bits`, `fec_lost_words`, `alloc_ids`, `ds_frames`, `ds_gem_idle`, `ds_fec` |
 | `host` | `mode`, `set`, `state`, `sync`, `signal`, `link`, `pause`, `eeprom`, `changed` (s), `reason` |
 | `omci` | `received`, `sent` |
-| `half_bridge` | `on`, `up`, `address`, `gateway`, `mtu` (up), `mru` (down, null: not known), `seconds`, `dns`, `prefix`, `dns6`, `router`, `hardware`, `hardware6`, `cpu_reason` (`router`: no router yet, `refused` by the switch, `disabled`, `subnet`, else null) |
+| `half_bridge` | `on`, `up`, `address`, `gateway`, `mtu` (up), `mtu6` (the same or less), `mru` (down, null: not known), `seconds`, `dns`, `prefix`, `dns6`, `router`, `hardware`, `hardware6`, `cpu_reason` (`router`: no router yet, `refused` by the switch, `disabled`, `subnet`, else null) |
 
 Utilization of the shared PON, all ONUs: between two answers, `38880 - 5 x idle / frames` bytes of each frame of 125 us
 are for some ONU. With `ds_fec` 2448 bytes less are there.

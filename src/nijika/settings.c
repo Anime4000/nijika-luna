@@ -20,8 +20,9 @@ const struct setting settings[] = {
 	{ "PPPOE_PASSWORD", 's', "", 1, 128, COST_INTERNET, "PPPoE password" },
 	{ "PPPOE_MTU", 'c', "1500|1492", 0, 0, COST_INTERNET,
 	  "1500: RFC 4638, fallback to 1492" },
-	{ "PPPOE_IGNORE_MAX_PAYLOAD", 'c', "off|on", 0, 0, COST_INTERNET,
-	  "Enable: MTU 1500 regardless of the PPP-Max-Payload and MRU of the server. MTU setting must be 1500" },
+	{ "PPPOE_IGNORE_MAX_PAYLOAD", 'c', "off|ipv4|both", 0, 0, COST_INTERNET,
+	  "MTU 1500 regardless of the PPP-Max-Payload and MRU of the server. MTU setting must be 1500. IPv4: IPv6 uses MTU 1492. "
+	  "IPv4 + IPv6: only if the server sends 1500-byte packets" },
 	{ "PPPOE_PADT", 'c', "on|off", 0, 0, COST_INTERNET,
 	  "Send PADT for the previous session before PADI" },
 	{ "HALF_BRIDGE_IPV6", 'c', "on|off", 0, 0, COST_INTERNET, "Delegate the IPv6 prefix to the router by DHCPv6-PD" },
@@ -150,6 +151,9 @@ bool setting_get(const char *key, char *to, size_t room)
 	bool have = line_value(t, key, '=', to, room) && to[0];
 
 	free(t);
+	/* Test images r132 to r137 had one value for on */
+	if (have && s && !strcmp(key, "PPPOE_IGNORE_MAX_PAYLOAD") && !strcmp(to, "on"))
+		snprintf(to, room, "ipv4");
 	if (!have && s)
 		first_choice(s, to, room);
 	return have;

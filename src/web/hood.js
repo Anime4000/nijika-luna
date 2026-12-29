@@ -70,17 +70,17 @@ function drawing(pick) {
 function frame(half, b, vlan, vids) {
   const part = (name, bytes, grow, kind) => el('div', { class: 'part ' + (kind || ''), style: `flex: ${grow} 1 0` }, el('b', {}, name), el('span', {}, bytes));
   const lineOf = (title, sub, ...parts) => el('div', { class: 'frame' }, el('div', { class: 'frame-name' }, el('b', {}, title), el('span', {}, sub)), el('div', { class: 'frame-parts' }, parts));
-  const mtu = half ? b.mtu || 1500 : 1500;
+  const mtu = half ? b.mtu || 1500 : 1500, mtu6 = half ? b.mtu6 || mtu : 1500;
   /* MSS: the data of a TCP segment without options */
-  const ip = v => [part('IPv' + v, v === 4 ? '20 B' : '40 B', v === 4 ? 2 : 2.6, 'ip'), part('TCP', '20 B', 1.6), part('Data (MSS)', `up to ${mtu - (v === 4 ? 40 : 60)} B`, v === 4 ? 4.4 : 3.8)];
-  const mss = m => [String(m), String(m - 40), String(m - 60)];
+  const ip = v => [part('IPv' + v, v === 4 ? '20 B' : '40 B', v === 4 ? 2 : 2.6, 'ip'), part('TCP', '20 B', 1.6), part('Data (MSS)', `up to ${v === 4 ? mtu - 40 : mtu6 - 60} B`, v === 4 ? 4.4 : 3.8)];
+  const mss = (m, six = m) => [String(m), String(m - 40), String(six - 60)];
   if (half) return [
     ...(b.up && !b.prefix ? [4] : [4, 6]).flatMap(v => [
       lineOf('PON', `OLT - ONU, IPv${v}`, part('GEM', '5 B', 1.2, 'tag'), part('Ethernet', '14 B', 2), part(`VLAN ${vlan}`, '4 B', 1.8, 'tag'), part('PPPoE', '6 B', 1.5, 'tag'), part('PPP', '2 B', 1.2, 'tag'), ip(v)),
       lineOf('LAN', `ONU - Router, IPv${v}`, part('', '', 1.2, 'none'), part('Ethernet', '14 B', 2), part((v === 6 ? b.hardware6 : b.hardware) ? 'Removed by switch' : 'Removed by CPU', '', 4.5, 'gone'), ip(v))]),
-    el('p', { class: 'mute' }, `Upstream: PPPoE session and VLAN ${vlan} are added by the ${b.hardware ? 'switch' : 'CPU'}. MTU ${mtu} is sent to the router by DHCP option 26.`),
+    el('p', { class: 'mute' }, `Upstream: PPPoE session and VLAN ${vlan} are added by the ${b.hardware ? 'switch' : 'CPU'}. MTU ${mtu} is sent to the router by DHCP option 26.${mtu6 < mtu ? ` IPv6: MTU ${mtu6} by router advertisement.` : ''}`),
     b.up && el('h3', {}, 'Router Settings'),
-    b.up && table(['WAN Interface', 'MTU', 'MSS IPv4', 'MSS IPv6'], [['IPoE (DHCP)', ...mss(mtu)]]),
+    b.up && table(['WAN Interface', 'MTU', 'MSS IPv4', 'MSS IPv6'], [['IPoE (DHCP)', ...mss(mtu, mtu6)]]),
     b.up && el('p', { class: 'mute' }, 'Set this MTU on the WAN interface of the router when it does not accept DHCP option 26. IPv4 packets above it are fragmented by the CPU of the device. MSS: maximum value for a TCP MSS clamp on the router.')];
   const tag = vids.length ? `VLAN ${vids.length > 3 ? vids.length + ' IDs' : vids.join(', ')}` : 'VLAN any';
   return [
@@ -133,7 +133,7 @@ const DETAILS = {
       el('h3', {}, 'Known ME'), table(['ME', 'Name', 'Requests', 'Refused'], known.sort((a, b) => a.class - b.class).map(c => [c.class, c.name, num(c.requests), c.failed ? { cell: `${c.failed}, result ${c.result}`, kind: 'warn' } : '0'])),
       el('h3', {}, 'Message Types'), table(['Type', 'Requests'], o.types.map(([t, n]) => [t, num(n)])), links(['topology', 'OMCI Topology'], ['advanced', 'OMCI Fake OK'])];
   }],
-  pppoe: ['PPPoE Client', ({ st: { half_bridge: b }, j }) => [b.on ? rows([['Session', b.up ? 'Connected' : 'Disconnected', b.up ? 'good' : 'bad'], ['VLAN ID', j.half_bridge_vlan], b.up && ['Session Time', time(b.seconds)], b.up && ['IP Address', b.address], b.up && ['Gateway', b.gateway], b.up && ['MTU', b.mtu], b.up && b.prefix && ['IPv6 Prefix', b.prefix], b.up && ['Forwarding', ...forwarding(b)]])
+  pppoe: ['PPPoE Client', ({ st: { half_bridge: b }, j }) => [b.on ? rows([['Session', b.up ? 'Connected' : 'Disconnected', b.up ? 'good' : 'bad'], ['VLAN ID', j.half_bridge_vlan], b.up && ['Session Time', time(b.seconds)], b.up && ['IP Address', b.address], b.up && ['Gateway', b.gateway], b.up && ['MTU', b.mtu6 && b.mtu6 !== b.mtu ? `IPv4 ${b.mtu}, IPv6 ${b.mtu6}` : b.mtu], b.up && b.prefix && ['IPv6 Prefix', b.prefix], b.up && ['Forwarding', ...forwarding(b)]])
     : el('p', {}, 'Disabled. Bridge mode: the router is the PPPoE client.'), links(['halfbridge', 'PPPoE Half-Bridge'])]],
   dhcp: ['DHCP Server', ({ st: { half_bridge: b } }) => [b.on ? rows([['State', b.up ? 'Active' : 'Waiting for PPPoE session', b.up ? 'good' : 'warn'], b.up && ['Address Offered', b.address], b.up && ['Gateway Offered', '198.51.100.1'], b.up && ['MTU Offered', b.mtu], ['Router', b.router ? 'Lease bound' : 'No lease', b.router ? 'good' : 'warn'], b.up && ['DNS', b.dns]])
     : el('p', {}, 'Disabled. Bridge mode: the DHCP server of the ISP is reached through the bridge.'), links(['session', 'DHCP Leases'])]],

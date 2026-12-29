@@ -88,8 +88,9 @@ options() {
 	# 1500 is the default of PPP, so pppd asks for it only with send-mru
 	more=""
 	[ $mtu != 1500 ] || more=send-mru
-	[ $mtu != 1500 ] || [ "$(value PPPOE_IGNORE_MAX_PAYLOAD)" != on ] || more="send-mru
-ignore-peer-mru"
+	# ipv4 or both. "on" is from the test images r132 to r137
+	case $mtu-$(value PPPOE_IGNORE_MAX_PAYLOAD) in 1500-ipv4|1500-both|1500-on) more="send-mru
+ignore-peer-mru" ;; esac
 	umask 077
 	cat >/var/ppp/options.new <<X
 nic-pon0.$vlan

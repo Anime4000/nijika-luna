@@ -350,12 +350,13 @@ static int syn_rows(u32 row, u32 template, u32 tcp, u32 care, u32 vlan)
 
 static int filter_syn(const struct nj_l34_route *r)
 {
-	int rc;
+	int rc = 0;
 
 	nj_switch_write(WINDOW(W_FLAGS), IP_PAYLOAD(TCP_FLAGS));
 	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TCP), FIELDS(F_PROTOCOL, F_WINDOW(W_FLAGS), F_CTAG, 0));
 	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TCP) + 4, 0);
-	rc = syn_rows(ROW_SYN_UP, TEMPLATE_TCP, 6, 0xff, r->vlan);
+	if (r->mtu < 1500)
+		rc = syn_rows(ROW_SYN_UP, TEMPLATE_TCP, 6, 0xff, r->vlan);
 	if (rc || !r->bits6)
 		return rc;
 	nj_switch_write(WINDOW(W_NEXT), IPV6(NEXT_HEADER));
@@ -426,7 +427,7 @@ static int filter(const struct nj_l34_route *r)
 		rc = acl_write(ROW_ROUTER, PORT_HOST, TEMPLATE_IP, &router, ACL_COPY, 0);
 		if (!rc && r->bits6)
 			rc = filter_router6(r);
-		if (!rc && r->mtu < 1500) {
+		if (!rc && (r->mtu < 1500 || (r->bits6 && r->mtu6 && r->mtu6 < 1500))) {
 			rc = filter_syn(r);
 			on_ports |= 1U << PORT_PON;
 		}
@@ -575,7 +576,7 @@ int nj_l34_set(const struct nj_l34_route *r)
 	int rc;
 
 	if (!r->session || !r->vlan || r->vlan > 4094 || r->flow > 0x7f || r->mtu < 576 ||
-	    r->mtu > 1500 || !r->address || r->locals > NJ_L34_LOCALS ||
+	    r->mtu > 1500 || (r->mtu6 && (r->mtu6 < 1280 || r->mtu6 > r->mtu)) || !r->address || r->locals > NJ_L34_LOCALS ||
 	    (r->own[0] | r->server[0] | r->router[0]) & 1)
 		return -EINVAL;
 	/* The access list compares up to 64 bits. Not link-local or multicast. */
