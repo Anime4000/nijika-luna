@@ -81,7 +81,7 @@ function frame(half, b, vlan, vids) {
     el('p', { class: 'mute' }, `Upstream: PPPoE session and VLAN ${vlan} are added by the ${b.hardware ? 'switch' : 'CPU'}. MTU ${mtu} is sent to the router by DHCP option 26.`),
     b.up && el('h3', {}, 'Router Settings'),
     b.up && table(['WAN Interface', 'MTU', 'MSS IPv4', 'MSS IPv6'], [['IPoE (DHCP)', ...mss(mtu)]]),
-    b.up && el('p', { class: 'mute' }, 'Set this MTU on the WAN interface of the router when it does not accept DHCP option 26. IPv4 packets above it are fragmented, and fragments are forwarded by the CPU. MSS: maximum value for a TCP MSS clamp on the router.')];
+    b.up && el('p', { class: 'mute' }, 'Set this MTU on the WAN interface of the router when it does not accept DHCP option 26. IPv4 packets above it are fragmented by the CPU of the device. MSS: maximum value for a TCP MSS clamp on the router.')];
   const tag = vids.length ? `VLAN ${vids.length > 3 ? vids.length + ' IDs' : vids.join(', ')}` : 'VLAN any';
   return [
     ...[4, 6].flatMap(v => [

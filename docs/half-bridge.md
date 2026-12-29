@@ -122,7 +122,7 @@ A PC as the router, `tools/router-test.sh`, on the same unit and day. MTU 1492. 
 | Management address, telnet, another source address | closed for the router |
 | Router off for 3 s, DHCP again | the same address, the session stayed |
 
-**IPv4 fragments take the CPU path.** The engine gives them to the CPU (0x800010 bit 23, `docs/hw/l34.md`). Seen on the line of Unifi with
+**IPv4 fragments: the engine routes them, since 0x800010 bit 23 is 0** (`docs/hw/l34.md`). Before, up to r132, they took the CPU path. Seen on the line of Unifi with
 r125, 2026-12-28, MTU 1492, with a torrent program behind the router that sends UDP packets of 1500 bytes:
 
 | MTU of the router on its WAN interface | Who makes the fragments | Packets/s on the CPU | CPU busy |
@@ -141,7 +141,7 @@ r125, 2026-12-28, MTU 1492, with a torrent program behind the router that sends 
   | `cpu`, 2 rounds | 82, 82 | 98 % | 127000 |
   | `switch`, 3 rounds | 918, 749, 947 | 14 to 17 % | 26 to 100 |
 
-  With MTU 1492 and no fragments: 923 Mbit/s, 20 %. Not tested: fragments up at this rate, and a long run. `tools/fragment-test.sh` was not run. The default is still the CPU.
+  With MTU 1492 and no fragments: 923 Mbit/s, 20 %. Not tested: fragments up at this rate, and a long run. The switch is the default after r132. A packet that is larger than the MTU still goes to the CPU, which splits it.
 | SSH at 198.51.100.1 | failed: the server listened on 192.168.1.1 only. Changed after the test: it listens on both. Not tested from a router yet |
 
 - The server has a limit of 1 Gbit/s for the session, so it is not the cause of the 90 Mbit/s. It

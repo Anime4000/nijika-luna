@@ -9,7 +9,7 @@
  * The VLAN, the flow and the addresses of this unit come from the kernel itself. A read gives
  * the line back while the engine routes, else "off".
  *
- * /proc/nijika_l34_fragments: "cpu" (default) or "switch", who routes IPv4 fragments. A test, until
+ * /proc/nijika_l34_fragments: "switch" (default) or "cpu", who routes IPv4 fragments. For a test, until
  * the next start. tools/fragment-test.sh
  */
 #include <linux/errno.h>

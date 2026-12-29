@@ -9,7 +9,7 @@
 #
 # Three rounds: CPU, switch, CPU again. Each sends 75 pings that must be split and 75 that fit, and counts their
 # fragments on the CPU of the unit with two firewall rules that only count. About 70 s. It is a run time
-# switch: no reboot, and nothing is saved. The unit goes back to the CPU and drops the two rules by itself after
+# switch: no reboot, and nothing is saved. The unit goes back to what it had and drops the two rules by itself after
 # 100 s, also when this PC loses it.
 set -u
 unit=${1:-198.51.100.1} far=${2:-1.1.1.1} f=/proc/nijika_l34_fragments
@@ -17,14 +17,16 @@ t=$(mktemp -d) mark=/var/run/fragment-test.$$ bad=0
 u() { timeout 15 ssh -q -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "root@$unit" "$@"; }
 rules() { echo "iptables -t mangle -$1 FORWARD -f -s $far; iptables -t mangle -$1 FORWARD -f -d $far;"; }
 # shellcheck disable=SC2317,SC2329 # the trap calls it
-finish() { u "rm -f $mark; echo cpu >$f; $(rules D)" 2>/dev/null; rm -rf "$t"; }
+finish() { u "rm -f $mark; echo $was >$f; $(rules D)" 2>/dev/null; rm -rf "$t"; }
 if ! u "[ -e $f ] && [ \"\$(cat /proc/nijika_l34_route)\" != off ]"; then
 	echo "$unit: no answer, no $f in its image, or hardware forwarding is off"; rm -rf "$t"; exit 2
 fi
+was=$(u "cat $f")
+case $was in cpu|switch) ;; *) echo "$unit: no value in $f"; rm -rf "$t"; exit 2 ;; esac
 trap finish EXIT
 trap 'exit 1' INT TERM
 [[ $far =~ ^[0-9.]+$ ]] || { echo "$far: not an IPv4 address"; exit 2; }
-u ": >$mark; $(rules I) (sleep 100; [ -e $mark ] || exit; rm $mark; echo cpu >$f; $(rules D)) >/dev/null 2>&1 </dev/null &" || { echo "FAIL  the rules that count"; exit 1; }
+u ": >$mark; $(rules I) (sleep 100; [ -e $mark ] || exit; rm $mark; echo $was >$f; $(rules D)) >/dev/null 2>&1 </dev/null &" || { echo "FAIL  the rules that count"; exit 1; }
 
 # <fragments of the test on the CPU> <total ticks> <idle ticks> <session>
 look() {

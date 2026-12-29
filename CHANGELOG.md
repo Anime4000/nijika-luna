@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Half-Bridge: the switch routes IPv4 fragments, no longer the CPU. A packet above the MTU still goes to the CPU, which splits it. `cpu` in
+  `/proc/nijika_l34_fragments` goes back until the next start.
 - New setting `PPPOE_IGNORE_MAX_PAYLOAD`, on the page "Ignore PPP-Max-Payload", default off: PPPoE MTU 1500 whatever the server gives in PPP-Max-Payload and in
   its MRU. The session asks for the MRU of 1500 by name now, and the log has the MRU of both sides.
 - Fixed: the check of a 1500 session went back to 1492 when the server answers no large LCP echo at all.
@@ -9,9 +11,9 @@
   of 1000 bytes or more. It accepts an MRU of 1500 but asks for 1492, and DF is removed from packets that come down in pieces.
 - Device Status and Status > PPPoE Half-Bridge: the MRU of the session beside the MTU. `pppd` gives the negotiated value to `ip-up`.
 - Under the Hood, Frame Format: the IPv6 frame, TCP, and the MTU and MSS to set on the router.
-- Test: `/proc/nijika_l34_fragments` lets the switch route IPv4 fragments, `cpu` (default) or `switch`, until the next start. `tools/fragment-test.sh`
+- Test: `/proc/nijika_l34_fragments` lets the switch route IPv4 fragments, `cpu` or `switch`, until the next start. `tools/fragment-test.sh`
   compares both on a running unit. Measured on an M110 with r132 and split downloads: 82 Mbit/s and 98 % CPU load by the CPU, 749 to 947 Mbit/s and
-  14 to 17 % by the switch. The default is still the CPU.
+  14 to 17 % by the switch.
 - PON Logger: the recording stops with a complete capture, 20 min after light, or after 1 h without O5. It starts again with a loss of light or O5. Before, it
   went on all the time with the messages that an OLT repeats: 274 KB in 13 h on the line of Unifi. Tested on the PC only.
 - Unifi, new page `docs/isp/unifi.md`: each VLAN interface of the router needs its own MAC address. With the same one on VLAN 209 and 400 only one of them

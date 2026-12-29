@@ -106,7 +106,7 @@ enum { HOP_SERVER, HOP_ROUTER, HOPS };
 enum { TO_CPU = 0, BY_ARP = 2, BY_NEXTHOP = 3 };
 
 static bool on, cleaned;
-static bool fragments;	/* the engine routes IPv4 fragments too. Not tested on a unit yet */
+static bool fragments = true;	/* the engine routes IPv4 fragments too */
 static bool client;	/* this unit has the PPPoE session of the VLAN */
 static u8 mac_server[6], mac_router[6];	/* static in the L2 table */
 static bool have_macs;
