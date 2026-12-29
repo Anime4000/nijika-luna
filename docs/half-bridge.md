@@ -133,8 +133,15 @@ r125, 2026-12-28, MTU 1492, with a torrent program behind the router that sends 
 
 - The router needs the MTU of the lease, 1492 here. RouterOS did not take it, so it is set on the interface by hand. That alone does not end the load.
 - The session, O5 and the ping to the unit had no fault.
-- Open: whether the engine can route fragments with bit 23 at 0. The route has no NAT, so it does not need the ports. To try it on a unit:
-  `tools/fragment-test.sh`, which uses `/proc/nijika_l34_fragments` and goes back to the CPU by itself.
+- **The engine can route fragments, with bit 23 at 0.** The route has no NAT, so it does not need the ports. M110, r132 from RAM, 2026-12-29, line of Unifi, MTU 1500 forced,
+  so each full packet down comes in two pieces. 4 HTTPS downloads for 9 s, CPU and switch in turn:
+
+  | `/proc/nijika_l34_fragments` | Mbit/s | CPU busy | Frames to the CPU |
+  |---|---|---|---|
+  | `cpu`, 2 rounds | 82, 82 | 98 % | 127000 |
+  | `switch`, 3 rounds | 918, 749, 947 | 14 to 17 % | 26 to 100 |
+
+  With MTU 1492 and no fragments: 923 Mbit/s, 20 %. Not tested: fragments up at this rate, and a long run. `tools/fragment-test.sh` was not run. The default is still the CPU.
 | SSH at 198.51.100.1 | failed: the server listened on 192.168.1.1 only. Changed after the test: it listens on both. Not tested from a router yet |
 
 - The server has a limit of 1 Gbit/s for the session, so it is not the cause of the 90 Mbit/s. It

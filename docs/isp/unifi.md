@@ -48,4 +48,17 @@ is 1492. ICMP echo requests with DF went into the running session from `pon0.500
 - Requests of 1400 and 1492 bytes showed no reply to the test program. The switch gives whole packets to the router without the CPU.
 - LCP echo: 64, 128, 256 and 512 bytes are answered, 1000 and more are not, 1492 too. So no answer to a large LCP echo says
   nothing about the way.
-- Not tested: a whole packet of 1500 bytes down, TCP and IPv6 with 1500 bytes. PADS and LCP were not recorded.
+- Not tested: IPv6 with 1500 bytes.
+
+r132, 2026-12-29, the same line, engine off so that each frame is seen, logs `log/r132-20261229`:
+
+| Item | Result |
+|---|---|
+| PPP-Max-Payload | 1500 in PADO and in PADS |
+| MRU | the server accepts our 1500, sent as an option, and asks for 1492 itself |
+| HTTP download, MSS 1452, two servers | whole packets of up to 1492 bytes, DF set |
+| The same, MSS 1460 | 48 of 48 full packets in two pieces, the first with 1492 bytes, **DF removed** |
+| `PPPOE_IGNORE_MAX_PAYLOAD=on` | the session has MTU 1500. The two lines above stay as they are |
+
+- **A ping of 1500 bytes with DF from the Internet proves nothing here**: DF is removed on the way, the router puts the pieces together and answers.
+- With the setting on, TCP takes an MSS of 1460, so each full packet down comes as two. Leave it off while the server sends 1492 at most.
