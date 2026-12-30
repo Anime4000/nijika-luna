@@ -13,9 +13,9 @@ No vendor binaries.
 
 | Device | Form Factor | Status |
 |---|---|---|
-| HSGQ M110 | SFP | Supported |
-| HSGQ M114 | SFP | Not tested |
-| HSGQ Z110 | ONT box | Not supported |
+| M110 | SFP | Supported |
+| M114 | SFP | Not tested |
+| Z110 | ONT box | Not supported |
 
 **WARNING: Do not flash this image on a Z110.** The flash layout and board wiring are different or unknown. Other modules with the same SoC
 (V2801F, DFP-34X-2C2) are not tested.
