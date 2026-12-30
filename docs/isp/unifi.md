@@ -83,3 +83,28 @@ contacted before, first connection:
 - **Other protocols than TCP, r139, 2026-12-30:** pings of 1493 and 1500 bytes over IPv6 leave whole. Of 4 servers, 3 answer in two pieces, which the server
   makes itself, and one (2001:4860:4860::8888) does not answer above 1492. So a test like mturoute shows 1500 bytes, but the way down
   has 1492. There is no MSS for UDP: QUIC finds its size by itself.
+
+## 24 hours of load on the Half-Bridge
+
+M110, r142 (`fe1f919`), 2026-12-30 05:18 to 2026-12-31 05:19, one line, IPv4 and IPv6, router MikroTik RB5009 with RouterOS 7.25.3 at 2.5G. Load: a
+torrent program on a PC, uTP only, mostly upload. One sample per minute, 1,442 samples, log `log/stress-20261230`:
+
+| Item | Result |
+|---|---|
+| Data | 3.90 TB up, 0.38 TB down |
+| Rate up | mean 361 Mbit/s, highest minute 703 Mbit/s |
+| Rate down | mean 35 Mbit/s, highest minute 220 Mbit/s |
+| CPU busy | mean 16 %, highest minute 21 %, the same at 220 and at 570 Mbit/s |
+| PPPoE session, O5, uptime | no break |
+| Alerts, kernel faults | none |
+| Available memory | 17.1 to 17.8 MB |
+| Temperature | 29.5 to 32.5 C |
+| Ping loss from the PC | unit 2.3 %, server of the ISP 3.0 %, a server in a data center 2.9 % |
+
+- **The ping loss does not follow the rate.** 06:00 to 12:00 with 526 to 571 Mbit/s: 0.2 to 0.7 % to the unit. 15:00 to 16:00 with 228 Mbit/s: 6.8 %.
+- **The router accounts for most of it.** Its counters of received packets at the port and at the driver of its CPU differ by 1.4 % on the port of the PC and by
+  1.7 % on the port of the unit (23:04 to 23:45). A ping to the unit passes both, and its loss was 3.0 % in that time. Why the packets are lost
+  there was not seen.
+- No effect on the loss: FastTrack, RPS and the port queues `fq-codel` and `only-hardware-queue` of the router, and a rate limit of 500 Mbit/s on the PC.
+- A limit of 500 connections in the torrent program: 1.6 % to the unit in 96 minutes, after 4.9 % and before 2.9 % without the limit, at the same rate up.
+- Not an undisturbed run: a pause of about 3 minutes, the tests of the router and the 100 minutes with the limit are in it. A day of high load down is not tested.

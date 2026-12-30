@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Unifi, `docs/isp/unifi.md`: 24 hours of torrent load on r142, 3.90 TB up, without a break of the PPPoE session. The ping loss of that day
+  comes mostly from the router.
 - `AGENTS.md`, the development policy for people and AI agents, and `.github/CODEOWNERS`. Only the owner and the collaborators of the original repository
   can change or override it.
 - README: the links of RTL960x and openwrt-rtl960xc in the credits go to their repositories.
