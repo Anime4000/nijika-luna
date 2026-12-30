@@ -4,7 +4,7 @@
 
 # Nijika Luna
 
-Open source firmware for HSGQ GPON ONU SFP modules based on Realtek RTL9602C (RTL9601D). Linux 6.18, OMCI daemon, web UI and CLI.
+Open source firmware for GPON ONU SFP modules based on Realtek RTL9602C (RTL9601D). Linux 6.18, OMCI daemon, web UI and CLI.
 No vendor binaries.
 
 > **Test release.** Verified on one M110 with a lab OLT and on one Unifi line (Nokia OLT). Long-term operation is not verified. Keep the stock firmware in the other slot.
