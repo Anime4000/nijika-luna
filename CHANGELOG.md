@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `AGENTS.md`, the development policy for people and AI agents, and `.github/CODEOWNERS`. Only the owner and the collaborators of the original repository
+  can change or override it.
 - Fixed: the router had no answer when it used its own IPv6 address (IA_NA) from the /64 or the DHCPv6 of the ISP (r139 to r141). The LANs with the prefix
   were not affected. The switch forwards that address too now.
 - Page PPPoE Half-Bridge and the card on the Device page: IPv6 Address, that of the unit itself in the /64 that the ISP announces. `address6` in the API.

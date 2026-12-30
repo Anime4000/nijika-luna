@@ -1,0 +1,8 @@
+# Code owners: GitHub requests their review on each pull request that changes these files.
+# List the owner and the collaborators of Anime4000/nijika-luna only: GitHub ignores
+# an account without write access. Keep in step with AGENTS.md, section 1.
+
+/AGENTS.md    @Anime4000
+/.github/     @Anime4000
+/LICENSE      @Anime4000
+/NOTICE       @Anime4000
