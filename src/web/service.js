@@ -10,6 +10,7 @@
  *   47 bridge port  45 bridge       84 VLAN filter    171 VLAN rules   277 queue
  *   11 PPTP (a LAN port)            329 VEIP (the virtual port of an HGU)
  */
+import { notice } from './download.js';
 import { api, card, el, head, note, rows, showState } from './app.js';
 import { time } from './status.js';
 
@@ -159,10 +160,10 @@ function lane(l, j, st, n) {
 }
 
 export async function vlans(page) {
-  const box = el('div');
+  const box = el('div'), sent = el('div');
   let wait;
   const read = async () => {
-    const [j, m, st] = await Promise.all([api('vlans'), api('mib'), api('status')]), scan = j.scan, mib = new Mib(m.entities);
+    const [j, m, st] = await Promise.all([api('vlans'), api('mib'), api('status'), notice().then(n => sent.replaceChildren(...[n].filter(Boolean)))]), scan = j.scan, mib = new Mib(m.entities);
     showState(st);
     const lanes = lanesOf(j, mib), rate = st.host.link ? RATE[st.host.mode] : null;
     const light = st.pon.rx_dbm == null ? 'LOS' : `${st.pon.rx_dbm.toFixed(1)} dBm`, speed = rate ? `${rate} Mbit/s` : 'Link down';
@@ -190,7 +191,7 @@ export async function vlans(page) {
       rules.length ? el('div', { class: 'cards' }, table('Upstream VLAN Rules', true), table('Downstream VLAN Rules', false)) : null].filter(Boolean));
     if (scan.running) wait = setTimeout(read, 1500);
   };
-  page.append(...head('VLAN Status', 'This page shows the VLAN configuration provisioned by the OLT and the path of each VLAN. PPTP and VEIP are both mapped to the LAN port.'), box);
+  page.append(...head('VLAN Status', 'This page shows the VLAN configuration provisioned by the OLT and the path of each VLAN. PPTP and VEIP are both mapped to the LAN port.'), sent, box);
   await read();
   return () => { clearTimeout(wait); note('scan'); };
 }

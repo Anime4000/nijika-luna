@@ -648,8 +648,6 @@ void flash_json(struct out *o)
 	}
 	put(o, "],\"job\":");
 	job_json(o);
-	put(o, ",\"olt_image\":");
-	olt_image_json(o);
 	put(o, "}");
 }
 

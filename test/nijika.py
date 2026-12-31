@@ -366,7 +366,7 @@ os.makedirs(R + '/var/olt', exist_ok=True)
 
 
 def olt_flash():
-    return data(ask('/api/flash', cookie=cookie))['olt_image']
+    return data(ask('/api/olt-image/state', cookie=cookie))
 
 
 def olt_image(state, stored, kind='other'):
@@ -377,11 +377,11 @@ def olt_image(state, stored, kind='other'):
             x.write(IMG)
 
 
-check('no image of the OLT', olt_flash() is None and data(ask('/api/session', cookie=cookie))['olt_image'] is False and ask('/api/olt-image', cookie=cookie)[0] == 404)
+check('no image of the OLT', olt_flash() is None and ask('/api/olt-image', cookie=cookie)[0] == 404)
 olt_image('complete', 1)
 i = olt_flash()
 check('image of the OLT: its state', (i['state'], i['stored'], i['reason'], i['size'], i['crc']) == ('complete', True, None, len(IMG), '0123abcd') and i['age'] > 0, i)
-check('image of the OLT: needs a session', ask('/api/olt-image')[0] == 401 and 'olt_image' not in data(ask('/api/session')))
+check('image of the OLT: needs a session', ask('/api/olt-image')[0] == 401 and ask('/api/olt-image/state')[0] == 401)
 a = ask('/api/olt-image', cookie=cookie)
 check('image of the OLT: the download', a[0] == 200 and a[2] == IMG and f'Content-Length: {len(IMG)}' in a[1] and 'filename="olt-image-0123abcd.bin"' in a[1], a[:2])
 check('image of the OLT: again, and other pages after it', ask('/api/olt-image', cookie=cookie)[2] == IMG and ask('/')[0] == 200)

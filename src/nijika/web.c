@@ -503,10 +503,6 @@ static void session_state(struct out *o, bool in)
 	/* Before the sign-in nobody learns that there is no password */
 	put(&j, ",\"no_password\":%s,\"confirm_seconds\":%lld}", in ? no_password() ? "true" : "false" : "null",
 	    in && trial_until > now() ? trial_until - now() : 0);
-	if (in) {
-		j.n--;		/* the last brace */
-		put(&j, ",\"olt_image\":%s}", access(in_root(OLT_IMAGE), F_OK) ? "false" : "true");
-	}
 	free(h);
 	free(r);
 	answer_json(o, 200, &j);
@@ -827,6 +823,8 @@ static void api(struct out *o, struct request *r)
 		capture_json(&j);
 	} else if (!strcmp(what, "route")) {
 		routes_json(&j);
+	} else if (!strcmp(what, "olt-image/state")) {
+		olt_image_json(&j);
 	} else if (!strcmp(what, "flash")) {
 		flash_json(&j);
 	} else if (!strcmp(what, "log")) {

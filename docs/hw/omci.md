@@ -87,7 +87,7 @@ configuration and does not set the ONT up again after an outage.
 An OLT can send a firmware to the ONT that it sees. It is for that ONT and is never written to the flash. Each step gets
 "success" as from a real ONT, and activate and commit change the MIB only.
 
-- A copy is kept in RAM, in `/var/olt`, and complete when size and CRC are right. The page Firmware Update gives it to the user. It is
+- A copy is kept in RAM, in `/var/olt`, and complete when size and CRC are right. The page GPON > OLT Download gives it to the user. It is
   gone after a reboot, after a delete, and when the OLT starts the next one.
 - Limits: 12 MB, and 5 MB of the RAM must stay free, so about 11 MB on an M110. Below 3 MB of free RAM while it comes, the copy is dropped.
   The OLT gets the same answers without a copy.

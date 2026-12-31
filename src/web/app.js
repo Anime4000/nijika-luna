@@ -10,6 +10,7 @@ import * as flash from './flash.js';
 import * as ponlog from './logger.js';
 import * as halfbridge from './halfbridge.js';
 import * as about from './about.js';
+import * as download from './download.js';
 
 export const $ = id => document.getElementById(id);
 
@@ -55,7 +56,7 @@ const PAGES = {
   Status: { overview: ['Device Status', status.overview], vlan: ['VLAN Status', service.vlans], topology: ['OMCI Topology', service.topology],
     qos: ['QoS Mapper', service.qos], session: ['PPPoE Half-Bridge', halfbridge.status] },
   Network: { host: ['LAN Port', config.host], route: ['Route', config.route], halfbridge: ['PPPoE Half-Bridge', config.halfBridge] },
-  GPON: { auth: ['ONT Authentication', config.auth], ont: ['ONT Identity', config.ont], logger: ['PON Logger', ponlog.logger] },
+  GPON: { auth: ['ONT Authentication', config.auth], ont: ['ONT Identity', config.ont], logger: ['PON Logger', ponlog.logger], oltdownload: ['OLT Download', download.page] },
   System: { flash: ['Flash Layout', flash.layout], firmware: ['Firmware Update', flash.firmware], time: ['Time / NTP', config.clock], advanced: ['Advanced', config.advanced], password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License / Notice', about.license] },
 };
 
@@ -199,7 +200,6 @@ async function start() {
   if (!s.signed_in) { signIn(); return; }
   frame(true);
   note('password', s.no_password && 'Root password is not set.', 'warn', el('a', { href: '#password' }, 'Set password'));
-  note('olt', s.olt_image && 'Software download received from the OLT. Not installed.', '', el('a', { href: '#firmware' }, 'Download'));
   if (s.confirm_seconds) trial(s.confirm_seconds);
   api('status').then(showState).catch(() => {});
   open();

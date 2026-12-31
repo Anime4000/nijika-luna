@@ -16,7 +16,7 @@
 
 | Request | Session | Content |
 |---|---|---|
-| GET `/api/session` | no | `signed_in`, `hostname`, `version`, `no_password` (null without a session), `confirm_seconds`, with a session `olt_image` (a copy is there) |
+| GET `/api/session` | no | `signed_in`, `hostname`, `version`, `no_password` (null without a session), `confirm_seconds` |
 | POST `/api/login` | no | `username` (only `root`), `password` |
 | POST `/api/logout` | yes | |
 | GET `/api/status` | yes | see below |
@@ -31,7 +31,8 @@
 | POST `/api/scan` | yes | starts the PPPoE discovery. 409 while one runs |
 | POST `/api/password` | yes | `old`, `new` |
 | GET `/api/log` | yes | kernel log, text |
-| GET `/api/olt-image` | yes | the image that the OLT sent, as a file. 404 without a copy. `olt_image` in `/api/flash` has `state` (`receiving`, `complete`, `invalid`, `incomplete`), `stored`, `reason` (no copy: `memory`, `write`, `invalid`, `incomplete`), `kind` (`voip`: a VoIP profile, `xml`, `text`, `other`), `size`, `crc`, `age` (s), or is null |
+| GET `/api/olt-image` | yes | the image that the OLT sent, as a file. 404 without a copy |
+| GET `/api/olt-image/state` | yes | `state` (`receiving`, `complete`, `invalid`, `incomplete`), `stored`, `reason` (no copy: `memory`, `write`, `invalid`, `incomplete`), `kind` (`voip`: a VoIP profile, `xml`, `text`, `other`), `size`, `crc`, `age` (s). null: the OLT sent none since the start |
 | POST `/api/olt-image/delete` | yes | 409 while the OLT sends |
 | POST `/api/reboot` | yes | |
 

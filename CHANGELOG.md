@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **An image that the OLT sends is kept for the user**: a copy in RAM, with Download and Delete on the page Firmware Update. The page shows the SIP server, proxy, user name and password of a VoIP profile
+- **An image that the OLT sends is kept for the user**: a copy in RAM, with Download and Delete on the new page GPON > OLT Download, and a notice on
+  VLAN Status. The page shows the SIP server, proxy, user name and password of a VoIP profile
   (XML), for an ATA, and the like of another XML or text file. Nothing is written to
   the flash. The idea is that of Peter-PON. A window that the OLT sends again no longer counts twice, which made the CRC of the image wrong.
 - System > Advanced, more settings for the compatibility with an OLT: `OLT_SW_DOWNLOAD`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`,
