@@ -50,7 +50,8 @@ Test setup: M110, lab OLT, PPPoE Half-Bridge, MTU 1500, hardware forwarding.
 
 Not tested:
 
-- ISP lines: Maxis, TIME. OMCI data is verified by simulation only.
+- ISP lines: TIME. OMCI data is verified by simulation only.
+- Maxis: VoIP, IPTV, PPPoE Half-Bridge. Internet in bridge mode is verified by a beta tester on one line.
 - Unifi: VoIP registration (VLAN 400), IPTV. VLAN 209 and 400 require a different MAC address for each VLAN interface of the router
   (`docs/isp/unifi.md`).
 - Huawei OLT, multicast (IGMP).

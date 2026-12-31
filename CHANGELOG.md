@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Maxis: Internet works in bridge mode**, on the line of a beta tester with an M110 and `7fcf60a` (`dev`). The OLT gives VLAN 621, 821, 822 and 823 on
+  LAN1 and LAN2 and 209 on the VEIP, and the default settings are enough. UNI Precedence works, as the tester reports. Not checked: VoIP, IPTV and
+  the Half-Bridge. `docs/hw/omci.md`, "Session on a Maxis line".
 - **Two variants of the image.** `oem`, the default and the one for a release: only for a Nijika V2.0, first password `admin`, SSH with the key of the
   maintainer only, no Telnet, and no ONT Identity, no Flash Layout and only LAN Discovery under Advanced on the pages. `dev`, for the lab: as the test
   images before, and only with the private repository nijika-luna-dev. The board check follows that of rtl9601-nijika-luna. `docs/build.md`, "Variants".

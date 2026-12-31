@@ -113,7 +113,7 @@ In `/etc/config/nijika/settings`, read at the start of `omcid`:
 |---|---|
 | `ONT_PRESET` | number or name of a row of `presets/ont.tsv`. Default: the row with `default` 1, the HG8240H5. `custom`: the keys `ONT_VENDOR`, `ONT_MODEL`, `ONT_SWVER1`, `ONT_SWVER2`, `ONT_HWVER`, `ONT_OMCC`, `ONT_TRAFFIC`, `ONT_LAN`, `ONT_POTS`, `ONT_VEIP`. The GPON serial number does not change |
 | `LOID`, `LOID_PASSWD` | ONU-G attributes 10 and 11, and class 65530 where the vendor has it |
-| `UNI_PORT` | `1` to `4`: the PPTP LAN port that is the host port. Default `auto`: the first one with a way to the PON. Unifi uses LAN1, another ISP on its fibre, Maxis, LAN2 (VLAN 621, 821, 822; 209 on the VEIP), from a capture of the user. TIME, Huawei OLT: one LAN port, VLAN 499 Internet and 140, bridge 0, GEM ports without a mapper, class 78 with mode 15 |
+| `UNI_PORT` | `1` to `4`: the PPTP LAN port that is the host port. Default `auto`: the first one with a way to the PON. Unifi uses LAN1. Maxis: LAN2 in one capture on the fibre of Unifi (VLAN 621, 821, 822; 209 on the VEIP), LAN1 and LAN2 on another line, see "Session on a Maxis line". TIME, Huawei OLT: one LAN port, VLAN 499 Internet and 140, bridge 0, GEM ports without a mapper, class 78 with mode 15 |
 | `UNI_FIRST` | `pptp`: a rule of the PPTP comes before one of the VEIP. Default: the VEIP first |
 | `OMCI_FAKE_OK` | default `on`: create, delete, set and get of a class that is not known get "success". Create, delete and set count for the MIB data sync, else the OLT finds another count and starts again. `off`: "unknown managed entity", as in G.988 |
 | `OMCI_OLT` | `huawei` or `other`: no detection of the OLT, for the private classes |
@@ -147,6 +147,25 @@ upstream queue of OMCI (`gpon.md`, "Upstream queues") started from the RAM. Logs
 
 - `verified` with this: the way out, the descriptor of an answer, the CRC.
 - The same OLT shows the unit as "Online" with the stock firmware in slot 1.
+
+## Session on a Maxis line
+
+M110 of a beta tester, 2027-01-01, image `nijika-r157-261231-7fcf60a` (`dev`), preset HG8240H5, all OMCI settings at the default, bridge
+mode. PON report of the web UI: `log/maxis-20270101.txt`.
+
+| Item | Result |
+|---|---|
+| PON | O5 9.6 s after the start, no loss of light or frame in 23 minutes, Rx -18.7 dBm |
+| Messages | 1466 received, none lost. Each result in the PON Logger is "success". 115 of the 502 are for private classes that `omcid` does not know (`OMCI_FAKE_OK`) |
+| PPTP, bridge 1 | VLAN 621, 821, 822 and 823, on LAN1 and LAN2. `UNI_PORT=auto` takes LAN1 |
+| VEIP, bridge 6 | VLAN 209 |
+| GEM ports | nine, all in the T-CONT 0x8002: 1505 to 1508 for LAN1, 1509 to 1512 for LAN2, 1513 for the VEIP. LAN1 and LAN2 have the same four mappers, and the OLT set them to 1509 to 1512 last, so the bridge has 1509 to 1513 only. Not checked: whether the OLT sends frames on 1505 to 1508. The T-CONT 0x8001 has an Alloc-ID and no GEM port |
+| Multicast | classes 309 and 310 for LAN1 and LAN2, no multicast GEM port |
+| PPPoE discovery | a server on VLAN 621, no answer on the other four |
+| Internet | works, reported by the tester. The report has 424 MB down and 19 MB up on the PON port |
+| `UNI_FIRST` | works, reported by the tester. The report has the default, `veip` |
+
+Not checked: VoIP, IPTV, the Half-Bridge.
 
 ## Open, to check on a unit
 
