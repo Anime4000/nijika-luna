@@ -3,13 +3,13 @@
 # SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 #
 # The web pages, on the host port only: the management address, and with the PPPoE Half-Bridge
-# also the gateway address. WEB=off keeps them off. init starts it again when it ends.
+# also the gateway address. -6: and the IPv6 link-local address. WEB=off keeps them off. init starts it again when it ends.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 conf=/etc/config/nijika/settings
 until [ -S /dev/log ]; do sleep 1; done
 if grep -qx 'WEB=off' $conf 2>/dev/null; then exec sleep 3600; fi
 until [ -e /sys/class/net/eth0 ]; do sleep 5; done
 addr=$(/usr/libexec/nijika/lan)
-set -- -i eth0 -l "${addr%/*}"
+set -- -i eth0 -6 -l "${addr%/*}"
 if grep -qx 'HALF_BRIDGE=on' $conf 2>/dev/null; then set -- "$@" -l 198.51.100.1; fi
 exec webd "$@"

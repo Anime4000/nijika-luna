@@ -20,6 +20,7 @@
 #include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/netdevice.h>
+#include <linux/notifier.h>
 #include <linux/proc_fs.h>
 #include <linux/rtnetlink.h>
 #include <linux/seq_file.h>
@@ -177,12 +178,28 @@ static const struct proc_ops fragments_ops = {
 	.proc_write = fragments_write,
 };
 
+/* With rtnl, which comes before nj_bridge_lock() in this file too */
+static int host_event(struct notifier_block *nb, unsigned long event, void *data)
+{
+	struct net_device *dev = netdev_notifier_info_to_dev(data);
+
+	if ((event != NETDEV_UP && event != NETDEV_DOWN && event != NETDEV_CHANGEADDR) ||
+	    !net_eq(dev_net(dev), &init_net) || strcmp(dev->name, "eth0"))
+		return NOTIFY_DONE;
+	nj_bridge_lock();
+	nj_l34_host(event != NETDEV_DOWN && dev->flags & IFF_UP ? dev->dev_addr : NULL);
+	nj_bridge_unlock();
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block host_nb = { .notifier_call = host_event };
+
 static int __init route_init(void)
 {
 	if (!nj_switch_ready())
 		return -ENODEV;
 	proc_create("nijika_l34_route", 0600, NULL, &route_ops);
 	proc_create("nijika_l34_fragments", 0600, NULL, &fragments_ops);
-	return 0;
+	return register_netdevice_notifier(&host_nb);
 }
 device_initcall(route_init);

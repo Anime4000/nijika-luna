@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
 /*
- * webd [-l address[:port]]... [-i interface] [-w directory] [-R directory]
+ * webd [-l address[:port]]... [-i interface [-6]] [-w directory] [-R directory]
  *
  * Serves the pages and the API of docs/api.md. One process, no thread. A request that changes
  * something needs the session, the same origin and the header X-Nijika.
  *
  * It listens on the host port only (-i): a connection from the fibre or from the PPPoE session
  * comes in on another device and gets no answer.
+ *
+ * -6: also on the IPv6 link-local address that the interface has from its MAC address. A program finds
+ * the unit by that alone, whatever its IP address is. An address of IPv6 is written as [address].
  */
 #include <arpa/inet.h>
 #include <crypt.h>
@@ -21,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/ioctl.h>
 #include <sys/klog.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -30,6 +34,10 @@
 #include <time.h>
 #include <unistd.h>
 #include "nijika.h"
+
+#ifndef IPV6_FREEBIND
+#define IPV6_FREEBIND 78	/* linux/in6.h */
+#endif
 
 enum { LISTEN = 4, CONNS = 8, REQUEST = 8192, SESSIONS = 4, SESSION_TIME = 1800, IDLE = 10,
 #ifdef NIJIKA_TEST
@@ -55,7 +63,7 @@ struct conn { int up; size_t left;	/* the image that comes in, and how much of i
 
 static struct conn conns[CONNS];
 static struct { char token[33]; long long used; } sessions[SESSIONS];
-static struct { char text[32]; } own[LISTEN];	/* what a Host header may be */
+static struct { char text[INET6_ADDRSTRLEN + 8]; } own[LISTEN];	/* what a Host header may be */
 static int own_n;
 static const char *www = "/www";
 static int wrong;			/* passwords since the last good one */
@@ -928,8 +936,23 @@ static int parse(char *in, size_t got, struct request *r)
 /* A name of another site that points to this unit must not reach it */
 static bool our_host(const char *h)
 {
+	const char *end = h[0] == '[' ? strchr(h, ']') : NULL;
+	char b[sizeof(own[0].text)], ip[INET6_ADDRSTRLEN];
+	struct in6_addr a;
 	int i;
 
+	/* The same address of IPv6 has more than one form, and the zone of the client can come with it */
+	if (end) {
+		i = (int)strcspn(h + 1, "%]");
+		if (i >= (int)sizeof(ip))
+			return false;
+		memcpy(ip, h + 1, (size_t)i);
+		ip[i] = 0;
+		if (inet_pton(AF_INET6, ip, &a) != 1 || !inet_ntop(AF_INET6, &a, ip, sizeof(ip)) ||
+		    snprintf(b, sizeof(b), "[%s]%s", ip, end + 1) >= (int)sizeof(b))
+			return false;
+		h = b;
+	}
 	for (i = 0; i < own_n; i++)
 		if (!strcasecmp(h, own[i].text))
 			return true;
@@ -979,45 +1002,81 @@ static void drop(struct conn *c)
 static int listen_on(const char *text, const char *dev)
 {
 	struct sockaddr_in a = { .sin_family = AF_INET };
-	char host[32];
+	struct sockaddr_in6 a6 = { .sin6_family = AF_INET6 };
+	bool six = text[0] == '[';
+	char host[INET6_ADDRSTRLEN], *end;
 	int s, one = 1, port = 80;
 
-	snprintf(host, sizeof(host), "%s", text);
-	if (strchr(host, ':')) {
-		port = atoi(strchr(host, ':') + 1);
-		*strchr(host, ':') = 0;
+	snprintf(host, sizeof(host), "%s", six ? text + 1 : text);
+	end = strchr(host, six ? ']' : ':');
+	if (end) {
+		*end++ = 0;
+		if (!six || *end++ == ':')
+			port = atoi(end);
 	}
-	a.sin_port = htons((unsigned short)port);
-	if (inet_pton(AF_INET, host, &a.sin_addr) != 1 || own_n == LISTEN)
+	a.sin_port = a6.sin6_port = htons((unsigned short)port);
+	if (inet_pton(six ? AF_INET6 : AF_INET, host, six ? (void *)&a6.sin6_addr : (void *)&a.sin_addr) != 1 || own_n == LISTEN) {
+		errno = EINVAL;
 		return -1;
-	s = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+	}
+	if (six && dev && IN6_IS_ADDR_LINKLOCAL(&a6.sin6_addr))
+		a6.sin6_scope_id = if_nametoindex(dev);
+	s = socket(six ? AF_INET6 : AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
 	if (s < 0)
 		return -1;
 	setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-	setsockopt(s, IPPROTO_IP, IP_FREEBIND, &one, sizeof(one));	/* the gateway can come later */
+	if (six)
+		setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, &one, sizeof(one));
+	/* The gateway can come later, and the link-local address comes with the link */
+	setsockopt(s, six ? IPPROTO_IPV6 : IPPROTO_IP, six ? IPV6_FREEBIND : IP_FREEBIND, &one, sizeof(one));
 	if ((dev && setsockopt(s, SOL_SOCKET, SO_BINDTODEVICE, dev, (socklen_t)strlen(dev) + 1)) ||
-	    bind(s, (struct sockaddr *)&a, sizeof(a)) || listen(s, 8)) {
+	    bind(s, six ? (struct sockaddr *)&a6 : (struct sockaddr *)&a, six ? sizeof(a6) : sizeof(a)) || listen(s, 8)) {
+		int e = errno;
+
 		close(s);
+		errno = e;
 		return -1;
 	}
-	snprintf(own[own_n++].text, sizeof(own[0].text), port == 80 ? "%s" : "%s:%d", host, port);
+	if (six)
+		inet_ntop(AF_INET6, &a6.sin6_addr, host, sizeof(host));
+	snprintf(own[own_n++].text, sizeof(own[0].text), port == 80 ? six ? "[%s]" : "%s" : six ? "[%s]:%d" : "%s:%d", host, port);
 	return s;
+}
+
+/* The address that the kernel makes from the MAC address, RFC 4291 appendix A. The kernel may have it later */
+static bool link_local(const char *dev, char *to, size_t size)
+{
+	struct ifreq q = { 0 };
+	const unsigned char *m = (const unsigned char *)q.ifr_hwaddr.sa_data;
+	int s = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	bool ok;
+
+	snprintf(q.ifr_name, sizeof(q.ifr_name), "%s", dev);
+	ok = s >= 0 && !ioctl(s, SIOCGIFHWADDR, &q);
+	if (s >= 0)
+		close(s);
+	if (ok)
+		snprintf(to, size, "[fe80::%x:%x:%x:%x]", (m[0] ^ 2U) << 8 | m[1], m[2] << 8 | 0xffU, 0xfe00U | m[3], (unsigned int)m[4] << 8 | m[5]);
+	return ok;
 }
 
 int web_main(int argc, char **argv)
 {
 	const char *addr[LISTEN], *dev = NULL;
+	char local[INET6_ADDRSTRLEN + 2];
+	bool six = false;
 	struct pollfd p[LISTEN + CONNS];
 	int ls[LISTEN], n = 0, i, o, k;
 	struct stat s;
 
-	while ((o = getopt(argc, argv, "l:i:w:R:")) != -1) {
+	while ((o = getopt(argc, argv, "l:i:w:R:6")) != -1) {
 		switch (o) {
 		case 'l':
 			if (n < LISTEN)
 				addr[n++] = optarg;
 			break;
 		case 'i': dev = optarg; break;
+		case '6': six = true; break;
 		case 'w': www = optarg; break;
 		case 'R': root_dir = optarg; break;
 		default: return 2;
@@ -1035,6 +1094,14 @@ int web_main(int argc, char **argv)
 	}
 	if (!n)
 		return 2;
+	/* Without it the other addresses go on: a kernel or a port without IPv6 */
+	if (six && n < LISTEN) {
+		ls[n] = dev && link_local(dev, local, sizeof(local)) ? listen_on(local, dev) : -1;
+		if (ls[n] < 0)
+			syslog(LOG_WARNING, "no IPv6 link-local address: %s", strerror(errno));
+		else
+			n++;
+	}
 	for (i = 0; i < CONNS; i++)
 		conns[i].fd = -1;
 	/* This program ended in a trial: the time starts again */

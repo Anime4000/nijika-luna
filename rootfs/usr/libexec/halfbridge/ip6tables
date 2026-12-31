@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
+#
+# ip6tables for pppoe-half-bridge. Its chain for INPUT drops all TCP of the host port and has to be the first
+# rule. The rule of the web server on the link-local address stays before it, as the platform
+# nijika-luna does for the management address of IPv4, and a list of INPUT does not show it.
+real=/sbin/ip6tables
+rule="-i eth0 -s fe80::/10 -d fe80::/10 -p tcp --dport 80 -j ACCEPT"
+case "$3 $4" in
+"-S INPUT")
+	$real "$@" | grep -v -e '^-A INPUT .*-i eth0 -p tcp .*--dport 80 -j ACCEPT$' ;;
+"-I INPUT")
+	$real "$@" || exit 1
+	# shellcheck disable=SC2086
+	while $real -w 10 -D INPUT $rule 2>/dev/null; do :; done
+	# shellcheck disable=SC2086
+	exec $real -w 10 -I INPUT 1 $rule ;;
+*)
+	exec $real "$@" ;;
+esac

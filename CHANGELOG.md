@@ -6,6 +6,11 @@
   maintainer only, no Telnet, and no ONT Identity, no Flash Layout and only LAN Discovery under Advanced on the pages. `dev`, for the lab: as the test
   images before, and only with the private repository nijika-luna-dev. The board check follows that of rtl9601-nijika-luna. `docs/build.md`, "Variants".
 - The pages say when the password is still the one of the image.
+- **Web API by the MAC address**: the web server also listens on the IPv6 link-local address of the LAN port, with the same password. A program finds a unit
+  by MNDP and reaches it with a wrong or unknown IP address. LAN port only, no SSH or Telnet there, and nothing is taken from a router advertisement. The
+  switch gives the neighbour question for this address to the CPU. `docs/api.md`, "Access by the MAC address". Tested on the PC only.
+- The access list of the switch is cleared as a whole before its first use. After a power cut the rows that this firmware does not use can have random
+  content.
 - `image/oem.pub`: a new key of the maintainer. An `oem` image with the earlier key does not accept it.
 - **An image that the OLT sends is kept for the user**: a copy in RAM, with Download and Delete on the new page GPON > OLT Download, and a notice on
   VLAN Status. The page shows the SIP server, proxy, user name and password of a VoIP profile

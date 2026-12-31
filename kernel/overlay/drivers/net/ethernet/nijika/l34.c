@@ -83,7 +83,8 @@ enum { ACL_SEND = 1, ACL_COPY = 2, ACL_TO_CPU = 3 };
 #define TEMPLATE_TCP	5
 #define TEMPLATE_IP6	6			/* the last one: 7 would be ACL_ON */
 enum { ROW_SYN_UP, ROW_SYN_DOWN, ROW_SYN6_UP, ROW_SYN6_DOWN, ROW_ROUTER, ROW_ROUTER6, ROW_WAN6,
-       ROW_REST6 = ROW_WAN6 + NJ_L34_WANS6, ROW_UNTAGGED, ACL_ROWS };
+       ROW_REST6 = ROW_WAN6 + NJ_L34_WANS6, ROW_UNTAGGED, ACL_ROWS,
+       ROW_QUESTION = ROW_UNTAGGED, ACL_ALL = 96 };
 
 #define PORT_HOST	0
 #define PORT_CPU	3
@@ -105,11 +106,13 @@ enum { ROUTE_LOW, ROUTE_ROUTER, ROUTE_HIGH, ROUTE_LOCAL };
 enum { HOP_SERVER, HOP_ROUTER, HOPS };
 enum { TO_CPU = 0, BY_ARP = 2, BY_NEXTHOP = 3 };
 
-static bool on, cleaned;
+static bool on, cleaned, list_cleaned;
 static bool fragments = true;	/* the engine routes IPv4 fragments too */
 static bool client;	/* this unit has the PPPoE session of the VLAN */
 static u8 mac_server[6], mac_router[6];	/* static in the L2 table */
 static bool have_macs;
+static u8 mac_host[6];	/* of eth0 */
+static bool have_host;	/* it is up */
 
 /* The data words belong to the running command, so wait for the end of any before */
 static int command(u32 cmd)
@@ -406,6 +409,29 @@ static int filter_router6(const struct nj_l34_route *r)
 	return rc ? rc : from6(ROW_REST6, r, r->prefix6, 0, ACL_TO_CPU);
 }
 
+/* The switch keeps multicast from the CPU, and so the question for the IPv6 link-local address of this
+ * unit (RFC 4861: to 33:33:ff and the last 3 bytes of the MAC address). It goes to the CPU alone. All
+ * other frames of the bridge stay as they are.
+ */
+static int filter_question(void)
+{
+	struct acl_row question = { .ones = { 0 } };
+	int rc;
+
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TAG), FIELDS(F_CTAG, F_MAC(0), F_MAC(1), F_MAC(2)));
+	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TAG) + 4, 0);
+	acl_field(&question, 0, 0, 0xfff);
+	acl_field(&question, 1, (u32)mac_host[4] << 8 | mac_host[5], 0xffff);
+	acl_field(&question, 2, 0xff00 | mac_host[3], 0xffff);
+	acl_field(&question, 3, 0x3333, 0xffff);
+	rc = acl_write(ROW_QUESTION, PORT_HOST, TEMPLATE_TAG, &question, ACL_TO_CPU, 0);
+	if (rc)
+		return rc;
+	nj_switch_update(ACL_PASS, 1U << PORT_HOST, 1U << PORT_HOST);
+	nj_switch_update(ACL_ON, 1U << PORT_HOST, 1U << PORT_HOST);
+	return 0;
+}
+
 /* While this unit is the PPPoE client, each frame of the host port without a tag goes to the CPU
  * alone. Else the switch would keep multicast from it, and with that the first question of a
  * router for IPv6.
@@ -423,10 +449,14 @@ static int filter(const struct nj_l34_route *r)
 	int rc = 0;
 
 	nj_switch_update(ACL_ON, 1U << PORT_HOST | 1U << PORT_PON, 0);
-	for (i = 0; i < ACL_ROWS && !rc; i++)
+	/* The first time all rows: they have content of the power-on */
+	for (i = 0; i < (list_cleaned ? ACL_ROWS : ACL_ALL) && !rc; i++)
 		rc = nj_table_write(NJ_SW_TBL_ACL_ONES, i, none, 5);
-	if (rc || (!r && !client))
+	if (rc)
 		return rc;
+	list_cleaned = true;
+	if (!r && !client)
+		return have_host ? filter_question() : 0;
 
 	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TAG), F_CTAG);
 	nj_switch_write(ACL_TEMPLATE(TEMPLATE_TAG) + 4, 0);
@@ -464,6 +494,18 @@ void nj_l34_client(bool now)
 	client = now;
 	if (!on && filter(NULL))
 		pr_err_ratelimited("nijika-l34: the rule for the host port was not written\n");
+}
+
+void nj_l34_host(const u8 *mac)
+{
+	if (have_host == !!mac && (!mac || !memcmp(mac_host, mac, 6)))
+		return;
+	have_host = mac;
+	if (mac)
+		memcpy(mac_host, mac, 6);
+	/* The client has all frames without a tag already */
+	if (!on && !client && filter(NULL))
+		pr_err_ratelimited("nijika-l34: the rule for IPv6 on the host port was not written\n");
 }
 
 static int clear(unsigned int t, unsigned int entries)

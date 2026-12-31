@@ -6,11 +6,28 @@
 
 - Listens on `LAN_IP`:80 (default 192.168.1.1), with the Half-Bridge enabled also on 198.51.100.1:80. Bound to `eth0`: a connection
   from the PON or from `ppp0` gets no answer. `WEB=off` in the settings disables it.
-- `Host` must be one of these addresses.
+- Also on the IPv6 link-local address of `eth0`, port 80, see "Access by the MAC address". SSH and Telnet have no IPv6.
+- `Host` must be one of these addresses. IPv6 as `[address]`, in any form. A zone (`%25eth0`) is ignored.
 - POST needs `Origin` with the same host and the header `X-Nijika`. Body: `application/x-www-form-urlencoded`,
   at most 8 KB with the head.
 - Session: cookie `nijika`, `HttpOnly`, `SameSite=Strict`, 30 minutes without a request, 4 at most.
 - Password: that of root in `/etc/shadow`. After 3 wrong ones a pause of 2 s, doubled each time, 60 s at most.
+
+## Access by the MAC address
+
+For a program that has to reach a unit with an unknown or wrong IP address. The PC needs no address in the subnet of the unit.
+
+1. Send an MNDP request: 4 zero bytes by UDP to 255.255.255.255, port 5678. Each unit with `NEIGHBOR=on` (default) answers with its MAC address (field 1),
+   name and addresses, and announces itself every 30 s.
+2. Make the link-local address of the MAC address (RFC 4291, appendix A): invert bit 1 of the first byte, put `ff:fe` in the
+   middle, `fe80::` before it. `02:11:22:33:44:55` gives `fe80::11:22ff:fe33:4455`.
+3. Connect to port 80 of it with the index of the network interface as the scope. Same requests, same password.
+
+- PC and unit must be in the same Layer 2 network. A router between them does not pass it, also not one that has the unit in its SFP port.
+- HTTP without encryption, as on IPv4.
+- A web browser takes no address with a zone, so this is for programs.
+- The unit takes no address, route or DNS server from a router advertisement.
+- Test: `test/link_local.py`, with the image in qemu. Not tested on a unit yet.
 
 ## Requests
 

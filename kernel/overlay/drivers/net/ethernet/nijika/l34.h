@@ -35,5 +35,9 @@ void nj_l34_fragments(bool by_engine);
 bool nj_l34_has_fragments(void);
 /* True while this unit is the PPPoE client: untagged frames of the host port go to the CPU only */
 void nj_l34_client(bool now);
+/* The MAC address of eth0, or NULL while it is down: the question for its IPv6 link-local address goes to
+ * the CPU. With nj_bridge_lock().
+ */
+void nj_l34_host(const u8 *mac);
 
 #endif

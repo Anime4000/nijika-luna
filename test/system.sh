@@ -27,6 +27,8 @@ fi
 # A disk has whole sectors.
 truncate -s %4096 "$t/disk"
 
+# Two sides on its host port: the network of qemu for IPv4, and raw frames for test/link_local.py. The first one
+# has no IPv6, or it answers in place of the unit.
 # The unit has 32 MB. This kernel is bigger, so its limit is 64.
 mkfifo "$t/serial.in" "$t/serial.out"
 cat "$t/serial.out" >"$t/console" &
@@ -34,8 +36,10 @@ qemu-system-mips -M malta -m 64 -display none -vga none -no-reboot \
 	-serial "pipe:$t/serial" -monitor none \
 	-kernel "$kernel" -drive "file=$t/disk,format=raw,if=ide,snapshot=on" \
 	-append "console=ttyS0 root=/dev/sda ro panic=-1" \
-	-netdev "user,id=n,net=192.168.1.0/24,host=192.168.1.2,restrict=on,hostfwd=tcp:127.0.0.1:2222-192.168.1.1:22,hostfwd=tcp:127.0.0.1:2280-192.168.1.1:80" \
-	-device pcnet,netdev=n,romfile= >"$t/qemu" 2>&1 &
+	-netdev "user,id=n,ipv6=off,net=192.168.1.0/24,host=192.168.1.2,restrict=on,hostfwd=tcp:127.0.0.1:2222-192.168.1.1:22,hostfwd=tcp:127.0.0.1:2280-192.168.1.1:80" \
+	-netdev "dgram,id=w,local.type=unix,local.path=$t/wire,remote.type=unix,remote.path=$t/pc" \
+	-netdev hubport,id=p1,hubid=1,netdev=n -netdev hubport,id=p2,hubid=1,netdev=w -netdev hubport,id=p0,hubid=1 \
+	-device pcnet,netdev=p0,romfile= >"$t/qemu" 2>&1 &
 qemu=$!
 # A second system beside it, with the argument of the boot test. Its end is a reboot.
 timeout 90 qemu-system-mips -M malta -m 64 -nographic -vga none -nic none -no-reboot -kernel "$kernel" \
@@ -171,6 +175,7 @@ web_apply() { # a change of the Half-Bridge: the servers start again, this sessi
 	[ $i -lt 15 ] && remote_retry true
 }
 check "services start again after a change, an SSH session stays" web_apply
+local=fe80::5054:ff:fe12:3456	# of the MAC address that qemu gives
 lan_change() { # another address in the same subnet and back. The unit itself writes down what it saw
 	local i
 	remote 'cat >/tmp/lan.sh <<"X"
@@ -182,14 +187,22 @@ X
 	(sleep 1; sh /tmp/lan.sh) >/dev/null 2>&1 &' || return 1
 	sleep 18
 	remote_retry true || return 1
-	remote 'cat /tmp/lan.new /tmp/lan.mask; [ "$(cat /tmp/lan.new | tr "\n" " ")" = "192.168.1.9/24 192.168.1.9:22 192.168.1.9:80 " ] &&
-		[ "$(cat /tmp/lan.mask | tr "\n" " ")" = "192.168.1.9/25 192.168.1.9:22 192.168.1.9:80 " ]' || return 1
+	remote "local=$local"'; cat /tmp/lan.new /tmp/lan.mask; [ "$(cat /tmp/lan.new | tr "\n" " ")" = "192.168.1.9/24 192.168.1.9:22 192.168.1.9:80 $local:80 " ] &&
+		[ "$(cat /tmp/lan.mask | tr "\n" " ")" = "192.168.1.9/25 192.168.1.9:22 192.168.1.9:80 $local:80 " ]' || return 1
 	for ((i = 0; i < 15; i++)); do web /api/session 2>/dev/null | grep -q '"hostname":"nijika-luna"' && return 0; sleep 1; done
 	return 1
 }
 check "the management address changes and comes back, SSH and web follow" lan_change
-check "web listens on the management address only" remote '
-	[ "$(netstat -tln | grep -c ":80 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:80 "'
+check "web listens on the management address and the IPv6 link-local one only" remote '
+	[ "$(netstat -tln | grep -c ":80 ")" = 2 ] && netstat -tln | grep -q "192.168.1.1:80 " &&
+	[ "$(awk "\$4 == \"0A\" { print \$2 }" /proc/net/tcp6)" = FE80000000000000505400FFFE123456:0050 ]'
+check "IPv6: the link-local address of the host port only, no route of a router, no other service" remote '
+	[ "$(grep -v " lo$" /proc/net/if_inet6 | grep -c "^fe80.* 20 .* eth0$")" = 1 ] && [ "$(grep -vc " lo$" /proc/net/if_inet6)" = 1 ] &&
+	[ "$(wc -l </proc/net/udp6)" = 1 ] && [ "$(cat /proc/sys/net/ipv6/conf/eth0/accept_ra)" = 0 ]'
+by_mac() { python3 test/link_local.py "$t/pc" "$t/wire" test-1234; }
+check "web API by the MAC address alone: MNDP, neighbour, login, a setting" by_mac
+check "IPv6: nothing of a router advertisement stays" remote '
+	[ "$(grep -vc " lo$" /proc/net/if_inet6)" = 1 ] && ! ip -6 route | grep -q "^default\|2001:"'
 if [ "$oem" ]; then check "Telnet stays off, also when it is set" remote '
 	nijika set TELNET on >/dev/null; sleep 3; ! pidof telnetd; r=$?; nijika set TELNET off >/dev/null; exit $r'
 else check "Telnet is off, and on the management address only when it is on" remote '

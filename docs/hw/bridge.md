@@ -73,7 +73,7 @@ the PON port, and a rule for any VID puts them in all rows from 2 to 4094.
 | 0x1400c | 0x9 | S-tag: frames without one get that of the port, priority from the C-tag |
 | 0x230c4 | 0xf | each port sees S-tags |
 | 0x17000 bit 21 | 0 | second part of the address table on |
-| 0x1c024 | 0x7 | unknown multicast does not go to the CPU |
+| 0x1c024 | 0x7 | unknown multicast does not go to the CPU. One exception by the access list, `l34.md` |
 
 - The recorded sequence of the OMCI modules sets these, and a series of others that are written with
   each rule: 0x1c038 to 0x1c080 (reserved multicast) and 0x13020 to 0x1306c (VLAN by protocol).

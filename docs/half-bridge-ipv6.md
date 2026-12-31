@@ -76,7 +76,8 @@ A router asks for an address (IA_NA) beside the prefix. The first of these that 
   1492. For the rest, test first if one address at the end of the prefix is a clean way.
 - Closed at the start: IPv6 is off on all devices but `ppp0` and `eth0`, forwarding has the policy DROP, and
   from `ppp0` this unit takes only the answers of DHCPv6 and the ICMPv6 that a link needs.
-- SSH and later the web UI stay on IPv4 addresses only.
+- SSH stays on IPv4 addresses only. The web server has the link-local address of `eth0` too, from `fe80::/10` on `eth0` only. The chain of
+  pppoe-half-bridge drops all TCP of the port, so `/usr/libexec/halfbridge/ip6tables` keeps the rule of the web server before it.
 - **The router gets all of the prefix without a filter of this unit**, as with the IPv4 address. Its own
   firewall must be on. The page of the web UI says so.
 - IPv6 never ends the IPv4 session: when IPV6CP or DHCPv6 fail, IPv4 stays as it is.

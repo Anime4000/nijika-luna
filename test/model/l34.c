@@ -24,7 +24,8 @@ static u32 table[16][128][5], in[5], data[5], command_reg, control = 0x64000020,
 static u32 classify_setup = 0x1009, parts[4], l2_words[3], l2_status, writes;
 static struct { u32 w0, w1, port; bool valid; } l2[2048];
 static int locked;
-#define ROWS 10		/* of the access list */
+#define ROWS 96		/* of the access list */
+#define USED_ROWS 10
 static u32 acl_on, acl_pass = 0xf, acl_parts[ROWS], tmpl[7][2], acl[3][ROWS][5], window[8];
 static u32 fail_type = 99, fail_entry;		/* this entry reads back wrong */
 static bool stuck, l2_full;
@@ -258,6 +259,8 @@ int main(void)
 
 	for (i = 0; i < 128; i++)
 		table[13][i][0] = table[13][i][1] = 0x123 + i;	/* the power-on */
+	for (i = 0; i < ROWS; i++)
+		acl[0][i][0] = 1u << 16, acl[0][i][4] = 1u << 10;	/* in use: takes each frame of the host port */
 	CHECK(init() == 0);
 	show_control(&s, NULL);
 	CHECK(strstr(out, "control 0x64000020\n") && writes == 0);
@@ -278,6 +281,41 @@ int main(void)
 	r.wan6[0].bits = 64; r.wan6[0].address[0] = 0x20; bad(r);	/* without a prefix */
 	r.bits6 = 56; r.prefix6[0] = 0x20; r.wan6[0].bits = 129; bad(r);
 	r.wan6[0].bits = 64; r.wan6[0].address[0] = 0xff; bad(r); r = good;
+
+	/* The bridge: only the question for the link-local address of this unit goes to the CPU */
+	{
+		static const u8 mine[6] = { 0x33, 0x33, 0xff, 0x33, 0x44, 0x55 }, other[6] = { 0x33, 0x33, 0xff, 0x33, 0x44, 0x56 };
+		static const u8 nodes[6] = { 0x33, 0x33, 0, 0, 0, 1 }, next[6] = { 2, 0x11, 0x22, 0x33, 0x44, 0x56 };
+		const u8 *to[] = { other, nodes, good.own, good.router };
+
+		nj_l34_host(good.own);
+		CHECK(acl_on == 1 && acl_pass == 0xf && !nj_l34_is_on());
+		for (i = USED_ROWS; i < ROWS; i++)
+			CHECK(!acl[0][i][0]);		/* nothing of the power-on */
+		CHECK(list((struct frame){ .type = 0x86dd, .to = mine }) == UNCHANGED);
+		CHECK(list((struct frame){ .type = 0x86dd, .to = mine, .vid = 500 }) == -1);
+		CHECK(list((struct frame){ .port = 2, .type = 0x86dd, .to = mine }) == -1);
+		for (i = 0; i < ARRAY_SIZE(to); i++)
+			CHECK(list((struct frame){ .type = 0x86dd, .to = to[i] }) == -1 &&
+			      list((struct frame){ .type = 0x800, .source = 0xc0a80102, .to = to[i] }) == -1);
+		n_writes = writes;
+		nj_l34_host(good.own);
+		CHECK(writes == n_writes);		/* no change, no write */
+		nj_l34_host(next);
+		CHECK(list((struct frame){ .type = 0x86dd, .to = mine }) == -1 && list((struct frame){ .type = 0x86dd, .to = other }) == UNCHANGED);
+		nj_l34_host(good.own);
+		/* The client takes all without a tag, and gives the row back. So does a session of the engine */
+		nj_l34_client(true);
+		CHECK(list((struct frame){ .type = 0x86dd, .to = mine }) == 8 && list((struct frame){ .type = 0x86dd, .to = nodes }) == 8);
+		CHECK(nj_l34_set(&good) == 0 && list((struct frame){ .type = 0x86dd, .to = mine }) == 8);
+		nj_l34_host(next);			/* the engine is on: later */
+		nj_l34_off();
+		CHECK(list((struct frame){ .type = 0x86dd, .to = nodes }) == 8);
+		nj_l34_client(false);
+		CHECK(list((struct frame){ .type = 0x86dd, .to = other }) == UNCHANGED && list((struct frame){ .type = 0x86dd, .to = nodes }) == -1);
+		nj_l34_host(NULL);
+		CHECK(empty());
+	}
 
 	/* The client without the engine: all without a tag to the CPU, tagged frames stay */
 	{

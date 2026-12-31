@@ -112,7 +112,8 @@ fi
 
 # The host port gets the MAC address of the unit, or LAN_MAC, and the management address. A kernel
 # without its driver has no eth0.
-# IPv6 is off on each device. The service pppoe opens it for the PPPoE session only.
+# IPv6 is off on each device but the host port, which has its link-local address for the web server and
+# takes nothing from a router. The service pppoe opens it for the PPPoE session.
 for v in all default; do
 	[ ! -e /proc/sys/net/ipv6/conf/$v/disable_ipv6 ] || echo 1 >/proc/sys/net/ipv6/conf/$v/disable_ipv6
 done
@@ -127,6 +128,10 @@ if [ -e /sys/class/net/eth0 ]; then
 		log "LAN_IP is not usable: $addr"
 		addr=192.168.1.1/24
 		ip addr add $addr dev eth0
+	fi
+	v6=/proc/sys/net/ipv6/conf/eth0
+	if [ -e $v6 ]; then
+		for k in accept_ra autoconf accept_redirects router_solicitations disable_ipv6; do echo 0 >$v6/$k; done
 	fi
 	ip link set eth0 up
 	/usr/libexec/nijika/route

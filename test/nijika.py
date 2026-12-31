@@ -293,17 +293,24 @@ with socket.socket() as p:
     PORT = p.getsockname()[1]
 ME = f'127.0.0.1:{PORT}'
 err = open(tmp.name + '/err', 'w+', encoding='utf-8')
-webd = subprocess.Popen(NIJIKA + ['webd', '-R', R, '-l', ME, '-w', R + '/www'], stderr=err)
+SIX = f'[::1]:{PORT}'
+try:
+    with socket.socket(socket.AF_INET6) as p:
+        p.bind(('::1', PORT))
+except OSError:
+    SIX = None
+    print('SKIP  the web server on IPv6: this system has no ::1')
+webd = subprocess.Popen(NIJIKA + ['webd', '-R', R, '-l', ME] + (['-l', f'[0:0::1]:{PORT}'] if SIX else []) + ['-w', R + '/www'], stderr=err)
 atexit.register(webd.kill)    # also when this script fails: the caller waits for the end of its output
 os.makedirs(R + '/www', exist_ok=True)
 with open(R + '/www/index.html.gz', 'wb') as f:
     f.write(TEST)
 
 
-def raw(data, slow=False):
+def raw(data, slow=False, to='127.0.0.1'):
     for _ in range(100):
         try:
-            c = socket.create_connection(('127.0.0.1', PORT), 5)
+            c = socket.create_connection((to, PORT), 5)
             break
         except ConnectionRefusedError:
             time.sleep(.05)
@@ -319,7 +326,7 @@ def raw(data, slow=False):
     return out
 
 
-def ask(path, form=None, cookie=None, head=None, method=None, slow=False):
+def ask(path, form=None, cookie=None, head=None, method=None, slow=False, to='127.0.0.1'):
     h = {'Host': ME}
     body = b''
     if form is not None:
@@ -328,7 +335,7 @@ def ask(path, form=None, cookie=None, head=None, method=None, slow=False):
     if cookie:
         h['Cookie'] = cookie
     h |= head or {}
-    a = raw((f"{method or ('GET' if form is None else 'POST')} {path} HTTP/1.1\r\n" + ''.join(f'{k}: {v}\r\n' for k, v in h.items() if v is not None) + '\r\n').encode() + body, slow)
+    a = raw((f"{method or ('GET' if form is None else 'POST')} {path} HTTP/1.1\r\n" + ''.join(f'{k}: {v}\r\n' for k, v in h.items() if v is not None) + '\r\n').encode() + body, slow, to)
     top, _, rest = a.partition(b'\r\n\r\n')
     return int(top.split()[1]) if top else 0, top.decode('latin-1'), rest
 
@@ -359,6 +366,15 @@ check('signed in', a[0] == 200 and 'HttpOnly' in a[1] and 'SameSite=Strict' in a
 check('no password: told after it', data(ask('/api/session', cookie=cookie))['no_password'] is True)
 check('a request in small pieces', ask('/api/status', cookie=cookie, slow=True)[0] == 200)
 check('no other name for this unit', ask('/api/status', cookie=cookie, head={'Host': 'evil.example'})[0] == 403)
+if SIX:
+    for name, host, code in (('its address', SIX, 200), ('another form of it', f'[0:0:0:0:0:0:0:1]:{PORT}', 200), ('a zone', f'[::1%25lo]:{PORT}', 200),
+                             ('no port', '[::1]', 403), ('another port', '[::1]:1', 403), ('another address', f'[::2]:{PORT}', 403),
+                             ('no address', f'[]:{PORT}', 403), ('no end', '[::1', 403), ('IPv4 in it', f'[127.0.0.1]:{PORT}', 403),
+                             ('a long one', '[' + '1' * 300 + ']', 403), ('a long rest', '[::1]' + ':' * 300, 403)):
+        check('IPv6, Host is ' + name, ask('/api/status', cookie=cookie, head={'Host': host}, to='::1')[0] == code, host)
+    six = {'Host': SIX, 'Origin': 'http://' + SIX}
+    check('IPv6: a change needs the same origin', ask('/api/settings', {'OFFLOAD': 'off'}, cookie, six | {'Origin': 'http://' + ME}, to='::1')[0] == 403 and
+          'OFFLOAD' not in settings() and ask('/api/settings', {'OFFLOAD': 'bad'}, cookie, six, to='::1')[0] == 400)
 for name, h in (('without an origin', {'Origin': None}), ('from another origin', {'Origin': 'http://evil.example'}), ('without the mark', {'X-Nijika': None})):
     check('no change ' + name, ask('/api/settings', {'OFFLOAD': 'off'}, cookie, h)[0] == 403 and 'OFFLOAD' not in settings())
 

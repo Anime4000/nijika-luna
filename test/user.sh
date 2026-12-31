@@ -243,6 +243,37 @@ hb_rules() { # each match and target of the rules for the port is in this ip6tab
 }
 check "Half-Bridge: this iptables knows each rule" hb_rules
 
+hb_web() { # the rule of the web server on IPv6 stays before the chain of that project. The fake has the lists in files
+	shell 'mount -t tmpfs none /var && mkdir -p /var/x/bin /var/x/fw && cd /var/x/fw && echo "-P INPUT DROP" >INPUT && : >FORWARD
+		cat >/var/x/real <<"X"
+#!/bin/sh
+cd /var/x/fw; [ "$1" != -w ] || shift 2
+do=$1 c=$2; shift 2
+case $do in
+-S) [ -e $c ] && { [ $c = INPUT ] || echo "-N $c"; sed "s/-i eth0 \(-s .*\) -p tcp --dport/\1 -i eth0 -p tcp -m tcp --dport/" $c; } ;;
+-N) [ ! -e $c ] && : >$c ;;
+-F) : >$c ;;
+-X) rm $c ;;
+-A) echo "-A $c $*" >>$c ;;
+-I) shift; { [ $c != INPUT ] || head -n 1 INPUT; echo "-A $c $*"; if [ $c = INPUT ]; then sed 1d $c; else cat $c; fi; } >n; mv n $c ;;
+-D) n=$(grep -nxF -e "-A $c $*" $c | head -n 1); [ "$n" ] && sed -i "${n%%:*}d" $c ;;
+esac
+X
+		sed "s#^real=.*#real=/var/x/real#" /usr/libexec/halfbridge/ip6tables >/var/x/bin/ip6tables; chmod 755 /var/x/real /var/x/bin/ip6tables
+		PATH=/usr/libexec/halfbridge:$PATH; . /usr/share/halfbridge/lib.sh; hb_config; HB_FW=iptables HB_DIR=/var/x; PATH=/var/x/bin:$PATH
+		web="-A INPUT -i eth0 -s fe80::/10 -d fe80::/10 -p tcp --dport 80 -j ACCEPT"
+		echo "$web" >>INPUT; echo "-A INPUT -i ppp+ -j ACCEPT" >>INPUT
+		for i in 1 2 3; do
+			hb_fw6 ppp0 1492 - 2001:db8:1200::/56
+			[ "$(sed -n 2,3p INPUT)" = "$web
+-A INPUT -j HALFBRIDGE6_IN" ] && [ "$(wc -l <INPUT)" = 4 ] || { echo "round $i"; cat INPUT; exit 1; }
+		done
+		[ "$(tail -n 1 HALFBRIDGE6_IN)" = "-A HALFBRIDGE6_IN -j DROP" ] || { cat HALFBRIDGE6_IN; exit 1; }
+		hb_fw6_drop; [ "$(sed -n 2p INPUT)" = "$web" ] && [ "$(wc -l <INPUT)" = 3 ] || { cat INPUT; exit 1; }
+		/sbin/ip6tables -p tcp --dport 80 -h >/dev/null'
+}
+check "Half-Bridge: the web server on IPv6 stays reachable from the host port only" hb_web
+
 ppp_scripts() { # the state files of ip-up and ip-down, and an account with quotes
 	shell 'mount -t tmpfs none /var && mkdir -p /var/run/nijika && cd /usr/libexec/nijika
 		DNS1=192.0.2.1 DNS2=192.0.2.2 MRU=1500 sh /dev/fd/5 5<ip-up lo pon0.500 0 100.64.0.3 100.64.0.1 2>/dev/null
