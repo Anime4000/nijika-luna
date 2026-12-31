@@ -4,6 +4,8 @@
 ::once:/etc/init.d/boottest
 # An image for a Nijika stick on another board
 ::once:/etc/init.d/hwcheck
+# After an update: the variant oem keeps a slot that runs
+::once:/etc/init.d/commit
 # A login on the serial port, after Enter
 ttyS0::askfirst:/bin/login
 # init starts a service again when it ends

@@ -76,7 +76,7 @@ Keep edits to mainline kernel files small. New kernel code goes to `kernel/overl
 
 ## 6. Units and Networks
 
-- Write only the slot that is not running. Never commit a slot unless the user asks for it.
+- Write only the slot that is not running. Never commit a slot unless the user asks for it. An `oem` image commits its slot by itself after 60 s of operation: ask before it is started on a unit.
 - Never flash an M110 or M114 image on a Z110.
 - Do not read or write SoC addresses that are not in `docs/hw/`.
 - Do not scan or contact the management servers of an ISP.

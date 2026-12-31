@@ -104,7 +104,7 @@ it come back. The CLI has no trial.
 
 | Request | Content |
 |---|---|
-| GET `/api/flash` | `running`, `committed`, `next` (slot, -1: none), `refused` (why no image can be written now), `slots`, `partitions`, `job` |
+| GET `/api/flash` | `running`, `committed`, `next` (slot, -1: none), `refused` (why no image can be written now), `auto_commit`, `slots`, `partitions`, `job` |
 | POST `/api/firmware` | the bytes of an `.image`, not a form, 4 MB at most. Then the check starts by itself |
 | POST `/api/flash/write` | writes the checked image to the slot that does not run |
 | POST `/api/flash/switch` | the other slot at the next start, one time, and a reboot |
@@ -112,6 +112,7 @@ it come back. The CLI has no trial.
 
 - `slots`: `slot`, `valid` (header of the kernel), `version` (null: other firmware), `kernel`, `date`, `kernel_size`, `rootfs_size`,
   `kernel_room`, `rootfs_room`.
+- `auto_commit`: true in the variant `oem`, which commits its slot by itself after 60 s of operation. `docs/build.md`, "Variants".
 - `job`: `lines` of `fwu.sh`, `state`: `none`, `running`, `checked`, `refused`, `written`, `failed`.
 - All of it needs the session. 409 when it is not possible: another write, a running slot that is not committed, no checked image.
 - The flasher is the one of this system. The `fwu.sh` in the file is not executed.

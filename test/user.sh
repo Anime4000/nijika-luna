@@ -56,7 +56,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|ask|changes|gone|guard|pon|state_seconds|vlans|settled|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up|flag|env_value'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|ask|changes|gone|guard|pon|state_seconds|vlans|settled|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up|flag|env_value|well'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -150,6 +150,48 @@ hwcheck() {
 		printf "sw_commit=0\nnijika_hw=V2.0\r\n" >/var/env; want "0:" "its board"'
 }
 check "board check: only the Nijika that the image is for" hwcheck
+
+auto_commit() { # /etc/init.d/commit with another nijika, and no time between its looks
+	sed -e 's|^export PATH.*||; s|sleep 10|step|; s|/etc/nijika-release|/var/x/release|; s|/proc/|/var/x/|; s|/usr/libexec/nijika/hwcheck|/var/x/hwcheck|' \
+		-e 's|/etc/config/nijika/settings|/var/x/settings|' build/rootfs/etc/init.d/commit >"$t/root/root/commit"
+	# shellcheck disable=SC2016 # the shell of the unit expands it
+	shell 'mount -t tmpfs none /var; mkdir /var/x; cd /var/x
+		nijika() {
+			if [ "$2" = commit ]; then echo commit >>did; [ ! -e busy ] || { rm busy; echo "flash operation in progress"; return 1; }; return; fi
+			cat slots
+		}
+		pidof() { cat pid.$1 2>/dev/null; }
+		dmesg() { cat kernel; }
+		logger() { echo "$3" >>log; }
+		step() { steps=$((steps + 1)); [ -z "$at" ] || eval "$at"; }
+		set_up() {
+			rm -f did log busy pid.*; steps=0 at=""
+			echo variant=oem >release; echo "/dev/root / squashfs ro 0 0" >mounts; echo "root=31:7" >cmdline; : >kernel; : >settings
+			printf "Slot 0  nijika-r1-0-a                      committed\nSlot 1  nijika-r2-0-b                      running\n" >slots
+			printf "#!/bin/sh\nexit 0\n" >hwcheck; chmod 755 hwcheck
+			echo 40 >pid.webd; echo 30 >pid.watchdog
+		}
+		run() { (. /root/commit; echo $steps >steps); [ -e steps ] || echo 0 >steps; }
+		end() { got="$(cat did 2>/dev/null | wc -l) $(tail -n 1 log 2>/dev/null)"; [ "$got" = "$2" ] || { echo "$1: $got"; exit 1; }; }
+		one="1 slot 1 committed" none="0 " never="0 slot 1 is not committed: the services do not run without a break"
+		try() { (. /root/commit); end "$1" "$2"; }
+		set_up; try "a start that is good" "$one"
+		set_up; at="echo \$steps >steps"; (. /root/commit); [ "$(cat steps)" = 7 ] || { echo "after $(cat steps) looks"; exit 1; }
+		set_up; : >busy; try "a write at the same time: again" "2 slot 1 committed"
+		set_up; at="[ \$steps != 4 ] || echo 41 >pid.webd"; try "one new start of the web server" "$one"
+		set_up; echo WEB=off >settings; rm pid.webd; try "no web server is wanted" "$one"
+		set_up; at="echo 4\$steps >pid.webd"; try "the web server starts again and again" "$never"
+		set_up; rm pid.webd; try "no web server" "$never"
+		set_up; rm pid.watchdog; try "no watchdog" "$never"
+		set_up; echo "Oops[#1]:" >kernel; try "a fault of the kernel" "$never"
+		set_up; echo variant=dev >release; try "dev" "$none"
+		set_up; echo "rootfs / rootfs rw 0 0" >mounts; try "a system in the RAM" "$none"
+		set_up; echo "root=31:7 nijika.boottest=60" >cmdline; try "a boot test" "$none"
+		set_up; printf "#!/bin/sh\nexit 1\n" >hwcheck; try "another board" "$none"
+		set_up; printf "Slot 0  nijika-r1-0-a\nSlot 1  nijika-r2-0-b                      running committed next\n" >slots; try "committed already" "$none"
+		set_up; : >slots; try "no M110" "$none"'
+}
+check "oem commits a slot that runs, and no other one" auto_commit
 
 variant() { # what an image for a release has, and the one for the lab has not
 	r=$t/root/etc

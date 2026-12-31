@@ -40,12 +40,16 @@ Without them it prints `SKIP`, and the level fails.
 | Root password | `admin` | none |
 | SSH | the key `image/oem.pub` only, or that of `OEM_KEY`. Without a key: no SSH | password, or none with an empty one, and keys of the user |
 | Telnet | none | setting |
+| Commit after an update | by itself, after 60 s of operation | by the user |
 | Pages | without ONT Identity and Flash Layout. Advanced: LAN Discovery only | all |
 | `BOSA_LASER_UNVERIFIED` | no effect | setting |
 | Needs | nothing | the private repository nijika-luna-dev, beside this one or at `NIJIKA_DEV` |
 
 - The board check is in `fwu.sh`, before anything is erased, and at each start (`/usr/libexec/nijika/hwcheck`). On another board the PON stays
   off, the console says why, and the other slot starts. Nothing is committed. An environment that cannot be read is no other board.
+- `oem` commits its slot by itself (`/etc/init.d/commit`), also after the first installation. The first start is still one trial boot of U-Boot. The slot
+  is committed after 60 s in a row with the watchdog service, the same web server process (not with `WEB=off`) and no kernel fault. The PON does not
+  count. A start that hangs, or a power cycle before that, goes back to the slot before. A system in the RAM and a boot test commit nothing.
 - The web server refuses the settings that the pages of `oem` do not have. `nijika set` on the command line has all of them.
 - The variant is no protection against another image: an image has no signature, so Firmware Update takes a `dev` image as well, and the
   boot loader starts any valid one.

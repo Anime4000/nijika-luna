@@ -623,7 +623,8 @@ void flash_json(struct out *o)
 	next = env_slot("sw_tryactive");
 	put(o, "{\"running\":%d,\"committed\":%d,\"next\":%d,", run, commit, next);
 	put_key(o, "refused", no);
-	put(o, ",\"slots\":[");
+	/* /etc/init.d/commit */
+	put(o, ",\"auto_commit\":%s,\"slots\":[", image_oem() ? "true" : "false");
 	for (i = 0; i < 2; i++) {
 		if (!slot_read((int)i, &s))
 			continue;

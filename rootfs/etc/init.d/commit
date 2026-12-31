@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
+#
+# The variant oem commits its slot by itself: after a firmware update the user has nothing to confirm. Not at
+# once. The first start is still a trial of U-Boot, and one that hangs or restarts goes back to the slot before.
+# After 60 s with the services that the next update needs, the slot is the default one. The PON does not count:
+# a fibre can be missing. The variant dev never does this.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+grep -qx 'variant=oem' /etc/nijika-release || exit 0
+# A system in the RAM and a boot test say nothing about the slot
+grep -q ' / squashfs ' /proc/mounts || exit 0
+! grep -q 'nijika\.boottest=' /proc/cmdline || exit 0
+slot=$(nijika flash 2>/dev/null | sed -n '/ running committed/d; s/^Slot \([01]\) .* running.*/\1/p')
+[ -n "$slot" ] || exit 0
+# Another board: the service hwcheck starts the other slot
+/usr/libexec/nijika/hwcheck >/dev/null || exit 0
+
+web=""
+well() {
+	was=$web
+	web=$(pidof webd)
+	pidof watchdog >/dev/null || return 1
+	! dmesg | grep -qE 'Oops|BUG:' || return 1
+	grep -qx 'WEB=off' /etc/config/nijika/settings 2>/dev/null || { [ -n "$web" ] && [ "$web" = "$was" ]; }
+}
+good=0 n=0
+while [ $n -lt 90 ]; do
+	sleep 10
+	n=$((n + 1))
+	if well; then good=$((good + 1)); else good=0; fi
+	[ $good -ge 6 ] || continue
+	if why=$(nijika flash commit 2>&1); then
+		logger -t commit "slot $slot committed"
+		exit 0
+	fi
+done
+logger -t commit "slot $slot is not committed: ${why:-the services do not run without a break}"

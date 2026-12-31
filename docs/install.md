@@ -50,8 +50,8 @@ nv setenv sw_tryactive 0
 reboot
 ```
 
-The slot starts **one time**. When it does not come up, the watchdog restarts the unit into the stock firmware. A reboot or a power
-cycle does the same.
+The slot starts **one time**. When it does not come up, the watchdog restarts the unit into the stock firmware. **The release image commits its slot
+by itself after 60 s of operation** and is the default one from then on. A power cycle before that goes back to the stock firmware.
 
 - Address: 192.168.1.1. WinBox and LLDP show it. Web UI, user `root`, password `admin`. **Set another one first**, System > Password / Reboot.
 - The release image is for a Nijika V2.0 only: `nv getenv nijika_hw` on the stock firmware must say `V2.0`. SSH takes the key of the maintainer only.
@@ -61,6 +61,10 @@ cycle does the same.
 
 ## Keep it, or go back
 
-System > Flash Layout. "Commit" makes the running slot the default. After that a failed start does not go back by itself. "Switch" starts
-the other slot one time. A later update in System > Firmware Update writes the slot that does not run: after a commit that is the one with
-the stock firmware.
+There is nothing to do to keep it. A later update in System > Firmware Update writes the slot that does not run. **The first update replaces the stock
+firmware.** Each update has one trial boot and commits itself in the same way. Do not power off the unit in the first two minutes after an update.
+
+Back to the stock firmware, as long as it is in the other slot: login on the serial console as `root`, then `nijika flash switch`. That starts it one
+time. On the stock firmware `nv setenv sw_commit <slot>` makes it the default one again.
+
+An image of the variant `dev` is not committed by itself: System > Flash Layout, "Commit".

@@ -8,6 +8,7 @@ after each step of a write, as at a power cut."""
 import atexit
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -120,6 +121,8 @@ check('list', rc == 0 and 'Slot 0  nijika-r00-000000-preview' in out and 'runnin
 check('switch: one start of the other slot', cli('flash', 'switch')[0] == 0 and uboot() == {**ff.BASE, 'sw_tryactive': '1'}, uboot())
 unit(run=0, values={'sw_commit': '1'})
 check('a trial, back to the committed slot: no trial of that', cli('flash', 'switch')[0] == 0 and uboot() == {**ff.BASE, 'sw_commit': '1'}, uboot())
+out = cli('flash')[1]
+check('list in a trial, as /etc/init.d/commit reads it', re.search(r'^Slot 0  .* running$', out, re.M) and re.search(r'^Slot 1  .* committed$', out, re.M) and ' running committed' not in out, out)
 check('commit of the running slot', cli('flash', 'commit')[0] == 0 and uboot() == ff.BASE, uboot())
 for name, data in (('erased', b'\xff' * 0x14c000), ('one wrong byte', part('k1')[:5000] + b'?' + part('k1')[5001:])):
     unit()
@@ -220,6 +223,14 @@ check('upload: not without a session', ask('POST', '/api/firmware', b'x' * 5000)
 cookie = ask('POST', '/api/login', b'username=root&password=')[1].split(b'Set-Cookie: ')[1].split(b';')[0].decode()
 j = state()
 check('state', j['running'] == j['committed'] == 0 and j['next'] == -1 and j['refused'] is None and j['job']['state'] == 'none' and [s['valid'] for s in j['slots']] == [True, True], j)
+check('auto_commit is false for dev', j['auto_commit'] is False)
+with open(R + '/etc/nijika-release', encoding='ascii') as x:
+    release = x.read()
+with open(R + '/etc/nijika-release', 'w', encoding='ascii') as x:
+    x.write(re.sub('variant=.*\n', '', release) + 'variant=oem\n')
+check('auto_commit is true for oem', state()['auto_commit'] is True)
+with open(R + '/etc/nijika-release', 'w', encoding='ascii') as x:
+    x.write(release)
 check('partitions', [(p['name'], p['size']) for p in j['partitions']] == ff.PARTS and j['partitions'][-1]['offset'] + 0x274000 == 8 << 20)
 rest = flash_state()
 for name, extra in (('no mark', {'X-Nijika': None}), ('another origin', {'Origin': 'http://evil.example'})):

@@ -59,7 +59,7 @@ function slotCard(j, s, done) {
     el('p', { class: 'actions' }, runs ? !committed && commit(j, done) : switchTo(j)));
 }
 
-const trialText = j => j.running !== j.committed && el('p', {}, `Slot ${j.running}: trial boot. Slot ${j.committed} is booted on next reboot. Commit slot ${j.running} to set it as default.`);
+const trialText = j => j.running !== j.committed && el('p', {}, `Slot ${j.running}: trial boot. Slot ${j.committed} is booted on next reboot. ` + (j.auto_commit ? `Slot ${j.running} is committed automatically after 60 s of operation.` : `Commit slot ${j.running} to set it as default.`));
 
 export async function layout(page) {
   const box = el('div');
@@ -85,6 +85,12 @@ export async function firmware(page) {
   const box = el('div');
   let wait, since = 0, closed = false;
   const follow = () => { since = Date.now(); wait = setTimeout(read, 700); };
+  /* Draws the page again only after the commit: a button can wait for its second click */
+  const committed = async () => {
+    let done = false;
+    try { const j = await api('flash'); done = j.running === j.committed; } catch { /* the next time */ }
+    if (!closed) wait = setTimeout(done ? read : committed, done ? 0 : 5000);
+  };
   const read = async () => {
     let j;
     try { j = await api('flash'); } catch (e) { if (!closed && e.message !== 'signed out') wait = setTimeout(read, 2000); return; }
@@ -110,16 +116,17 @@ export async function firmware(page) {
       card('Slots', el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, ['Slot', 'Version', 'State'].map(t => el('th', {}, t))),
         j.slots.map(x => el('tr', {}, el('td', {}, x.slot), el('td', {}, title(x)), el('td', {}, x.slot === j.running && badge('Active', 'good'), x.slot === j.committed && badge('Committed', 'on'), x.slot === other && badge('Update Target', '')))))),
         document.querySelector('nav a[href="#flash"]') && el('p', { class: 'mute' }, el('a', { href: '#flash' }, 'Flash Layout'))),
-      j.running !== j.committed && card('Not Available', trialText(j), el('p', {}, `Slot ${other} is committed and cannot be updated. Commit slot ${j.running} first.`), commit(j, read)),
+      j.running !== j.committed && card('Not Available', trialText(j), el('p', {}, `Slot ${other} is committed and cannot be updated.${j.auto_commit ? '' : ` Commit slot ${j.running} first.`}`), commit(j, read)),
       j.running === j.committed && card('Firmware Image', el('p', {}, `Target: slot ${other}. The running slot ${j.running} is not changed.`),
         s?.valid && !s.version && el('p', { class: 'warntext' }, `Slot ${other} contains other firmware, which will be overwritten.`),
         el('div', { class: 'field' }, el('label', { for: 'image' }, 'File'), file, el('small', {}, 'nijika-luna-...-m110.image')), up),
       (job.state !== 'none' || busy) && card(busy ? STATE.running : STATE[job.state], el('ul', { class: 'steps' }, job.lines.map(l => el('li', {}, l))),
         busy && el('p', { class: 'warntext' }, 'Do not power off the device.'),
         !busy && job.state === 'checked' && !j.refused && sure(`Write to Slot ${other}`, `Confirm: erase slot ${other}`, async () => { await api('flash/write', {}); follow(); }, 'danger'),
-        !busy && job.state === 'written' && el('p', {}, `Slot ${other} is booted once as trial. Commit the slot after verification.`),
+        !busy && job.state === 'written' && el('p', {}, `Slot ${other} is booted once as trial. ` + (j.auto_commit ? `A release image is committed automatically after 60 s of operation. After a failed boot, slot ${j.running} is booted.` : 'Commit the slot after verification.')),
         !busy && job.state === 'written' && switchTo(j))].filter(Boolean));
     if (busy) wait = setTimeout(read, 1000);
+    else if (j.auto_commit && j.running !== j.committed) wait = setTimeout(committed, 5000);
   };
   page.append(...head('Firmware Update', 'This page is used to upgrade the firmware in the inactive slot.'), box);
   await read();
