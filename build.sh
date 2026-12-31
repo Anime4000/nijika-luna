@@ -6,6 +6,10 @@
 #
 #     ./build.sh                build the image, then test levels 1 to 4
 #     ./build.sh <step...>      only these steps
+#     ./build.sh dev [step...]  the variant for the lab. It needs the private repository nijika-luna-dev
+#
+# Variants: oem, the default and the one for a release: board check, password, SSH with a key only, fewer
+# settings on the pages. dev: none of that. docs/build.md.
 #
 # Steps: toolchain kernel busybox dropbear ppp iptables pppoectl
 #        dhcp6c halfbridge omcid cli rootfs image test preview
@@ -17,7 +21,8 @@
 # output is in build/ and out/. A finished step runs again when its inputs
 # changed. Details: docs/build.md.
 #
-# Environment: JOBS, ROOT_PW, KCONFIG_ADD (options for a size measurement),
+# Environment: JOBS, ROOT_PW, KCONFIG_ADD (options for a size measurement), OEM_KEY (another public key
+# for SSH than image/oem.pub), NIJIKA_DEV (path of nijika-luna-dev),
 # NIJIKA_TOOLCHAIN (path of the toolchain archive), NIJIKA_HALFBRIDGE (path of a clone
 # of pppoe-half-bridge).
 set -euo pipefail
@@ -30,8 +35,11 @@ JOBS=${JOBS:-$(nproc)}
 KERNEL_PART=1359872
 ROOTFS_PART=2572288
 BOARD=m110
-# Before the first complete image: a test image is named so, and can be without a root password
-KIND="test"
+VARIANT=${VARIANT:-oem}
+case ${1:-} in oem|dev) VARIANT=$1; shift ;; esac
+# oem: the revision that a Nijika stick has as nijika_hw in its U-Boot environment, and the first password
+HW=V2.0
+FIRST_PW="admin"
 
 say() { printf '== %s\n' "$*"; }
 die() { echo "build.sh: $*" >&2; exit 1; }
@@ -82,16 +90,36 @@ in_docker() { # in_docker <step>: this script again, in the build root
 	docker run --rm --init --network none "${opt[@]}" --user "$(id -u):$(id -g)" \
 		-e HOME=/tmp -e NIJIKA_IN_ROOT=1 -e JOBS="$JOBS" -e LC_ALL=C -e TZ=UTC \
 		-e SOURCE_DATE_EPOCH="$EPOCH" -e VERSION="$VERSION" \
-		-e ROOT_PW="${ROOT_PW:-}" -e KCONFIG_ADD="${KCONFIG_ADD:-}" \
+		-e ROOT_PW="${ROOT_PW:-}" -e KCONFIG_ADD="${KCONFIG_ADD:-}" -e VARIANT="$VARIANT" \
 		-v "$PWD:/src:ro" -v "$PWD/build:/src/build" -v "$PWD/out:/src/out" \
 		-v "$PWD/build/passwd.$1:/etc/passwd:ro" \
 		-v "$PWD/build/nijika:/opt/nijika:ro" -w /src "$ROOT_TAG" \
 		bash ./build.sh "$1"
 }
 
+# What only this variant has goes to build/variant: the key of SSH, or the files of nijika-luna-dev
+variant_inputs() {
+	local d=${NIJIKA_DEV:-$TOP/../nijika-luna-dev} key=${OEM_KEY:-image/oem.pub}
+	rm -rf build/variant; mkdir -p build/variant
+	if [ "$VARIANT" = dev ]; then
+		[ -f "$d/dev.conf" ] || die "dev: no $d/dev.conf. This variant needs the private repository nijika-luna-dev, see AGENTS.md"
+		cp -r "$d/." build/variant/
+		rm -rf build/variant/.git
+	elif [ -f "$key" ]; then
+		! grep -q PRIVATE "$key" || die "$key is a private key. The public one is needed"
+		# Without the comment, which can be a name or an address
+		awk '/^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+) [A-Za-z0-9+\/=]+/ { print $1, $2 }' "$key" >build/variant/authorized_keys
+		[ -s build/variant/authorized_keys ] || die "$key has no public key"
+	else
+		say "no $key: the image has no SSH"
+	fi
+}
+
 on_pc() {
 	local s pids=() p rc=0
 	mkdir -p dl build/logs build/nijika out
+	# Not for a test alone: tests run at the same time
+	case " $* " in *" kernel "*|*" packages "*|*" rootfs "*|*" image "*) variant_inputs ;; esac
 	for s in TOOLCHAIN LINUX BUSYBOX DROPBEAR PPP IPTABLES HALFBRIDGE; do fetch $s; done
 	ROOT_TAG=nijika-luna-root:$({ cat tools/root/Dockerfile
 		echo "$ROOT_IMAGE $ROOT_SNAPSHOT"; } | sha256sum | cut -c1-12)
@@ -121,7 +149,7 @@ on_pc() {
 		kernel|busybox|dropbear|ppp|iptables|pppoectl|dhcp6c|halfbridge|omcid|cli|rootfs|image) in_docker "$s" ;;
 		test1|test2|test4) in_docker "$s" ;;
 		test3) say "test level 3"; sh test/user.sh ;;
-		preview) exec sh test/preview.sh ;;
+		preview) export VARIANT; exec sh test/preview.sh ;;
 		test) all_tests ;;
 		*) die "no step $s" ;;
 		esac
@@ -210,15 +238,22 @@ unpack() { # unpack <archive> <directory>
 	tar xf "dl/$1" -C "$2" --strip-components=1
 }
 
+kernel_patches() { # those of nijika-luna-dev come last
+	printf '%s\n' kernel/patches/*.patch
+	[ ! -d build/variant/kernel ] || find build/variant/kernel -name '*.patch' | sort
+}
+
 do_kernel() {
 	local src=build/linux m entry p tree
 	# A new tree only for a new version, a changed patch, or a file that came to or
 	# went from the overlay. Else make sees what changed.
-	tree=$({ echo "$LINUX_SHA256 $TOOLCHAIN_SHA256"; cat kernel/patches/*.patch
+	local patches
+	mapfile -t patches < <(kernel_patches)
+	tree=$({ echo "$LINUX_SHA256 $TOOLCHAIN_SHA256"; cat "${patches[@]}"
 		find kernel/overlay -type f | sort; } | sha256sum)
 	if [ "$(cat "$src/.nijika-tree" 2>/dev/null)" != "$tree" ]; then
 		unpack "$LINUX_FILE" "$src"
-		for p in kernel/patches/*.patch; do
+		for p in "${patches[@]}"; do
 			patch -d "$src" -p1 --batch --forward --fuzz=0 <"$p" >/dev/null ||
 				die "$p does not apply"
 		done
@@ -455,8 +490,17 @@ do_rootfs() {
 	ln -s /var/etc/TZ "$r/etc/TZ"
 	ln -s /var/etc/motd "$r/etc/motd"
 	root_password "$r/etc/shadow.default"
+	if [ "$VARIANT" = oem ]; then
+		echo "$HW" >"$r/etc/nijika-hw"
+		mkdir -p "$r/etc/nijika"; mkdir -m 700 "$r/etc/nijika/ssh"
+		[ ! -f build/variant/authorized_keys ] ||
+			install -m 600 build/variant/authorized_keys "$r/etc/nijika/ssh/authorized_keys"
+	elif [ -d build/variant/rootfs ]; then
+		cp -r build/variant/rootfs/. "$r/"
+	fi
 	chmod 755 "$r"/etc/init.d/*
 	{ echo "version=$VERSION"
+		echo "variant=$VARIANT"
 		echo "board=$BOARD"
 		echo "kernel=$LINUX_VERSION"
 		echo "busybox=$BUSYBOX_VERSION"
@@ -479,12 +523,11 @@ do_rootfs() {
 # that is no test image must have one.
 root_password() {
 	local pw=${ROOT_PW:-} hash='' salt
+	[ "$VARIANT" != oem ] || pw=${pw:-$FIRST_PW}
 	if [ -n "$pw" ]; then
 		# From the password, so the same password gives the same image.
 		salt=$(printf 'nijika-luna %s' "$pw" | sha256sum | cut -c1-16)
 		hash=$(printf '%s\n' "$pw" | openssl passwd -6 -salt "$salt" -stdin)
-	else
-		[ "$KIND" = test ] || die "ROOT_PW is not set"
 	fi
 	printf 'root:%s:0:0:99999:7:::\n' "$hash" >"$1"
 	chmod 600 "$1"
@@ -493,6 +536,7 @@ root_password() {
 do_image() {
 	local p=build/pack k r name bad=0
 	say image
+	grep -qx "variant=$VARIANT" build/rootfs/etc/nijika-release || die "build/rootfs is of the other variant: rootfs first"
 	k=$(stat -c %s build/uImage); r=$(stat -c %s build/rootfs.img)
 	{ printf '%-7s %8d of %8d bytes, %8d free\n' uImage "$k" $KERNEL_PART $((KERNEL_PART - k))
 		printf '%-7s %8d of %8d bytes, %8d free\n' rootfs "$r" $ROOTFS_PART $((ROOTFS_PART - r))
@@ -501,18 +545,21 @@ do_image() {
 	[ "$r" -le $ROOTFS_PART ] || { echo "the rootfs does not fit" >&2; bad=1; }
 	[ "$bad" = 0 ] || die "the image does not fit"
 	isa_gate
-	name=nijika-luna-$KIND-${VERSION#nijika-r*-}-$BOARD
+	name=nijika-luna-$VARIANT-${VERSION#nijika-r*-}-$BOARD
 	rm -rf "$p"; mkdir -p "$p"
 	cp build/uImage "$p/uImage"
 	cp build/rootfs.img "$p/rootfs"
-	install -m 755 image/fwu.sh "$p/fwu.sh"
+	[ "$VARIANT" = oem ] || HW=
+	sed "s/^hw=\$/hw=$HW/" image/fwu.sh >"$p/fwu.sh"
+	grep -qx "hw=$HW" "$p/fwu.sh" || die "image/fwu.sh has no line hw="
+	chmod 755 "$p/fwu.sh"
 	echo "$name" >"$p/fwu_ver"
 	(cd "$p" && md5sum fwu.sh fwu_ver rootfs uImage >md5.txt)
-	rm -f out/*.image
+	rm -f out/nijika-luna-"$VARIANT"-*.image
 	tar --format=gnu --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 \
 		--numeric-owner --mode=go-w -cf "out/$name.image" -C "$p" \
 		fwu.sh fwu_ver md5.txt rootfs uImage
-	(cd out && sha256sum "$name.image" | tee SHA256SUMS)
+	(cd out && find . -name 'nijika-luna-oem-*.image' -o -name 'nijika-luna-dev-*.image' | sort | sed 's|^\./||' | xargs sha256sum | tee SHA256SUMS)
 }
 
 isa_gate() { # test level 2: a hit stops the build
@@ -525,7 +572,8 @@ in_root() {
 	export PATH=/opt/nijika/bin:$PATH
 	case $1 in
 	kernel) mapfile -t overlay < <(find kernel/overlay -type f | sort)
-		if fresh kernel kernel/config kernel/patches/* \
+		mapfile -t patches < <(kernel_patches)
+		if fresh kernel kernel/config "${patches[@]}" \
 				kernel/tables/* tools/switch-table.py "${overlay[@]}" sources.conf; then
 			do_kernel; finished kernel
 		fi ;;

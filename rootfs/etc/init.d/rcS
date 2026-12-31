@@ -95,7 +95,8 @@ if [ -d $param ]; then
 		grep -qx "$1=on" $conf/settings 2>/dev/null || return 1
 		echo 1 >$param/"$2"
 	}
-	flag BOSA_LASER_UNVERIFIED laser_unverified && log "BOSA_LASER_UNVERIFIED: the laser driver is not checked"
+	# Not in the image for a release: a laser that is not known stays off there
+	grep -qx 'variant=oem' /etc/nijika-release || flag BOSA_LASER_UNVERIFIED laser_unverified && log "BOSA_LASER_UNVERIFIED: the laser driver is not checked"
 	flag GPON_DYING_GASP dying_gasp
 	flag GPON_MCAST_DROP mcast_drop
 	# The OLT disabled this ONU before the restart: it stays dark until the OLT enables it
@@ -142,6 +143,8 @@ fi
 if [ -d $param ]; then
 	if grep -qx 'PON=off' $conf/settings 2>/dev/null; then
 		log "the PON is off, PON=off is set"
+	elif ! why=$(/usr/libexec/nijika/hwcheck); then
+		log "the PON is off, $why"
 	else
 		echo 1 2>/dev/null >$param/on || log "the PON did not start"
 	fi

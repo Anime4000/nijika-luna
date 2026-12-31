@@ -5,6 +5,7 @@
 # ./build.sh preview: the MIPS webd of the image under qemu, with recorded data, on
 # http://127.0.0.1:8080 (PORT=). No password, and nothing is started or scanned. Ctrl-C ends it.
 # BRIDGE=1: Half-Bridge disabled. NO_FIBRE=1: ONU state O1. SESSION=lab: the lab OLT, no VLAN.
+# VARIANT=dev: the pages of the variant for the lab, else those of a release.
 # OLT_FILE=<file>: a file that the OLT sent, for example test/fixtures/voip-profile.xml
 set -e
 cd "$(dirname "$0")/.."

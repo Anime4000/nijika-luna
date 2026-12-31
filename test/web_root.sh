@@ -16,6 +16,7 @@ python3 test/flash_files.py "$to"
 mkdir -p "$to/usr/libexec/nijika"
 cp image/fwu.sh "$to/usr/libexec/nijika/"
 printf 'root::0:0:99999:7:::\n' >"$to/etc/shadow"
+echo "variant=${VARIANT:-dev}" >>"$to/etc/nijika-release"
 printf 'HALF_BRIDGE=%s\nPPPOE_VLAN=500\nPPPOE_USER=user@isp.example\nPPPOE_PASSWORD=not-a-real-one\nONT_PRESET=dpn-fx3060v\n' \
 	"${HALF_BRIDGE:-on}" >"$to/etc/config/nijika/settings"
 "$@" -r -b -s "$to/etc/config/nijika/settings" -p "$to/proc" -m "$to/var/run/omcid.mib" -q "$to/var/run/omcid.stats" \

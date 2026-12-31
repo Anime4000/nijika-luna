@@ -134,6 +134,30 @@ void ont_name(char *to, size_t room)
 	snprintf(to, room, "%s", onts[i < ONTS - 1 || !strcmp(v, onts[i].name) ? i : 0].model);
 }
 
+/* In an image for a release the ONT that is reported, the OMCI behaviour, the laser and Telnet are not for the user
+ * of the pages. "nijika set" over SSH has them all.
+ */
+bool image_oem(void)
+{
+	char *t = read_file("/etc/nijika-release", 2048), v[16];
+	bool oem = line_value(t, "variant", '=', v, sizeof(v)) && !strcmp(v, "oem");
+
+	free(t);
+	return oem;
+}
+
+bool setting_on_pages(const struct setting *s)
+{
+	static const char *const not[] = { "ONT_", "UNI_", "OMCI_", "OLT_", "VLAN_PBIT", "GPON_KEEP_DISABLE", "GPON_DYING_GASP",
+		"GPON_MCAST_DROP", "BOSA_", "TELNET" };
+	size_t i;
+
+	for (i = 0; i < sizeof(not) / sizeof(not[0]); i++)
+		if (!strncmp(s->key, not[i], strlen(not[i])))
+			return !image_oem();
+	return true;
+}
+
 const struct setting *setting_find(const char *key)
 {
 	const struct setting *s;
@@ -551,17 +575,22 @@ const char *settings_save(const struct change *c, int n)
 	return error;
 }
 
-void settings_json(struct out *o)
+void settings_json(struct out *o, bool pages)
 {
+	bool first = true;
 	const struct setting *s;
 	char v[256];
 	int k;
 
 	put(o, "{\"settings\":[");
 	for (s = settings; s->key; s++) {
-		bool have = setting_get(s->key, v, sizeof(v));
+		bool have;
 
-		put(o, "%s{", s == settings ? "" : ",");
+		if (pages && !setting_on_pages(s))
+			continue;
+		have = setting_get(s->key, v, sizeof(v));
+		put(o, "%s{", first ? "" : ",");
+		first = false;
 		put_key(o, "key", s->key);
 		put(o, ",\"kind\":\"%s\",\"cost\":\"%s\",\"set\":%s,", s->kind == 'c' ? "choice" :
 		    s->kind == 'o' ? "ont" : s->kind == 'n' ? "number" : s->kind == 's' ? "secret" : "text",

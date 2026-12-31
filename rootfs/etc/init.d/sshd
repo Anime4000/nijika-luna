@@ -19,12 +19,18 @@ if [ ! -s "$key" ]; then
 	rm -f "$key.new"
 	dropbearkey -t ed25519 -f "$key.new" >/dev/null && mv "$key.new" "$key"
 fi
-# -D: the file authorized_keys of the user is in this directory too. -B: a test image has
-# no root password. With a password set it has no effect.
-set -- -p "$addr:22"
+# -D: the directory of authorized_keys. oem: the one of the image, which nobody can change, and -s:
+# no password. dev: the file of the user, and -B: an image without a root password lets everyone in.
+if grep -qx 'variant=oem' /etc/nijika-release; then
+	keys=/etc/nijika/ssh
+	[ -s $keys/authorized_keys ] || exec sleep 3600	# built without a key
+	set -- -s -D $keys -p "$addr:22"
+else
+	set -- -B -D "$dir" -p "$addr:22"
+fi
 if grep -qx 'HALF_BRIDGE=on' /etc/config/nijika/settings 2>/dev/null; then
 	# The gateway address can come after this start
 	echo 1 >/proc/sys/net/ipv4/ip_nonlocal_bind
 	set -- "$@" -p 198.51.100.1:22
 fi
-exec dropbear -F -B -r "$key" -D "$dir" "$@"
+exec dropbear -F -r "$key" "$@"

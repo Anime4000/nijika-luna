@@ -108,7 +108,7 @@ if out=$(sh test/fwu.sh "$PWD/image/fwu.sh" /bin/sh); then
 	echo "$out"; pass "flasher"
 else echo "$out"; bad "flasher"; fi
 
-image=$(ls out/*.image 2>/dev/null)
+image=$(ls out/nijika-luna-"$(sed -n 's/^variant=//p' build/rootfs/etc/nijika-release)"-*.image 2>/dev/null)
 if [ -f "$image" ]; then
 	d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
 	tar xf "$image" -C "$d"

@@ -29,7 +29,7 @@ mkdir -p /var/tmp/nj; cd /var/tmp/nj; nc -l -p 12345 > i
 On the PC, with the address of the stick:
 
 ```
-nc -q 1 192.168.1.1 12345 < nijika-luna-test-<date>-<commit>-m110.image
+nc -q 1 192.168.1.1 12345 < nijika-luna-oem-<date>-<commit>-m110.image
 ```
 
 On the stick, with the target slot in place of `0`. The checksum must be the one of `md5sum` on the PC:
@@ -53,9 +53,10 @@ reboot
 The slot starts **one time**. When it does not come up, the watchdog restarts the unit into the stock firmware. A reboot or a power
 cycle does the same.
 
-- Address: 192.168.1.1. WinBox and LLDP show it. Web and SSH, user `root`, **no password: set one first**, System > Password / Reboot.
-- GPON > ONT Identity: the default is a Huawei HG8240H5. Set the ONT that your ISP gave you. The serial number and the PLOAM password come from the
-  settings of the stock firmware.
+- Address: 192.168.1.1. WinBox and LLDP show it. Web UI, user `root`, password `admin`. **Set another one first**, System > Password / Reboot.
+- The release image is for a Nijika V2.0 only: `nv getenv nijika_hw` on the stock firmware must say `V2.0`. SSH takes the key of the maintainer only.
+  `docs/build.md`, "Variants".
+- The device reports itself as a Huawei HG8240H5. The serial number and the PLOAM password come from the settings of the stock firmware.
 - Status > VLAN Status shows what the OLT set up. No Internet: GPON > PON Logger tells which step fails, and has a report for a bug report.
 
 ## Keep it, or go back

@@ -69,9 +69,18 @@ Not implemented:
 | IP Address | 192.168.1.1 |
 | Subnet Mask | 255.255.255.0 |
 | Username | root |
-| Password | None |
+| Password | admin |
 
-**WARNING: The root password is not set by default.** Set the password after the first login: System > Password / Reboot.
+**WARNING: Change the default password after the first login: System > Password / Reboot.**
+
+## Release Image
+
+The release image is the build variant `oem`:
+
+- It runs on Nijika sticks with hardware revision V2.0 only. The flasher and the boot check `nijika_hw` in the U-Boot environment. On another board the PON stays off and the other slot is booted.
+- **SSH accepts one key only, that of the maintainer (`image/oem.pub`).** The person with that key has root access from the LAN side of the device. SSH is closed from the PON and from the PPPoE session. There is no SSH password login and no Telnet.
+- The web UI has no ONT Identity, no Flash Layout, and only LAN Discovery on the page Advanced. The web server refuses these settings too.
+- The serial console has a login with the root password.
 
 ## Installation
 
@@ -85,7 +94,9 @@ Refer to [docs/install.md](docs/install.md). The image is written to the inactiv
 
 | Command | Description |
 |---|---|
-| `./build.sh` | Build the image and run all tests |
+| `./build.sh` | Build the release image (`oem`) and run all tests |
+| `OEM_KEY=<file> ./build.sh` | The same with your own SSH public key |
+| `./build.sh dev` | Lab image. Needs the private repository nijika-luna-dev |
 | `./build.sh preview` | Run the web UI on the PC with recorded data |
 
 Requirements, build steps and test levels: [docs/build.md](docs/build.md). Release history: [CHANGELOG.md](CHANGELOG.md).

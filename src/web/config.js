@@ -190,7 +190,7 @@ export async function system(page) {
       note('reboot', 'Device is rebooting. Wait 30 s.', 'warn');
     } else { go.dataset.sure = '1'; go.textContent = 'Confirm Reboot'; }
   } }, 'Reboot');
-  page.append(...head('Password / Reboot', 'This page is used to set the root password (web, SSH) and to reboot the device.'),
+  page.append(...head('Password / Reboot', 'This page is used to set the root password and to reboot the device.'),
     el('form', { class: 'card', onsubmit: async ev => {
       ev.preventDefault();
       if (a.value !== b.value) { note('pw', 'Password mismatch.', 'bad'); return; }
@@ -259,6 +259,11 @@ function upstreamPbit(s, j) {
 }
 
 export async function advanced(page) {
+  const lan = await settings();
+  if (!lan.by.OMCI_FAKE_OK) {	/* the image for a release */
+    page.append(...head('Advanced', 'This page is used to configure the LAN discovery.'), card('LAN Discovery', field(lan.by.NEIGHBOR)));
+    return;
+  }
   const [{ by }, m, j] = await Promise.all([settings(), api('mib').catch(() => ({ entities: [] })), api('vlans')]);
   page.append(...head('Advanced', 'This page is used to configure the OMCI and GPON compatibility, the upstream P-bit and the LAN discovery.'),
     card('OMCI', ...['OMCI_FAKE_OK', 'OMCI_OLT', 'OMCI_REBOOT', 'OLT_SW_DOWNLOAD', 'OMCI_UNI_LOCK', 'OMCI_TCONT_ALLOC_UNSET'].map(k => field(by[k]))),

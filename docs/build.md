@@ -26,16 +26,35 @@ Without them it prints `SKIP`, and the level fails.
 - pppoe-half-bridge is taken from its commit in `sources.conf`. `NIJIKA_HALFBRIDGE` is the path of a clone instead.
 - The name and all dates in the image come from the last commit. A tree with changes gives
   a name with `-dirty`.
-- A test image has an empty root password, for development: the serial console and SSH on the
-  management address let everyone in. `ROOT_PW` sets a password, of which the image has only the
-  SHA-512 crypt hash. A build that is no test image stops without `ROOT_PW`.
-- With the same commit and password, the image has the same bytes.
+- `ROOT_PW` sets the root password of the image, which has only its SHA-512 crypt hash.
+- With the same commit, variant, key and password, the image has the same bytes.
+
+## Variants
+
+`./build.sh [oem|dev] [step...]`. `build/` has the variant that was built last, and the tests are for that one.
+
+| | `oem`, the default | `dev` |
+|---|---|---|
+| Use | release | lab |
+| Board | Nijika V2.0: `nijika_hw` in the U-Boot environment | any M110 |
+| Root password | `admin` | none |
+| SSH | the key `image/oem.pub` only, or that of `OEM_KEY`. Without a key: no SSH | password, or none with an empty one, and keys of the user |
+| Telnet | none | setting |
+| Pages | without ONT Identity and Flash Layout. Advanced: LAN Discovery only | all |
+| `BOSA_LASER_UNVERIFIED` | no effect | setting |
+| Needs | nothing | the private repository nijika-luna-dev, beside this one or at `NIJIKA_DEV` |
+
+- The board check is in `fwu.sh`, before anything is erased, and at each start (`/usr/libexec/nijika/hwcheck`). On another board the PON stays
+  off, the console says why, and the other slot starts. Nothing is committed. An environment that cannot be read is no other board.
+- The web server refuses the settings that the pages of `oem` do not have. `nijika set` on the command line has all of them.
+- The variant is no protection against another image: an image has no signature, so Firmware Update takes a `dev` image as well, and the
+  boot loader starts any valid one.
 
 ## Image
 
 | File name | Meaning |
 |---|---|
-| `nijika-luna-test-<date>-<commit>-m110.image` | test image. Its version inside is `nijika-r<revision>-<date>-<commit>`, the revision is the number of commits |
+| `nijika-luna-<variant>-<date>-<commit>-m110.image` | `oem` or `dev`. Its version inside is `nijika-r<revision>-<date>-<commit>`, the revision is the number of commits |
 
 The names of stage 1 end with `-stub`. Their kernel cannot start, and `fwu.sh` refuses them.
 

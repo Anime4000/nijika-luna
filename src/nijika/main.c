@@ -68,7 +68,7 @@ static int json(const char *what)
 	if (!strcmp(what, "status"))
 		status_json(&o);
 	else if (!strcmp(what, "settings"))
-		settings_json(&o);
+		settings_json(&o, false);
 	else if (!strcmp(what, "halfbridge"))
 		half_bridge_json(&o);
 	else if (!strcmp(what, "flash"))

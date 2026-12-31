@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
+#
+# On a board that the image is not for: says so and starts the other slot (nijika flash switch makes the reboot). rcS has left the PON off.
+# After a trial that is the committed slot, else a trial of the other one. When the other slot has
+# nothing to start, this one stays up without the PON.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+why=$(/usr/libexec/nijika/hwcheck) && exit 0
+i=0
+while [ $i -lt 25 ]; do echo "$why" >/dev/console; i=$((i + 1)); done
+until [ -S /dev/log ]; do sleep 1; done
+logger -t hwcheck "$why"
+out=$(nijika flash switch 2>&1) || logger -t hwcheck "the other slot cannot start: $out"

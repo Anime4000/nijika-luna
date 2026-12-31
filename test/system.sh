@@ -13,8 +13,19 @@ kernel=/opt/nijika/share/nijika/malta/vmlinux
 t=$(mktemp -d)
 trap 'kill $qemu $qemu2 2>/dev/null; rm -rf "$t"' EXIT
 [ -f build/rootfs.img ] || { bad "no build/rootfs.img"; finish "test level 4"; exit 1; }
+oem=; ! grep -qx variant=oem build/rootfs/etc/nijika-release || oem=1
+if [ "$oem" ]; then
+	# The same rootfs with a key of this test: nobody here has the private one of the image
+	ssh-keygen -q -t ed25519 -N '' -C '' -f "$t/key"
+	cp -a build/rootfs "$t/root"
+	install -m 600 "$t/key.pub" "$t/root/etc/nijika/ssh/authorized_keys"
+	env -u SOURCE_DATE_EPOCH mksquashfs "$t/root" "$t/disk" -comp xz -b 262144 -all-root -no-xattrs -noappend -quiet -no-progress \
+		-p "dev/console c 600 0 0 5 1" -p "dev/null c 666 0 0 1 3" >/dev/null 2>&1 || bad "no squashfs for the test"
+else
+	cp build/rootfs.img "$t/disk"
+fi
 # A disk has whole sectors.
-cp build/rootfs.img "$t/disk"; truncate -s %4096 "$t/disk"
+truncate -s %4096 "$t/disk"
 
 # The unit has 32 MB. This kernel is bigger, so its limit is 64.
 mkfifo "$t/serial.in" "$t/serial.out"
@@ -44,6 +55,12 @@ wait_for() { # wait_for <seconds> <pattern in the console>
 	return 1
 }
 remote() {
+	if [ "$oem" ]; then
+		timeout 30 ssh -q -p 2222 -i "$t/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+			-o UserKnownHostsFile="$t/known" -o PreferredAuthentications=publickey \
+			-o ConnectTimeout=20 root@127.0.0.1 "$@" </dev/null
+		return
+	fi
 	timeout 30 sshpass -p "$password" ssh -q -p 2222 -o StrictHostKeyChecking=no \
 		-o UserKnownHostsFile="$t/known" -o PreferredAuthentications=password \
 		-o ConnectTimeout=20 root@127.0.0.1 "$@" </dev/null
@@ -60,7 +77,8 @@ fi
 check "the management address is set" grep -q 'rcS: management address 192.168.1.1' "$t/console"
 check "no settings partition: rcS says so and goes on" grep -q 'rcS: settings: no config' "$t/console"
 password=
-check "SSH: login without a password, as a test image has none" remote_retry true
+if [ "$oem" ]; then check "SSH: login with the key" remote_retry true
+else check "SSH: login without a password, as an image for the lab has none" remote_retry true; fi
 [ "$failed" = 0 ] || { tail -n 30 "$t/console"; finish "test level 4"; exit 1; }
 check "SSH: the host key is Ed25519" grep -q ' ssh-ed25519 ' "$t/known"
 check "pid 1 is init, on a read-only squashfs" remote '
@@ -77,22 +95,28 @@ wrong_password() { # the server must say it. An ssh that does not start is no pa
 		-o NumberOfPasswordPrompts=1 root@127.0.0.1 true </dev/null 2>&1 |
 		grep "Permission denied"
 }
-check "the login text warns of the missing password" remote 'grep -q WARNING /etc/motd'
+only_key() { # the server offers nothing else, whatever the password is
+	timeout 30 sshpass -p admin ssh -v -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile="$t/known" \
+		-o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 root@127.0.0.1 true </dev/null 2>"$t/only"
+	[ $? = 255 ] && grep -q 'Authentications that can continue: publickey.\?$' "$t/only" && grep 'Permission denied (publickey)' "$t/only"
+}
+if [ "$oem" ]; then
+	check "SSH: no login with a password" only_key
+	check "SSH: a key that the user adds has no effect" remote '
+		mkdir -p /etc/config/nijika/ssh && echo "ssh-ed25519 AAAA" >/etc/config/nijika/ssh/authorized_keys &&
+		tr "\0" " " </proc/$(pidof dropbear | tr " " "\n" | sort -n | head -n 1)/cmdline | grep -q -- "-s -D /etc/nijika/ssh "'
+	check "the login text has no warning" remote '! grep -q WARNING /etc/motd'
+else
+	check "the login text warns of the missing password" remote 'grep -q WARNING /etc/motd'
+fi
 serial() {
 	printf '\r' >&9; wait_for 15 'login:' || return 1
 	printf 'root\r' >&9; sleep 3
+	[ -z "$oem" ] || { printf 'admin\r' >&9; sleep 3; }
 	printf 'echo serial-$((40 + 2))\r' >&9; wait_for 15 'serial-42'
 }
 check "serial port: login after Enter" serial
 
-# From here on with a password, as a user sets it
-hash=$(echo test-1234 | openssl passwd -6 -stdin)
-check "a password is set" remote "sed 's|^root::|root:$hash:|' /etc/shadow >/tmp/s && cat /tmp/s >/etc/shadow"
-password=test-1234
-check "a wrong password is refused" wrong_password
-check "the right password is accepted" remote true
-check "SSH listens on the management address only" remote '
-	[ "$(netstat -tln | grep -c ":22 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:22 "'
 web() { # web <path> [form]: as a browser at the management address does it
 	python3 - "$t/cookie" "$@" <<'X'
 import gzip, os, sys, urllib.error, urllib.request
@@ -110,6 +134,21 @@ if r.headers['Set-Cookie']:
 print((gzip.decompress(b) if r.headers['Content-Encoding'] == 'gzip' else b).decode())
 X
 }
+first_login() {
+	web_ready() { local i; for ((i = 0; i < 20; i++)); do web /api/session 2>/dev/null | grep -q hostname && return; sleep 1; done; return 1; }
+	web_ready && web /api/login 'username=root&password=admin' | grep -q '"ok":true' && web /api/session | grep '"default_password":true'
+}
+[ -z "$oem" ] || check "web: the first password is admin, and the pages say so" first_login
+rm -f "$t/cookie"
+
+# From here on with a password, as a user sets it
+hash=$(echo test-1234 | openssl passwd -6 -stdin)
+check "a password is set" remote "sed 's|^root:[^:]*:|root:$hash:|' /etc/shadow >/tmp/s && cat /tmp/s >/etc/shadow"
+password=test-1234
+[ "$oem" ] || check "a wrong password is refused" wrong_password
+[ "$oem" ] || check "the right password is accepted" remote true
+check "SSH listens on the management address only" remote '
+	[ "$(netstat -tln | grep -c ":22 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:22 "'
 web_page() { web / | grep -q '<title>Nijika Luna' && web /gpl-2.0.txt | grep -q 'GNU GENERAL PUBLIC LICENSE'; }
 check "web: the pages and the license come" web_page
 web_login() {
@@ -123,6 +162,8 @@ web_save() {
 		remote 'grep -qx OFFLOAD=off /etc/config/nijika/settings'
 }
 check "web: a setting is saved, a wrong one is refused" web_save
+web_locked() { web /api/settings TELNET=on | grep -q 'not available' && web /api/session | grep -q '"oem":true' && ! remote 'grep -q TELNET /etc/config/nijika/settings'; }
+[ -z "$oem" ] || check "web: a locked setting is refused" web_locked
 web_apply() { # a change of the Half-Bridge: the servers start again, this session stays
 	local i
 	remote '(sleep 1; /usr/libexec/nijika/apply halfbridge) >/dev/null 2>&1 & sleep 6; echo still here' | grep -q 'still here' || return 1
@@ -149,10 +190,13 @@ X
 check "the management address changes and comes back, SSH and web follow" lan_change
 check "web listens on the management address only" remote '
 	[ "$(netstat -tln | grep -c ":80 ")" = 1 ] && netstat -tln | grep -q "192.168.1.1:80 "'
-check "Telnet is off, and on the management address only when it is on" remote '
+if [ "$oem" ]; then check "Telnet stays off, also when it is set" remote '
+	nijika set TELNET on >/dev/null; sleep 3; ! pidof telnetd; r=$?; nijika set TELNET off >/dev/null; exit $r'
+else check "Telnet is off, and on the management address only when it is on" remote '
 	! netstat -ltn 2>/dev/null | grep -q ":23 " && ! pidof telnetd && nijika set TELNET on >/dev/null && sleep 3 &&
 	pidof telnetd >/dev/null && tr "\0" " " </proc/$(pidof telnetd | cut -d" " -f1)/cmdline | grep -q -- "-b 192.168.1.1:23 " &&
 	nijika set TELNET off >/dev/null && sleep 2 && ! pidof telnetd'
+fi
 check "routes: gateway, a static one, and gone again" remote '
 	nijika set LAN_GATEWAY 192.168.1.254 >/dev/null && nijika set LAN_ROUTES 10.9.0.0/16:192.168.1.253 >/dev/null && sleep 1 &&
 	ip route | grep -q "^default via 192.168.1.254 dev eth0" && ip route | grep -q "^10.9.0.0/16 via 192.168.1.253 dev eth0" &&

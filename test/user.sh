@@ -56,7 +56,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|ask|changes|gone|guard|pon|state_seconds|vlans|settled|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up|flag'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|ask|changes|gone|guard|pon|state_seconds|vlans|settled|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up|flag|env_value'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -127,12 +127,46 @@ pon_settings() {
 		: >$conf/gpon_held; run
 		want held "" "not set"; [ ! -e $conf/gpon_held ] || { echo "gpon_held stays without GPON_KEEP_DISABLE"; exit 1; }
 		printf "BOSA_LASER_UNVERIFIED=on\nGPON_DYING_GASP=on\nGPON_MCAST_DROP=on\nGPON_KEEP_DISABLE=on\n" >$conf/settings; run
-		for p in laser_unverified dying_gasp mcast_drop keep_disable on; do want $p 1 "set"; done; want held "" "not disabled"
+		for p in dying_gasp mcast_drop keep_disable on; do want $p 1 "set"; done; want held "" "not disabled"
+		laser=1; ! grep -qx variant=oem /etc/nijika-release || laser=""
+		want laser_unverified "$laser" "set"
 		/usr/libexec/nijika/gpon-hold 1; run; want held 1 "disabled by the OLT"
 		/usr/libexec/nijika/gpon-hold 0; run; want held "" "enabled again"
 		! grep -q "TEST\|a b" /var/log.txt || { echo "a secret is in the log"; exit 1; }'
 }
 check "PON: starts by itself, not with PON=off, with the values of the unit" pon_settings
+
+# The board check at the start, with another nv
+hwcheck() {
+	sed 's|/etc/nijika-hw|/var/hw|; s|timeout 10 nv|nv|' build/rootfs/usr/libexec/nijika/hwcheck >"$t/root/root/hwcheck"
+	# shellcheck disable=SC2016 # the shell of the unit expands it
+	shell 'mount -t tmpfs none /var; mkdir /var/bin; PATH=/var/bin:$PATH
+		printf "#!/bin/sh\ngrep \"^\$2=\" /var/env\n" >/var/bin/nv; chmod 755 /var/bin/nv
+		want() { got=$(sh /root/hwcheck); rc=$?; [ "$rc:$got" = "$1" ] || { echo "$2: $rc:$got"; exit 1; }; }
+		: >/var/env; want "0:" "an image for any board"
+		echo V2.0 >/var/hw; want "0:" "no environment"
+		echo sw_commit=0 >/var/env; want "1:this image is for Nijika V2.0, this board is not a Nijika" "no nijika_hw"
+		echo nijika_hw=V1.0 >>/var/env; want "1:this image is for Nijika V2.0, this board is V1.0" "another revision"
+		printf "sw_commit=0\nnijika_hw=V2.0\r\n" >/var/env; want "0:" "its board"'
+}
+check "board check: only the Nijika that the image is for" hwcheck
+
+variant() { # what an image for a release has, and the one for the lab has not
+	r=$t/root/etc
+	if grep -qx variant=oem "$r/nijika-release"; then
+		[ "$(cat "$r/nijika-hw")" = V2.0 ] && ! grep -q '^root::' "$r/shadow.default" || return 1
+		[ "$(stat -c %a "$r/nijika/ssh")" = 700 ] || { echo "mode of the directory of the key"; return 1; }
+		k=$r/nijika/ssh/authorized_keys
+		if [ -f image/oem.pub ]; then
+			[ -s "$k" ] && [ "$(stat -c %a "$k")" = 600 ] && [ "$(awk '{ print NF }' "$k" | sort -u)" = 2 ]
+		else
+			[ -n "${OEM_KEY:-}" ] || [ ! -e "$k" ]
+		fi
+	else
+		grep -qx variant=dev "$r/nijika-release" && [ ! -e "$r/nijika-hw" ] && [ ! -e "$r/nijika/ssh" ]
+	fi
+}
+check "the files of the variant" variant
 pon_last() { # the management address comes before it
 	# After the host port has its own, before the PON and each service can turn pon0 on
 	[ "$(grep -n 'ip link set eth0 up' rootfs/etc/init.d/rcS | cut -d: -f1)" -lt \

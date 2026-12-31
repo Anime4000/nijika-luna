@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Two variants of the image.** `oem`, the default and the one for a release: only for a Nijika V2.0, first password `admin`, SSH with the key of the
+  maintainer only, no Telnet, and no ONT Identity, no Flash Layout and only LAN Discovery under Advanced on the pages. `dev`, for the lab: as the test
+  images before, and only with the private repository nijika-luna-dev. The board check follows that of rtl9601-nijika-luna. `docs/build.md`, "Variants".
+- The pages say when the password is still the one of the image.
 - **An image that the OLT sends is kept for the user**: a copy in RAM, with Download and Delete on the new page GPON > OLT Download, and a notice on
   VLAN Status. The page shows the SIP server, proxy, user name and password of a VoIP profile
   (XML), for an ATA, and the like of another XML or text file. Nothing is written to

@@ -16,7 +16,7 @@
 
 | Request | Session | Content |
 |---|---|---|
-| GET `/api/session` | no | `signed_in`, `hostname`, `version`, `no_password` (null without a session), `confirm_seconds` |
+| GET `/api/session` | no | `signed_in`, `hostname`, `version`, `no_password` and `default_password` (null without a session), `oem` (the variant of the image), `confirm_seconds` |
 | POST `/api/login` | no | `username` (only `root`), `password` |
 | POST `/api/logout` | yes | |
 | GET `/api/status` | yes | see below |
@@ -58,7 +58,7 @@ are for some ONU. With `ds_fec` 2448 bytes less are there.
 ## Settings
 
 The table is in `src/nijika/settings.c`: key, kind, range, cost, help. A key that is not in it is refused. `cost` is
-`none`, `service`, `internet` or `reboot`. The PPPoE and the PLOAM password go in and never out.
+`none`, `service`, `internet` or `reboot`. An `oem` image leaves out the settings that its pages do not have, and refuses them with 400. The PPPoE and the PLOAM password go in and never out.
 
 A MAC address is kept as `02:00:5e:00:53:01`, also when it comes with `-` or without separators, a mask as
 `255.255.255.0`, also when it comes as `24`.

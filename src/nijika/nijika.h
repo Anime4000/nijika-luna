@@ -56,7 +56,9 @@ const char *settings_save(const struct change *c, int n);	/* NULL: saved */
 void ont_print(void);
 void ont_name(char *to, size_t room);	/* the model that omcid reports */
 void half_bridge_json(struct out *o);	/* leases and prefixes of the router */
-void settings_json(struct out *o);
+bool image_oem(void);	/* the variant of the image: fewer settings on the pages */
+bool setting_on_pages(const struct setting *s);
+void settings_json(struct out *o, bool pages);
 extern const char *const cost_name[];
 void settings_apply(const struct change *c, int n);	/* starts the services again that need it */
 

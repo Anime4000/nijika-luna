@@ -199,7 +199,8 @@ async function start() {
   document.querySelector('#credits .version').textContent = s.version ? ' \u00b7 ' + s.version : '';
   if (!s.signed_in) { signIn(); return; }
   frame(true);
-  note('password', s.no_password && 'Root password is not set.', 'warn', el('a', { href: '#password' }, 'Set password'));
+  if (s.oem) { delete PAGES.GPON.ont; delete PAGES.System.flash; menu(); }
+  note('password', s.no_password ? 'Root password is not set.' : s.default_password && 'Default password in use.', 'warn', el('a', { href: '#password' }, 'Set password'));
   if (s.confirm_seconds) trial(s.confirm_seconds);
   api('status').then(showState).catch(() => {});
   open();

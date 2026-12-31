@@ -109,7 +109,7 @@ export async function firmware(page) {
     box.replaceChildren(...[
       card('Slots', el('div', { class: 'scroll' }, el('table', {}, el('tr', {}, ['Slot', 'Version', 'State'].map(t => el('th', {}, t))),
         j.slots.map(x => el('tr', {}, el('td', {}, x.slot), el('td', {}, title(x)), el('td', {}, x.slot === j.running && badge('Active', 'good'), x.slot === j.committed && badge('Committed', 'on'), x.slot === other && badge('Update Target', '')))))),
-        el('p', { class: 'mute' }, el('a', { href: '#flash' }, 'Flash Layout'))),
+        document.querySelector('nav a[href="#flash"]') && el('p', { class: 'mute' }, el('a', { href: '#flash' }, 'Flash Layout'))),
       j.running !== j.committed && card('Not Available', trialText(j), el('p', {}, `Slot ${other} is committed and cannot be updated. Commit slot ${j.running} first.`), commit(j, read)),
       j.running === j.committed && card('Firmware Image', el('p', {}, `Target: slot ${other}. The running slot ${j.running} is not changed.`),
         s?.valid && !s.version && el('p', { class: 'warntext' }, `Slot ${other} contains other firmware, which will be overwritten.`),

@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
+#
+# Is this the board that the image is for? 1 and a reason: no. An image of the variant oem has the
+# revision in /etc/nijika-hw, a Nijika stick has it as nijika_hw in the U-Boot environment. An
+# environment that cannot be read at all is no other board.
+want=$(cat /etc/nijika-hw 2>/dev/null)
+[ -n "$want" ] || exit 0
+env_value() { timeout 10 nv getenv "$1" 2>/dev/null | sed -n "s/^$1=\([A-Za-z0-9._-]*\).*/\1/p"; }
+board=$(env_value nijika_hw)
+[ "$board" != "$want" ] || exit 0
+[ -n "$board" ] || [ -n "$(env_value sw_commit)" ] || exit 0
+echo "this image is for Nijika $want, this board is ${board:-not a Nijika}"
+exit 1

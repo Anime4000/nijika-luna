@@ -24,8 +24,8 @@ done
 rm "$t/bin/cmp"
 printf '#!/bin/sh\nprintf xxxx >>"$2"\nexec %s "$@"\n' "$(command -v cmp)" >"$t/bin/cmp"
 printf '#!/bin/sh\necho "erase ${1##*/}" >>%s/log\n: >"$1"\n' "$t" >"$t/bin/flash_eraseall"
-printf '#!/bin/sh\n[ "$*" = "getenv sw_commit" ] && echo sw_commit=$(/bin/cat %s/commit)\n' \
-	"$t" >"$t/bin/nv"
+printf '#!/bin/sh\n[ "$*" = "getenv sw_commit" ] && echo sw_commit=$(/bin/cat %s/commit)
+[ "$*" = "getenv nijika_hw" ] && [ -s %s/hw ] && /bin/cat %s/hw\n:\n' "$t" "$t" "$t" >"$t/bin/nv"
 chmod +x "$t/bin/cmp" "$t/bin/flash_eraseall" "$t/bin/nv"
 
 setup() { # a unit that runs slot 0, and a correct image
@@ -104,6 +104,20 @@ setup; dd if="$t/image.tar" of="$t/short.tar" bs=1024 count=2 2>/dev/null
 mv "$t/short.tar" "$t/image.tar"; refuse "a short archive" 1 "Nothing was written"
 setup; mv "$t/bin/flash_eraseall" "$t/fe"; refuse "no flash_eraseall" 1 "no flash_eraseall"
 mv "$t/fe" "$t/bin/flash_eraseall"
+
+# An image for a Nijika stick: the board of the U-Boot environment. The line in the archive counts,
+# since a running Nijika Luna uses its own copy of the flasher
+hw_image() { # hw_image <revision>
+	setup; rm -f "$t/hw"
+	sed "s/^hw=\$/hw=$1/" "$fwu" >"$t/img/fwu.sh"
+	(cd "$t/img" && tar -cf ../image.tar fwu.sh fwu_ver md5.txt uImage rootfs)
+}
+hw_image V2.0; refuse "image for a Nijika, a board without nijika_hw" 1 'this board is not a Nijika'
+hw_image V2.0; echo nijika_hw=V1.0 >"$t/hw"; refuse "image for a Nijika, another revision" 1 'this board is V1.0'
+hw_image V2.0; printf 'nijika_hw=V2.0\r\n' >"$t/hw"
+if flash 1 && grep -q 'board: Nijika V2.0' "$t/out"; then pass "image for a Nijika, its board"
+else bad "image for a Nijika, its board: $(cat "$t/out")"; fi
+hw_image ''; if flash 1; then pass "image without a board: any M110"; else bad "image without a board: $(cat "$t/out")"; fi
 
 # A flash that does not keep what was written
 setup; mv "$t/bin/cmp" "$t/cmp"

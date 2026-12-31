@@ -362,6 +362,45 @@ check('no other name for this unit', ask('/api/status', cookie=cookie, head={'Ho
 for name, h in (('without an origin', {'Origin': None}), ('from another origin', {'Origin': 'http://evil.example'}), ('without the mark', {'X-Nijika': None})):
     check('no change ' + name, ask('/api/settings', {'OFFLOAD': 'off'}, cookie, h)[0] == 403 and 'OFFLOAD' not in settings())
 
+# ---- the variants of the image
+def release(variant):
+    with open(R + '/etc/nijika-release', encoding='ascii') as x:
+        t = [l for l in x if not l.startswith('variant=')]
+    with open(R + '/etc/nijika-release', 'w', encoding='ascii') as x:
+        x.writelines(t + [f'variant={variant}\n'])
+
+
+def on_pages():
+    return {x['key'] for x in data(ask('/api/settings', cookie=cookie))['settings']}
+
+
+LOCKED = ('ONT_PRESET', 'ONT_VENDOR', 'ONT_VEIP', 'UNI_PORT', 'UNI_FIRST', 'OMCI_FAKE_OK', 'OMCI_OLT', 'OMCI_REBOOT', 'OMCI_FWDOP', 'OMCI_VEIP', 'OLT_SW_DOWNLOAD', 'VLAN_PBIT',
+          'GPON_KEEP_DISABLE', 'GPON_DYING_GASP', 'GPON_MCAST_DROP', 'BOSA_LASER_UNVERIFIED', 'TELNET')
+release('dev')
+every_key = on_pages()
+check('dev: all settings', set(LOCKED) <= every_key and data(ask('/api/session', cookie=cookie))['oem'] is False)
+release('oem')
+check('oem: the locked settings are not on the pages', not set(LOCKED) & on_pages() and {'GPON_SN', 'GPON_PLOAM_PASSWD', 'LOID', 'NEIGHBOR', 'HALF_BRIDGE', 'LAN_IP'} <= on_pages() and
+      not {k for k in on_pages() if k.startswith(('ONT_', 'OMCI_', 'UNI_', 'BOSA_'))} and data(ask('/api/session', cookie=cookie))['oem'] is True)
+before = settings()
+for key, value in (('BOSA_LASER_UNVERIFIED', 'on'), ('TELNET', 'on'), ('ONT_PRESET', 'custom'), ('OMCI_REBOOT', 'on')):
+    a = ask('/api/settings', {'OFFLOAD': 'off', key: value}, cookie)
+    check('oem: the server refuses ' + key, a[0] == 400 and 'not available' in a[2].decode() and settings() == before, a)
+check('oem: the command line has all', cli('set', 'OMCI_REBOOT', 'on') and 'OMCI_REBOOT=on\n' in settings() and cli('set', 'OMCI_REBOOT') is not None and
+      {x['key'] for x in json.loads(cli('json', 'settings'))['settings']} == every_key)
+release('dev')
+for name in ('shadow', 'shadow.default'):
+    shutil.copy(R + '/etc/' + name, tmp.name + '/' + name) if os.path.exists(R + '/etc/' + name) else None
+with open(R + '/etc/shadow', encoding='ascii') as x:
+    now = x.read()
+with open(R + '/etc/shadow.default', 'w', encoding='ascii') as x:
+    x.write(now)
+state = data(ask('/api/session', cookie=cookie))
+check('the password of the image is still in use', state['default_password'] is (not state['no_password']), state)
+with open(R + '/etc/shadow.default', 'w', encoding='ascii') as x:
+    x.write('root:$6$other$hash:0:0:99999:7:::\n')
+check('another one than that of the image', data(ask('/api/session', cookie=cookie))['default_password'] is False and data(ask('/api/session'))['default_password'] is None)
+
 # ---- the image that the OLT sent
 IMG = bytes(range(256)) * 300
 os.makedirs(R + '/var/olt', exist_ok=True)

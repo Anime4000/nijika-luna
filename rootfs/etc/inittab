@@ -2,6 +2,8 @@
 ::sysinit:/etc/init.d/rcS
 # Only with the kernel argument nijika.boottest=
 ::once:/etc/init.d/boottest
+# An image for a Nijika stick on another board
+::once:/etc/init.d/hwcheck
 # A login on the serial port, after Enter
 ttyS0::askfirst:/bin/login
 # init starts a service again when it ends

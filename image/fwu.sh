@@ -24,6 +24,11 @@ DEV=${DEV:-/dev}
 KERNEL_SIZE=0014c000
 ROOTFS_SIZE=00274000
 
+# The board that the image is for: the revision nijika_hw of the U-Boot environment. build.sh writes it
+# here for the variant oem. Empty: no check. The line in the archive counts, so an update from a
+# running Nijika Luna, which uses its own copy of this file, makes the same check.
+hw=
+
 stop() { echo "fwu: $*. Nothing was written." >&2; exit 1; }
 broken() {
 	echo "fwu: $*" >&2
@@ -54,6 +59,15 @@ case $(member fwu_ver) in
 *-m110) ;;
 *) stop "this image is not for an M110" ;;
 esac
+
+want=$(member fwu.sh 2>/dev/null | sed -n 's/^hw=\([A-Za-z0-9._-]*\)$/\1/p')
+[ "$want" ] || want=$hw
+if [ "$want" ]; then
+	board=$(nv getenv nijika_hw 2>/dev/null | sed -n 's/^nijika_hw=\([A-Za-z0-9._-]*\).*/\1/p')
+	[ "$board" ] || stop "this image is for Nijika $want, and this board is not a Nijika: no nijika_hw"
+	[ "$board" = "$want" ] || stop "this image is for Nijika $want, and this board is $board"
+	echo "fwu: board: Nijika $board"
+fi
 
 # part <name>: device and size of a partition
 part() { sed -n "s/^\(mtd[0-9]*\): *\([0-9a-f]*\) .*\"$1\"\$/\1 \2/p" "$MTD"; }

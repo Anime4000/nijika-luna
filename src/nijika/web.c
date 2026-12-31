@@ -124,6 +124,16 @@ static bool no_password(void)
 	return stored_password(v, sizeof(v)) && !v[0];
 }
 
+/* Still the one of the image, which everyone can know */
+static bool default_password(void)
+{
+	char *t = read_file("/etc/shadow.default", 4096), now[256], first[256];
+	bool same_one = stored_password(now, sizeof(now)) && now[0] && line_value(t, "root", ':', first, sizeof(first));
+
+	free(t);
+	return same_one && !strncmp(first, now, strlen(now)) && first[strlen(now)] == ':';
+}
+
 static bool password_right(const char *given)
 {
 	char v[256];
@@ -444,7 +454,8 @@ static void save(struct out *o, const struct field *f, int n)
 		for (k = 0; k < i; k++)
 			if (c[k].s == c[i].s)
 				c[i].s = NULL;
-		error = c[i].s ? setting_error(c[i].s, f[i].value) : "unknown or duplicate parameter";
+		error = !c[i].s ? "unknown or duplicate parameter" : !setting_on_pages(c[i].s) ? "not available in this firmware" :
+			setting_error(c[i].s, f[i].value);
 		if (error) {
 			snprintf(text, sizeof(text), "%.40s: %s", f[i].key, error);
 			say(o, 400, text);
@@ -501,7 +512,8 @@ static void session_state(struct out *o, bool in)
 	put(&j, ",");
 	put_key(&j, "version", line_value(r, "version", '=', v, sizeof(v)) ? v : NULL);
 	/* Before the sign-in nobody learns that there is no password */
-	put(&j, ",\"no_password\":%s,\"confirm_seconds\":%lld}", in ? no_password() ? "true" : "false" : "null",
+	put(&j, ",\"no_password\":%s,\"default_password\":%s,\"oem\":%s,\"confirm_seconds\":%lld}", in ? no_password() ? "true" : "false" : "null",
+	    in ? default_password() ? "true" : "false" : "null", image_oem() ? "true" : "false",
 	    in && trial_until > now() ? trial_until - now() : 0);
 	free(h);
 	free(r);
@@ -795,7 +807,7 @@ static void api(struct out *o, struct request *r)
 	if (!strcmp(what, "status")) {
 		status_json(&j);
 	} else if (!strcmp(what, "settings")) {
-		settings_json(&j);
+		settings_json(&j, true);
 	} else if (!strcmp(what, "halfbridge")) {
 		half_bridge_json(&j);
 	} else if (!strcmp(what, "vlans")) {
