@@ -79,7 +79,7 @@ const struct setting settings[] = {
 	{ "OMCI_FWDOP", 'f', "", 0, 0, COST_SERVICE, "Override of the ME 84 forward operation in the bridge" },
 	{ "OMCI_REBOOT", 'c', "off|on|ack", 0, 0, COST_NONE, "Reboot request from the OLT. Acknowledge only: reply OK without a reboot" },
 	{ "OLT_SW_DOWNLOAD", 'c', "accept|reject", 0, 0, COST_NONE,
-	  "Software download from the OLT. Accept: reply OK, the image is discarded. The flash is never written" },
+	  "Software download from the OLT. Accept: reply OK, a copy is kept in RAM for OLT Download. The flash is never written" },
 	{ "OMCI_UNI_LOCK", 'c', "off|on", 0, 0, COST_SERVICE,
 	  "Stop the services of the PPTP UNI while it is locked by the OLT (ME 11). LAN link and management stay up" },
 	{ "OMCI_TCONT_ALLOC_UNSET", 'c', "unassigned|ploam", 0, 0, COST_NONE,

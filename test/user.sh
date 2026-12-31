@@ -130,6 +130,7 @@ pon_settings() {
 		for p in dying_gasp mcast_drop keep_disable on; do want $p 1 "set"; done; want held "" "not disabled"
 		laser=1; ! grep -qx variant=oem /etc/nijika-release || laser=""
 		want laser_unverified "$laser" "set"
+		[ "$(cat /var/log.txt 2>/dev/null | grep -c BOSA_LASER_UNVERIFIED)" = "${laser:-0}" ] || { echo "the log about the laser"; cat /var/log.txt; exit 1; }
 		/usr/libexec/nijika/gpon-hold 1; run; want held 1 "disabled by the OLT"
 		/usr/libexec/nijika/gpon-hold 0; run; want held "" "enabled again"
 		! grep -q "TEST\|a b" /var/log.txt || { echo "a secret is in the log"; exit 1; }'
@@ -162,6 +163,7 @@ auto_commit() { # /etc/init.d/commit with another nijika, and no time between it
 		}
 		pidof() { cat pid.$1 2>/dev/null; }
 		dmesg() { cat kernel; }
+		netstat() { cat ports; }
 		logger() { echo "$3" >>log; }
 		step() { steps=$((steps + 1)); [ -z "$at" ] || eval "$at"; }
 		set_up() {
@@ -169,7 +171,7 @@ auto_commit() { # /etc/init.d/commit with another nijika, and no time between it
 			echo variant=oem >release; echo "/dev/root / squashfs ro 0 0" >mounts; echo "root=31:7" >cmdline; : >kernel; : >settings
 			printf "Slot 0  nijika-r1-0-a                      committed\nSlot 1  nijika-r2-0-b                      running\n" >slots
 			printf "#!/bin/sh\nexit 0\n" >hwcheck; chmod 755 hwcheck
-			echo 40 >pid.webd; echo 30 >pid.watchdog
+			echo 40 >pid.webd; echo 30 >pid.watchdog; echo "tcp 0 0 192.168.1.1:80 0.0.0.0:* LISTEN" >ports
 		}
 		run() { (. /root/commit; echo $steps >steps); [ -e steps ] || echo 0 >steps; }
 		end() { got="$(cat did 2>/dev/null | wc -l) $(tail -n 1 log 2>/dev/null)"; [ "$got" = "$2" ] || { echo "$1: $got"; exit 1; }; }
@@ -182,6 +184,7 @@ auto_commit() { # /etc/init.d/commit with another nijika, and no time between it
 		set_up; echo WEB=off >settings; rm pid.webd; try "no web server is wanted" "$one"
 		set_up; at="echo 4\$steps >pid.webd"; try "the web server starts again and again" "$never"
 		set_up; rm pid.webd; try "no web server" "$never"
+		set_up; echo "tcp 0 0 192.168.1.1:22 0.0.0.0:* LISTEN" >ports; try "a web server that only waits" "$never"
 		set_up; rm pid.watchdog; try "no watchdog" "$never"
 		set_up; echo "Oops[#1]:" >kernel; try "a fault of the kernel" "$never"
 		set_up; echo variant=dev >release; try "dev" "$none"

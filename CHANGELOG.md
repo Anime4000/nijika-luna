@@ -8,6 +8,7 @@
 - The pages say when the password is still the one of the image.
 - `oem`: after a firmware update the slot is committed automatically after 60 s of operation, there is nothing to confirm. The first start is still a trial
   boot, and after a failed one the previous slot is booted. `dev` is as before. `docs/build.md`, "Variants". Tested on the PC only.
+- Fixed, `oem`: each start wrote "the laser driver is not checked" to the log, although the check of the laser is always on there.
 - **Web API by the MAC address**: the web server also listens on the IPv6 link-local address of the LAN port, with the same password. A program finds a unit
   by MNDP and reaches it with a wrong or unknown IP address. LAN port only, no SSH or Telnet there, and nothing is taken from a router advertisement. The
   switch gives the neighbour question for this address to the CPU. `docs/api.md`, "Access by the MAC address". Tested on the PC only.

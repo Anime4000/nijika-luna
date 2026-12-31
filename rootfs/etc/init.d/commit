@@ -22,7 +22,9 @@ well() {
 	web=$(pidof webd)
 	pidof watchdog >/dev/null || return 1
 	! dmesg | grep -qE 'Oops|BUG:' || return 1
-	grep -qx 'WEB=off' /etc/config/nijika/settings 2>/dev/null || { [ -n "$web" ] && [ "$web" = "$was" ]; }
+	! grep -qx 'WEB=off' /etc/config/nijika/settings 2>/dev/null || return 0
+	# Its start script has the same name and can wait for the host port
+	[ -n "$web" ] && [ "$web" = "$was" ] && netstat -tln 2>/dev/null | grep -q ':80 '
 }
 good=0 n=0
 while [ $n -lt 90 ]; do

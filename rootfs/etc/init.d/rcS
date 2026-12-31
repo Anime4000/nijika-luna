@@ -96,7 +96,9 @@ if [ -d $param ]; then
 		echo 1 >$param/"$2"
 	}
 	# Not in the image for a release: a laser that is not known stays off there
-	grep -qx 'variant=oem' /etc/nijika-release || flag BOSA_LASER_UNVERIFIED laser_unverified && log "BOSA_LASER_UNVERIFIED: the laser driver is not checked"
+	if ! grep -qx 'variant=oem' /etc/nijika-release && flag BOSA_LASER_UNVERIFIED laser_unverified; then
+		log "BOSA_LASER_UNVERIFIED: the laser driver is not checked"
+	fi
 	flag GPON_DYING_GASP dying_gasp
 	flag GPON_MCAST_DROP mcast_drop
 	# The OLT disabled this ONU before the restart: it stays dark until the OLT enables it
