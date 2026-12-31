@@ -23,6 +23,7 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #include "nijika.h"
 
@@ -582,6 +583,31 @@ static void job_json(struct out *o)
 	free(t);
 }
 
+/* null: the OLT sent none since the start */
+void olt_image_json(struct out *o)
+{
+	char *t = read_file(OLT_INFO, 512), v[32];
+	struct timespec now;
+	struct stat s;
+
+	if (!t) {
+		put(o, "null");
+		return;
+	}
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	put(o, "{");
+	put_key(o, "state", line_value(t, "state", ' ', v, sizeof(v)) ? v : NULL);
+	/* What the file says counts, also after a delete */
+	put(o, ",\"stored\":%s,", !stat(in_root(OLT_IMAGE), &s) ? "true" : "false");
+	put_key(o, "reason", line_value(t, "reason", ' ', v, sizeof(v)) && strcmp(v, "-") ? v : NULL);
+	put(o, ",");
+	put_key(o, "kind", line_value(t, "kind", ' ', v, sizeof(v)) && strcmp(v, "-") ? v : NULL);
+	put(o, ",\"size\":%lu,", line_value(t, "size", ' ', v, sizeof(v)) ? strtoul(v, NULL, 10) : 0);
+	put_key(o, "crc", line_value(t, "crc", ' ', v, sizeof(v)) ? v : NULL);
+	put(o, ",\"age\":%ld}", line_value(t, "at", ' ', v, sizeof(v)) ? (long)now.tv_sec - atol(v) : 0);
+	free(t);
+}
+
 void flash_json(struct out *o)
 {
 	static const char *const names[] = { "boot", "env", "env2", "config", "k0", "r0", "k1", "r1" };
@@ -622,6 +648,8 @@ void flash_json(struct out *o)
 	}
 	put(o, "],\"job\":");
 	job_json(o);
+	put(o, ",\"olt_image\":");
+	olt_image_json(o);
 	put(o, "}");
 }
 

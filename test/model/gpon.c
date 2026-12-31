@@ -72,6 +72,16 @@ struct kernel_param_ops {
 	int (*set)(const char *, const struct kernel_param *);
 	int (*get)(char *, const struct kernel_param *);
 };
+#define module_param(n, t, p) static const void *use_##n __attribute__((unused)) = &n
+#define UMH_WAIT_EXEC 1
+static char stored[8];		/* what the program on the flash side was told */
+static int call_usermodehelper(const char *p, char **a, char **e, int wait)
+{
+	(void)e; (void)wait;
+	CHECK(!spin && !strcmp(p, "/usr/libexec/nijika/gpon-hold"));
+	snprintf(stored, sizeof(stored), "%s", a[1]);
+	return 0;
+}
 #define module_param_cb(n, o, a, p) static const void *use_##n __attribute__((unused)) = o
 static int kstrtobool(const char *s, bool *v)
 { *v = *s == '1'; return *s == '0' || *s == '1' ? 0 : -EINVAL; }
@@ -133,6 +143,7 @@ static u32 reset_reads;
 /* PLOAM: the queue to the driver, and what it sent */
 static struct { u16 w[6]; } rx[64], tx[256];
 static u32 rx_in, rx_out, tx_n;
+static bool ploam_leaves = true;
 static u32 serial_slot[6];	/* what the MAC sends for a serial number request */
 
 /* The module: two addresses, one with pages */
@@ -236,7 +247,7 @@ static void nj_switch_write(u32 off, u32 val)
 		}
 		if (val >> 8 == 6) CHECK(serial_slot[1] != 0x5254);
 		tx_n += val >> 8 == 1;
-		r[off / 4] = val & ~0xf0u;
+		r[off / 4] = (val & ~0xf0u) | (ploam_leaves ? BIT(5) : 0);
 		break;
 	case 0x703020:
 		if (val & BIT(15)) r[off / 4] |= BIT(14);
@@ -387,7 +398,7 @@ static void compare(void)
 	r[0x705100 / 4] = 0x13;
 	logging = true;
 	nj_gpon_verb_deactivate(&fsm);
-	nj_gpon_verb_activate(&fsm);
+	nj_gpon_verb_activate(&fsm, false);
 	OLT(0xff, 1, 3, 0x20, 0, 0, 0xaa, 0xab, 0x59, 0x83, 0x20, 0, 0);
 	no_header = true;	/* the fixture leaves these writes out */
 	OLT(0xff, 0x14, 3, 0x29, 0x12);
@@ -571,7 +582,23 @@ int main(void)
 	CHECK(fsm.state == 7 && !lit() && rows_in_use() == 0);
 	pass(20000); CHECK(fsm.state == 7 && !lit());
 	OLT(0xff, 6, 1, 0, 'T', 'E', 'S', 'T', 0x12, 0x34, 0x56, 0x78);
-	CHECK(fsm.state == 2 && lit());
+	CHECK(fsm.state == 2 && lit() && !held && !stored[0]);
+
+	/* GPON_KEEP_DISABLE: the same, and a stop, a start and a reboot do not end it */
+	keep_disable = true;
+	to_o5();
+	OLT(0xff, 6, 1, 0xff, 'T', 'E', 'S', 'T', 0x12, 0x34, 0x56, 0x78);
+	run_timers();
+	CHECK(fsm.state == 7 && !lit() && held && !strcmp(stored, "1"));
+	CHECK(turn("0") == 0 && held && turn("1") == 0 && fsm.state == 7 && !lit());
+	CHECK(turn("0") == 0); power_cut(); held_saved = false;	/* as after a reboot */
+	CHECK(turn("1") == 0 && fsm.state == 7 && !lit() && rows_in_use() == 0);
+	pass(20000); CHECK(fsm.state == 7 && !lit() && held);
+	OLT(0xff, 1, 3, 0x20, 0, 0, 0xaa, 0xab, 0x59, 0x83, 0x20, 0, 0); CHECK(fsm.state == 7 && !lit());
+	OLT(0xff, 6, 1, 0, 'O', 'T', 'H', 'R', 1, 2, 3, 4); CHECK(fsm.state == 7 && held);
+	OLT(0xff, 6, 1, 0x0f); run_timers();
+	CHECK(fsm.state == 2 && lit() && !held && !strcmp(stored, "0"));
+	keep_disable = false;
 
 	/* A MAC that is not clocked is no loss of signal */
 	to_o5();
@@ -597,6 +624,38 @@ int main(void)
 	CHECK(turn("1") == 0 && lit());
 	laser_off_notify(NULL, 0, NULL);
 	CHECK(!lit());
+
+	/* Dying_Gasp: three times in O5, only when it is set, and never without an ONU-ID */
+	CHECK(turn("0") == 0 && turn("1") == 0 && fsm.state == 2);
+	before = tx_n;
+	dying_gasp = true; reboot_notify(NULL, 0, NULL);
+	CHECK(tx_n == before && !lit());
+	CHECK(serial_param_set("TEST12345678", NULL) == -EBUSY && turn("0") == 0);
+	CHECK(serial_param_set("TEST12345678", NULL) == 0 && turn("1") == 0);
+	to_o5();
+	before = tx_n;
+	dying_gasp = false; reboot_notify(NULL, 0, NULL); CHECK(tx_n == before && !lit());
+	dying_gasp = true; reboot_notify(NULL, 0, NULL);
+	CHECK(tx_n == before + 3 && sent(0, 3) && sent(2, 3) && strstr(klog, "Dying_Gasp sent 3 times"));
+	ploam_leaves = false; klog[0] = 0; before = tx_n; reboot_notify(NULL, 0, NULL);
+	CHECK(tx_n == before + 1 && strstr(klog, "Dying_Gasp sent 0 times"));
+	ploam_leaves = true; dying_gasp = false;
+
+	/* Multicast of the PON off, after the recorded start has written its value */
+	CHECK(r[0x704080 / 4] == 0x59 && turn("0") == 0);
+	power_cut(); mcast_drop = true;
+	CHECK(turn("1") == 0 && r[0x704080 / 4] == 0x58);
+	mcast_drop = false; CHECK(turn("0") == 0);
+
+	/* A laser driver that is not known, and one that does not answer: only with the setting */
+	power_cut(); laser_id = -1; sfp.page[2][0x20] = 0x55;
+	CHECK(turn("1") == -ENODEV && !lit());
+	laser_unverified = true; klog[0] = 0;
+	CHECK(turn("1") == 0 && lit() && strstr(klog, "not verified (85)") && turn("0") == 0);
+	power_cut(); laser_id = -1; sfp.silent = true;
+	CHECK(turn("1") == 0 && lit() && turn("0") == 0);
+	sfp.silent = false; laser_unverified = false; sfp.page[2][0x20] = 0x6a; laser_id = -1;
+	power_cut(); CHECK(turn("1") == 0 && lit() && laser_id == 0x6a);
 
 	/* Light but no frames after the fibre was plugged in: each way to free the receiver */
 	CHECK(turn("0") == 0 && turn("1") == 0 && fsm.state == 2 && relock_count == 0);

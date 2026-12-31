@@ -56,7 +56,7 @@ commands() {
 		tr ';|&(){}`' '\n\n\n\n\n\n\n\n' |
 		sed -nE 's/^[[:space:]]*((if|then|else|elif|do|while|until|!|exec)[[:space:]]+)*([a-z][a-z0-9_]*)([[:space:]].*|)$/\3/p' |
 		sort -u |
-		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|ask|changes|gone|guard|pon|state_seconds|vlans|settled|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up'
+		grep -vxE 'if|then|else|elif|fi|for|do|done|case|esac|in|while|until|nv|log|stop|broken|ask|changes|gone|guard|pon|state_seconds|vlans|settled|member|part|check|write|usage|dropbear|omcid|pppd|iptables|ip6tables|dhcp6c|ipv6_rules|quote|options|end_old|release|wanted|pppoe-ctl|logger|run-c|say|clock|value|router6|off|nijika|webd|because|line_up|flag'
 }
 known() {
 	miss=$(shell "for c in $(commands | tr '\n' ' '); do type \$c >/dev/null 2>&1 || echo \$c; done")
@@ -107,7 +107,7 @@ check "first mode of the host port: own file, else LAN_SDS_MODE" first_mode
 pon_settings() {
 	sed -n '/^param=.*nijika_gpon/,/^fi$/p; /^# The PON starts last/,/^fi$/p' rootfs/etc/init.d/rcS |
 		sed 's|^param=.*|param=/var/param|' >"$t/root/root/pon"
-	[ "$(grep -c 'param/' "$t/root/root/pon")" = 3 ] || { echo "not the lines of rcS"; return 1; }
+	[ "$(grep -c 'param/' "$t/root/root/pon")" = 5 ] || { echo "not the lines of rcS"; return 1; }
 	# shellcheck disable=SC2016 # the shell of the unit expands it
 	shell 'mount -t tmpfs none /var && mkdir -p /var/config/nijika; conf=/etc/config/nijika
 		log() { echo "$*" >>/var/log.txt; }
@@ -122,6 +122,14 @@ pon_settings() {
 		run; want serial OWNA00000001 "own"; want on 1 "own"
 		printf "GPON_SN=OWNA00000001\nPON=off\n" >$conf/settings; run; want on "" "off"
 		want serial OWNA00000001 "off"; grep -q "PON=off" /var/log.txt || { echo "no log"; exit 1; }
+		all="laser_unverified dying_gasp mcast_drop keep_disable held"
+		for p in $all; do want $p "" "not set"; done
+		: >$conf/gpon_held; run
+		want held "" "not set"; [ ! -e $conf/gpon_held ] || { echo "gpon_held stays without GPON_KEEP_DISABLE"; exit 1; }
+		printf "BOSA_LASER_UNVERIFIED=on\nGPON_DYING_GASP=on\nGPON_MCAST_DROP=on\nGPON_KEEP_DISABLE=on\n" >$conf/settings; run
+		for p in laser_unverified dying_gasp mcast_drop keep_disable on; do want $p 1 "set"; done; want held "" "not disabled"
+		/usr/libexec/nijika/gpon-hold 1; run; want held 1 "disabled by the OLT"
+		/usr/libexec/nijika/gpon-hold 0; run; want held "" "enabled again"
 		! grep -q "TEST\|a b" /var/log.txt || { echo "a secret is in the log"; exit 1; }'
 }
 check "PON: starts by itself, not with PON=off, with the values of the unit" pon_settings

@@ -121,7 +121,7 @@ for key, value in (('HALF_BRIDGE', 'yes'), ('PPPOE_VLAN', '0'), ('PPPOE_VLAN', '
                    ('LAN_MASK', '255.0.255.0'), ('LAN_MASK', '31'), ('LAN_MASK', '7'), ('LAN_MASK', ''  + 'x'), ('LAN_MASK', '/'),
                    ('HALF_BRIDGE_SUBNET', '203.0.113.8'), ('HALF_BRIDGE_SUBNET', '203.0.113.9/29'), ('HALF_BRIDGE_SUBNET', '203.0.113.0/31'), ('HALF_BRIDGE_SUBNET', '192.168.0.0/23'), ('HALF_BRIDGE_SUBNET', '203.0.0.0/16'),
                    ('HALF_BRIDGE_SUBNET', '192.168.1.8/29'), ('HALF_BRIDGE_SUBNET', '203.0.113.8/29 '), ('HALF_BRIDGE_LEASE', '301'), ('ONT_VENDOR', 'hwtc'), ('ONT_VENDOR', 'HWT'),
-                   ('ONT_OMCC', '200'), ('ONT_MODEL', 'a' * 21), ('ONT_LAN', '5'), ('LOID', 'a' * 25)):
+                   ('ONT_OMCC', '200'), ('ONT_MODEL', 'a' * 21), ('ONT_LAN', '5'), ('OMCI_VEIP_SLOT_ID', '1'), ('OMCI_VEIP_SLOT_ID', '128'), ('OMCI_POTS_SLOT_ID', '255'), ('OMCI_REBOOT', '1'), ('BOSA_LASER_UNVERIFIED', '1'), ('LOID', 'a' * 25)):
     before = settings()
     check(f'refused: {key}={value!r}', cli('set', key, value, code=1) is not None and settings() == before)
 with open(R + '/etc/config/nijika/settings', 'a', encoding='utf-8') as f:
@@ -359,6 +359,41 @@ check('a request in small pieces', ask('/api/status', cookie=cookie, slow=True)[
 check('no other name for this unit', ask('/api/status', cookie=cookie, head={'Host': 'evil.example'})[0] == 403)
 for name, h in (('without an origin', {'Origin': None}), ('from another origin', {'Origin': 'http://evil.example'}), ('without the mark', {'X-Nijika': None})):
     check('no change ' + name, ask('/api/settings', {'OFFLOAD': 'off'}, cookie, h)[0] == 403 and 'OFFLOAD' not in settings())
+
+# ---- the image that the OLT sent
+IMG = bytes(range(256)) * 300
+os.makedirs(R + '/var/olt', exist_ok=True)
+
+
+def olt_flash():
+    return data(ask('/api/flash', cookie=cookie))['olt_image']
+
+
+def olt_image(state, stored, kind='other'):
+    with open(R + '/var/olt/info', 'w', encoding='ascii') as x:
+        x.write(f'state {state}\nstored {stored}\nreason {"-" if stored else "memory"}\nkind {kind}\nsize {len(IMG)}\ncrc 0123abcd\nat 5\n')
+    if stored:
+        with open(R + '/var/olt/image', 'wb') as x:
+            x.write(IMG)
+
+
+check('no image of the OLT', olt_flash() is None and data(ask('/api/session', cookie=cookie))['olt_image'] is False and ask('/api/olt-image', cookie=cookie)[0] == 404)
+olt_image('complete', 1)
+i = olt_flash()
+check('image of the OLT: its state', (i['state'], i['stored'], i['reason'], i['size'], i['crc']) == ('complete', True, None, len(IMG), '0123abcd') and i['age'] > 0, i)
+check('image of the OLT: needs a session', ask('/api/olt-image')[0] == 401 and 'olt_image' not in data(ask('/api/session')))
+a = ask('/api/olt-image', cookie=cookie)
+check('image of the OLT: the download', a[0] == 200 and a[2] == IMG and f'Content-Length: {len(IMG)}' in a[1] and 'filename="olt-image-0123abcd.bin"' in a[1], a[:2])
+check('image of the OLT: again, and other pages after it', ask('/api/olt-image', cookie=cookie)[2] == IMG and ask('/')[0] == 200)
+olt_image('complete', 1, 'voip')
+check('image of the OLT: XML', 'filename="olt-image-0123abcd.xml"' in ask('/api/olt-image', cookie=cookie)[1] and olt_flash()['kind'] == 'voip')
+check('image of the OLT: delete needs our page', ask('/api/olt-image/delete', {}, cookie, {'X-Nijika': None})[0] == 403 and olt_flash()['stored'])
+check('image of the OLT: deleted', ask('/api/olt-image/delete', {}, cookie)[0] == 200 and olt_flash() is None and not os.path.exists(R + '/var/olt/image'))
+olt_image('receiving', 0)
+check('image of the OLT: no delete while it comes', ask('/api/olt-image/delete', {}, cookie)[0] == 409 and olt_flash()['state'] == 'receiving')
+olt_image('complete', 0)
+check('image of the OLT: no copy', olt_flash()['reason'] == 'memory' and not olt_flash()['stored'] and ask('/api/olt-image/delete', {}, cookie)[0] == 200)
+
 check('a change', ask('/api/settings', {'OFFLOAD': 'off', 'PPPOE_USER': '\xfc & \xf6=1'}, cookie)[0] == 200 and 'OFFLOAD=off\nPPPOE_USER=\xfc & \xf6=1\n' in settings())
 check('all or nothing', ask('/api/settings', {'OFFLOAD': 'on', 'PPPOE_VLAN': '9999'}, cookie)[0] == 400 and 'OFFLOAD=off' in settings())
 check('no key twice', ask('/api/settings', [('OFFLOAD', 'on'), ('OFFLOAD', 'off')], cookie)[0] == 400)

@@ -76,7 +76,34 @@ and does not have, for example a card in another slot, gets "success" and is not
 of the recorded session sets cards that the ONU never reported, and went on after a success.
 
 `omcid` has no alarms and no counters yet: the list of alarms is empty and each performance counter
-is 0. An image of the OLT is checked and thrown away.
+is 0.
+
+A Delete of a private entity of the vendor gets "success", and the entity is back after a MIB reset. openwrt-rtl960xc
+reports (commit bcca3365, status `owrt`) that a ZTE C610 deletes ME 250 right after the upload, takes a refusal as a failed
+configuration and does not set the ONT up again after an outage.
+
+## Image of the OLT
+
+An OLT can send a firmware to the ONT that it sees. It is for that ONT and is never written to the flash. Each step gets
+"success" as from a real ONT, and activate and commit change the MIB only.
+
+- A copy is kept in RAM, in `/var/olt`, and complete when size and CRC are right. The page Firmware Update gives it to the user. It is
+  gone after a reboot, after a delete, and when the OLT starts the next one.
+- Limits: 12 MB, and 5 MB of the RAM must stay free, so about 11 MB on an M110. Below 3 MB of free RAM while it comes, the copy is dropped.
+  The OLT gets the same answers without a copy.
+- The sections of a window count when the last one comes. A gap gets "failed", and the OLT sends the window again. The same last section
+  a second time is a lost answer and does not count twice.
+- An OLT that finds the old version again can send the image after each registration. `ONT_SWVER1` with `ONT_PRESET=custom` reports the new one.
+- Not each download is a firmware. The OLT of Unifi, a Nokia, sent an XML file of 91,731 bytes to a module with Peter-PON
+  (2026-12-31, which ONT it reported is not noted): a signed `VoIPProfile` for the ONTs G-240G-C, G-240G-E, G-240W-C, I-240G-P and others, with ringing, tones,
+  dial plan, codecs, line gain and the behaviour when the SIP server is lost. It has fields for SIP accounts, so do not publish such a file. The first bytes
+  tell the kind.
+- `src/web/voip.js` shows the SIP domain, registrar, proxy, port, codecs, user name and password of such a profile, and of another XML or text file the
+  values that look like them. In the file of Unifi the registrar route and the proxy are `dhcp`: option 120 on the VoIP VLAN gives the
+  address. The profile is signed, so it is the same for more than one subscriber, and its account is hardly that of the subscriber (not checked). Other OLTs
+  give the account by OMCI, classes 148, 150 and 153.
+- The same OLT sent nothing to an M110 as HG8240H5 in 34 hours (r142, no message of the types 19 to 23).
+- The copy is tested with messages of a test program only.
 
 ## Settings
 
@@ -92,7 +119,14 @@ In `/etc/config/nijika/settings`, read at the start of `omcid`:
 | `OMCI_OLT` | `huawei` or `other`: no detection of the OLT, for the private classes |
 | `OMCI_FWDOP` | `0x1102:0x02,0xe104:0x00`: for these instances of class 84 another forward operation in the bridge. The OLT reads its own |
 | `VLAN_PBIT` | `400:4,621:5`: the P-bit of these VLANs up, whatever the router sends and the rule of the OLT says. It also names the GEM port. For telephones and adapters that send none, as the ONT of an ISP does it. Without an entry for a VLAN: when the mapper or the filter of the OLT has a place for one P-bit only, that one. Then what a known ISP wants: with VLAN 209, 400 and 500 from the OLT the line is Unifi, and 400 gets 4 (stock settings of the SK-G7220). Else as the router sends it. The priority of the queue is no hint: the ONU has it from its own MIB. Not for the VLAN of the PPPoE session |
-| `OMCI_REBOOT` | `on`: the OLT can reboot the ONU. Else it gets "not supported" |
+| `OMCI_REBOOT` | `on`: the OLT can reboot the ONU. `ack`: it gets "success" and nothing happens, for an OLT that insists on it. Else it gets "not supported" |
+| `OLT_SW_DOWNLOAD` | `accept`, the default: see "Image of the OLT". `reject`: each step gets "not supported" |
+| `OMCI_UNI_LOCK` | `on`: while the OLT has the PPTP of the host port locked (class 11, attribute 5), its rules are out of the bridge. The link of the host port, the management and the VEIP stay. ODI OSS takes the link down instead, and with it the management. Default `off`: stored and answered only |
+| `OMCI_TCONT_ALLOC_UNSET` | what a T-CONT that the OLT never set reports as its Alloc-ID. `unassigned`, the default: 0x00FF, G.988 9.2.2. `ploam`: the next Alloc-ID of PLOAM, as the stock firmware does (status `odi`). The bridge is the same with both |
+| `OMCI_VEIP` | `on` or `off`: a VEIP, whatever the ONT has. Default `auto`: as the ONT |
+| `OMCI_VEIP_SLOT_ID` | slot of the VEIP, 2 to 254 and not 128. Default, and for 255: 6 |
+| `OMCI_POTS_SLOT_ID` | slot of the phone ports, 2 to 254 and not 128 or that of the VEIP. Default 2. No effect without phone ports |
+| `OMCI_PRIVATE_ME` | `off`: none of the private classes of the vendor |
 | `OMCI_TRACE` | `on`: all messages with their content go to `/var/log/omci.trace`, at most 512 KB in RAM. They can have passwords |
 
 `kill -USR1` of `omcid` writes the MIB to `/var/run/omcid.mib`.

@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
+#
+# Called by the GPON driver with GPON_KEEP_DISABLE=on. 1: the OLT disabled this ONU. 0: it enabled
+# it again. rcS reads the file at the next start.
+f=/etc/config/nijika/gpon_held
+if [ "$1" = 1 ]; then
+	[ -e $f ] || : >$f
+else
+	rm -f $f
+fi

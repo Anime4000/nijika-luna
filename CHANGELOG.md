@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **An image that the OLT sends is kept for the user**: a copy in RAM, with Download and Delete on the page Firmware Update. The page shows the SIP server, proxy, user name and password of a VoIP profile
+  (XML), for an ATA, and the like of another XML or text file. Nothing is written to
+  the flash. The idea is that of Peter-PON. A window that the OLT sends again no longer counts twice, which made the CRC of the image wrong.
+- System > Advanced, more settings for the compatibility with an OLT: `OLT_SW_DOWNLOAD`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`,
+  `OMCI_PRIVATE_ME`, `OMCI_POTS_SLOT_ID`, `GPON_KEEP_DISABLE`, `GPON_DYING_GASP`, `GPON_MCAST_DROP` and `BOSA_LASER_UNVERIFIED`, after the keys of
+  ODI OSS. `OMCI_REBOOT` has a third value, `ack`. The defaults change nothing. Tested on the PC only.
+- Fixed: a Delete of a private entity by the OLT was refused. A ZTE C610 takes that as a failed configuration, as openwrt-rtl960xc reports.
 - Unifi, `docs/isp/unifi.md`: 24 hours of torrent load on r142, 3.90 TB up, without a break of the PPPoE session. The ping loss of that day
   comes mostly from the router.
 - `AGENTS.md`, the development policy for people and AI agents, and `.github/CODEOWNERS`. Only the owner and the collaborators of the original repository

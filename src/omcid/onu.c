@@ -26,10 +26,13 @@ static bool olt_seen;		/* by its messages, not from the last start */
 #define OLT_FILE "/etc/config/nijika/olt"
 const struct ont *ont = onts;
 const char *proc_dir = "/proc";
-bool reboot_allowed;
+enum reboot_answer reboot_answer;
+bool image_refused, private_classes = true;
+u16 veip_id = 0x0601;
+static u16 pots_slot = 0x0200;
 
 /* Numbers of entities: slot in the high byte, port in the low one */
-enum { SLOT_LAN = 0x0100, SLOT_POTS = 0x0200, VEIP = 0x0601, ANI = 0x8001, TCONTS = 16, QUEUES = 8 };
+enum { SLOT_LAN = 0x0100, ANI = 0x8001, TCONTS = 16, QUEUES = 8 };
 
 /* The value of a key in a file of lines "key<separator>value" */
 static bool look_up(const char *file, const char *key, char separator, char *value, size_t room)
@@ -118,7 +121,11 @@ void onu_options(const char *settings)
 	char v[256], *p;
 
 	fake_ok = !(look_up(settings, "OMCI_FAKE_OK", '=', v, sizeof(v)) && !strcmp(v, "off"));
-	reboot_allowed = look_up(settings, "OMCI_REBOOT", '=', v, sizeof(v)) && !strcmp(v, "on");
+	reboot_answer = !look_up(settings, "OMCI_REBOOT", '=', v, sizeof(v)) ? REBOOT_REFUSED : !strcmp(v, "on") ? REBOOT_DONE :
+			!strcmp(v, "ack") ? REBOOT_ANSWERED : REBOOT_REFUSED;
+	image_refused = look_up(settings, "OLT_SW_DOWNLOAD", '=', v, sizeof(v)) && !strcmp(v, "reject");
+	uni_lock = look_up(settings, "OMCI_UNI_LOCK", '=', v, sizeof(v)) && !strcmp(v, "on");
+	alloc_ploam = look_up(settings, "OMCI_TCONT_ALLOC_UNSET", '=', v, sizeof(v)) && !strcmp(v, "ploam");
 	uni_port = look_up(settings, "UNI_PORT", '=', v, sizeof(v)) && v[0] >= '1' && v[0] <= '4' && !v[1] ? v[0] - '0' : 0;
 	pptp_first = look_up(settings, "UNI_FIRST", '=', v, sizeof(v)) && !strcmp(v, "pptp");
 	/* <VLAN>:<priority>, more with a comma: 400:4 */
@@ -142,7 +149,48 @@ void onu_options(const char *settings)
 	}
 }
 
+static int slot_of(const char *settings, const char *key)
+{
+	char v[8];
+	int n = look_up(settings, key, '=', v, sizeof(v)) ? atoi(v) : 0;
+
+	return n >= 2 && n <= 254 && n != 0x80 ? n : 0;
+}
+
+/* The cards, whatever ONT it is: slot 1 is the LAN, 0x80 the ANI */
+static void cards(const char *settings)
+{
+	static struct ont o;
+	int veip = slot_of(settings, "OMCI_VEIP_SLOT_ID"), pots = slot_of(settings, "OMCI_POTS_SLOT_ID");
+	char v[8];
+
+	if (look_up(settings, "OMCI_VEIP", '=', v, sizeof(v)) && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+		o = *ont;
+		o.hgu = !strcmp(v, "on");
+		ont = &o;
+	}
+	private_classes = !(look_up(settings, "OMCI_PRIVATE_ME", '=', v, sizeof(v)) && !strcmp(v, "off"));
+	veip = veip ? veip : 6;
+	if (!pots || (pots == veip && ont->hgu)) {
+		if (pots)
+			note("OMCI_POTS_SLOT_ID: slot %d is the VEIP", pots);
+		pots = veip == 2 && ont->hgu ? 3 : 2;
+	}
+	veip_id = (u16)(veip << 8 | 1);
+	pots_slot = (u16)(pots << 8);
+}
+
+static bool identity(const char *settings);
+
 bool onu_setup(const char *settings)
+{
+	bool known = identity(settings);
+
+	cards(settings);
+	return known;
+}
+
+static bool identity(const char *settings)
 {
 	const struct ont *o;
 	char v[64];
@@ -434,9 +482,9 @@ void onu_build(void)
 	/* 47: 10/100/1000BASE-T. 32: phone. 48: VEIP. 248: GPON 2488/1244 */
 	slot(1, 47, ont->lan, ont->lan * QUEUES, false);
 	if (ont->phones)
-		slot(2, 32, ont->phones, 0, false);
+		slot(pots_slot >> 8, 32, ont->phones, 0, false);
 	if (ont->hgu)
-		slot(6, 48, 1, QUEUES, false);
+		slot(veip_id >> 8, 48, 1, QUEUES, false);
 	slot(0x80, 248, 1, TCONTS * QUEUES, true);
 
 	for (i = 0; i < 2; i++) {
@@ -461,7 +509,7 @@ void onu_build(void)
 			queue(q++, id, j);
 	}
 	for (i = 1; i <= ont->phones; i++) {	/* no socket: never off hook, not registered */
-		u16 id = (u16)(SLOT_POTS | i);
+		u16 id = (u16)(pots_slot | i);
 
 		m = own(53, id);
 		mib_num(m, 10, 1);
@@ -477,17 +525,17 @@ void onu_build(void)
 		mib_num(m, 5, 0xffff);
 	}
 	if (ont->hgu) {
-		m = own(329, VEIP);
+		m = own(329, veip_id);
 		mib_num(m, 1, 1);	/* locked until the OLT opens it */
 		mib_num(m, 5, 0xffff);
-		uni(VEIP, 2);
-		m = own(340, VEIP);
+		uni(veip_id, 2);
+		m = own(340, veip_id);
 		mib_num(m, 1, 1);
 		mib_num(m, 2, 0xffff);	/* no address, no VLAN */
 		mib_num(m, 3, 0xffff);
 		own(134, 0);
 		for (j = 0; j < QUEUES; j++)
-			queue(q++, VEIP, j);
+			queue(q++, veip_id, j);
 	}
 
 	m = own(256, 0);

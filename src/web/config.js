@@ -10,14 +10,16 @@ const LABEL = { HALF_BRIDGE: 'Enable', PPPOE_VLAN: 'VLAN ID', PPPOE_USER: 'User 
   HALF_BRIDGE_LEASE: 'Lease Time', HALF_BRIDGE_RECONF: 'Use Reconfigure', OFFLOAD: 'Hardware Forwarding',
   LAN_MAC: 'UNI MAC Address', LAN_IP: 'IP Address', LAN_MASK: 'Subnet Mask', NEIGHBOR: 'Neighbor Discovery (MNDP, LLDP)', LAN_GATEWAY: 'Default Gateway', LAN_DNS: 'DNS Server', NTP: 'NTP Client', NTP_SERVER: 'NTP Server', TIMEZONE: 'Time Zone', TELNET: 'Telnet', HOST_EEPROM: 'Host-side EEPROM', HOST_MODE: 'SerDes', HOST_PAUSE: 'Flow Control (Tx)',
   ONT_VENDOR: 'Vendor ID', ONT_MODEL: 'ONU Model', ONT_SWVER1: 'Software Version 1', ONT_SWVER2: 'Software Version 2', ONT_HWVER: 'Hardware Version',
-  ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_PORT: 'UNI Port', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', OMCI_FAKE_OK: 'OMCI Fake OK', OMCI_OLT: 'OLT Type', VLAN_PBIT: 'Upstream P-bit', OMCI_FWDOP: 'Forward Operation', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password / SLID',
+  ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_PORT: 'UNI Port', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', OLT_SW_DOWNLOAD: 'Software Download', OMCI_UNI_LOCK: 'UNI Lock', OMCI_TCONT_ALLOC_UNSET: 'Unset Alloc-ID', OMCI_VEIP: 'VEIP', OMCI_VEIP_SLOT_ID: 'VEIP Slot ID', OMCI_PRIVATE_ME: 'Private ME', OMCI_POTS_SLOT_ID: 'POTS Slot ID',
+  GPON_KEEP_DISABLE: 'Keep Disable State', GPON_DYING_GASP: 'Dying Gasp', GPON_MCAST_DROP: 'Discard Multicast', BOSA_LASER_UNVERIFIED: 'Unverified BOSA Laser', OMCI_FAKE_OK: 'OMCI Fake OK', OMCI_OLT: 'OLT Type', VLAN_PBIT: 'Upstream P-bit', OMCI_FWDOP: 'Forward Operation', GPON_SN: 'GPON Serial Number', GPON_PLOAM_PASSWD: 'PLOAM Password / SLID',
   LOID: 'LOID', LOID_PASSWD: 'LOID Password' };
 /* Class and attribute of G.988 that has the value */
 const ME = { GPON_SN: 'ME 256, 3', LOID: 'ME 256, 10', LOID_PASSWD: 'ME 256, 11', ONT_VENDOR: 'ME 256, 1', ONT_MODEL: 'ME 257, 1', ONT_SWVER1: 'ME 7/0, 1', ONT_SWVER2: 'ME 7/1, 1',
   ONT_HWVER: 'ME 256, 2', ONT_OMCC: 'ME 257, 2', ONT_TRAFFIC: 'ME 256, 4', ONT_LAN: 'ME 5, 1', UNI_PORT: 'ME 11, 47', UNI_FIRST: 'ME 329, 11, 84' };
 const omcc = v => `0x${(+v).toString(16).toUpperCase()} (${v})`;
 const TRAFFIC = { 0: 'Priority Controlled', 1: 'Rate Controlled', 2: 'Rate & Priority Controlled' };
-const NAME = { HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_PORT: { auto: 'Auto', 1: 'LAN1', 2: 'LAN2', 3: 'LAN3', 4: 'LAN4' }, OMCI_OLT: { auto: 'Auto', huawei: 'Huawei', other: 'Other' }, UNI_FIRST: { veip: 'VEIP (VEIP > PPTP > ME 84)', pptp: 'PPTP (PPTP > VEIP > ME 84)' },
+const NAME = { HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_PORT: { auto: 'Auto', 1: 'LAN1', 2: 'LAN2', 3: 'LAN3', 4: 'LAN4' }, OMCI_OLT: { auto: 'Auto', huawei: 'Huawei', other: 'Other' }, OMCI_REBOOT: { off: 'Reject', on: 'Accept', ack: 'Acknowledge only' }, OLT_SW_DOWNLOAD: { accept: 'Accept and discard', reject: 'Reject' },
+  OMCI_TCONT_ALLOC_UNSET: { unassigned: 'Unassigned (0x00FF)', ploam: 'PLOAM' }, OMCI_VEIP: { auto: 'Auto' }, UNI_FIRST: { veip: 'VEIP (VEIP > PPTP > ME 84)', pptp: 'PPTP (PPTP > VEIP > ME 84)' },
   PPPOE_MTU: { 1500: '1500 (fallback 1492)', 1492: '1492' }, PPPOE_IGNORE_MAX_PAYLOAD: { off: 'Disable', ipv4: 'IPv4', both: 'IPv4 + IPv6' }, HALF_BRIDGE_LEASE: { 300: '5 min', 600: '10 min', 1800: '30 min', 3600: '1 h' }, ONT_TRAFFIC: TRAFFIC,
   ONT_LAN: { 1: '1 ETH', 2: '2 ETH', 3: '3 ETH', 4: '4 ETH' }, ONT_POTS: { 0: 'No POTS', 1: '1 POTS', 2: '2 POTS' }, ONT_VEIP: { on: 'VEIP', off: 'No VEIP' } };
 const nameOf = (key, v) => key === 'ONT_OMCC' ? omcc(v) : NAME[key]?.[v] || { on: 'Enable', off: 'Disable' }[v] || v;
@@ -258,8 +260,10 @@ function upstreamPbit(s, j) {
 
 export async function advanced(page) {
   const [{ by }, m, j] = await Promise.all([settings(), api('mib').catch(() => ({ entities: [] })), api('vlans')]);
-  page.append(...head('Advanced', 'This page is used to configure the OMCI compatibility, the upstream P-bit and the LAN discovery.'),
-    card('OMCI', field(by.OMCI_FAKE_OK), field(by.OMCI_OLT), field(by.OMCI_REBOOT)),
+  page.append(...head('Advanced', 'This page is used to configure the OMCI and GPON compatibility, the upstream P-bit and the LAN discovery.'),
+    card('OMCI', ...['OMCI_FAKE_OK', 'OMCI_OLT', 'OMCI_REBOOT', 'OLT_SW_DOWNLOAD', 'OMCI_UNI_LOCK', 'OMCI_TCONT_ALLOC_UNSET'].map(k => field(by[k]))),
+    card('OMCI Cards', field(by.OMCI_VEIP), field(by.OMCI_VEIP_SLOT_ID, { placeholder: '6' }), field(by.OMCI_PRIVATE_ME), field(by.OMCI_POTS_SLOT_ID, { placeholder: '2' })),
+    card('GPON', field(by.GPON_KEEP_DISABLE), field(by.GPON_DYING_GASP), field(by.GPON_MCAST_DROP), field(by.BOSA_LASER_UNVERIFIED)),
     upstreamPbit(by.VLAN_PBIT, j),
     forwardOperation(by.OMCI_FWDOP, new Mib(m.entities)),
     card('LAN Discovery', field(by.NEIGHBOR)), card('Remote Access', field(by.TELNET)));

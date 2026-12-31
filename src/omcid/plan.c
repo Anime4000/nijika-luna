@@ -28,7 +28,7 @@ struct filter {	/* what a port of the PON side lets through */
 	struct { int vid, pri; } tag[12];
 };
 
-bool pptp_first;
+bool pptp_first, uni_lock, alloc_ploam;
 int uni_port;
 static u16 lan;			/* PPTP that is the host port */
 u16 pppoe_vlan, scan_vlan;
@@ -258,6 +258,17 @@ static u16 alloc_id(struct me *tcont)
 			}
 	}
 	return unset < n ? ids[unset] : 0xffff;
+}
+
+void tcont_report(struct me *m, int attr, u8 *value)
+{
+	u16 id;
+
+	if (!alloc_ploam || m->class->id != 262 || attr != 1)
+		return;
+	id = alloc_id(m);
+	if (id != 0xffff)
+		put16(value, id);
 }
 
 static int queue_of(struct me *gem)
@@ -833,10 +844,16 @@ bool plan_make(struct nj_bridge *b)
 		lan = host_lan();
 	}
 	for (turn = 0; turn < 2; turn++) {
-		if ((turn == 0) == pptp_first)
-			join_uni(11, lan, 1);
-		else
-			join_uni(329, 0x0601, 11);
+		if ((turn == 0) == pptp_first) {
+			struct me *port = uni_lock ? mib_find(11, lan) : NULL;
+
+			if (!port || val(port, 5) != 1)
+				join_uni(11, lan, 1);
+			else
+				note("LAN%u is locked by the OLT, its services are off", lan & 255);
+		} else {
+			join_uni(329, veip_id, 11);
+		}
 	}
 	if (!b->rules)
 		join_filters();

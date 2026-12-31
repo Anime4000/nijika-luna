@@ -50,6 +50,7 @@ struct request {
 	size_t here;		/* of the body, that came with the head */
 };
 struct conn { int up; size_t left;	/* the image that comes in, and how much of it is not here */
+	int down; size_t rest;	/* a file that goes out in parts, and how much of it is left */
 	int fd; char in[REQUEST + 1]; size_t got; struct out out; size_t sent; long long since; };
 
 static struct conn conns[CONNS];
@@ -216,7 +217,7 @@ static void answer(struct out *o, int code, const char *type, const char *more, 
 	    "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
 	    "connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'\r\n%s\r\n",
 	    code, text, type, n, more ? more : "Cache-Control: no-store\r\n");
-	if (n)
+	if (n && p)	/* else the content comes from a file */
 		put_bytes(o, p, n);
 }
 
@@ -502,6 +503,10 @@ static void session_state(struct out *o, bool in)
 	/* Before the sign-in nobody learns that there is no password */
 	put(&j, ",\"no_password\":%s,\"confirm_seconds\":%lld}", in ? no_password() ? "true" : "false" : "null",
 	    in && trial_until > now() ? trial_until - now() : 0);
+	if (in) {
+		j.n--;		/* the last brace */
+		put(&j, ",\"olt_image\":%s}", access(in_root(OLT_IMAGE), F_OK) ? "false" : "true");
+	}
 	free(h);
 	free(r);
 	answer_json(o, 200, &j);
@@ -542,6 +547,74 @@ static bool uploading(void)
 		if (conns[i].fd >= 0 && conns[i].up > 0)
 			return true;
 	return false;
+}
+
+static long available_kb(void)
+{
+	char *t = read_file("/proc/meminfo", 4096), v[32];
+	long kb = line_value(t, "MemAvailable", ':', v, sizeof(v)) ? atol(v) : 0;
+
+	free(t);
+	return kb;
+}
+
+/* The copy of the image that the OLT sent. It can be larger than what fits in the RAM a second time */
+static void olt_image_send(struct conn *c, const struct request *r)
+{
+	char *t = read_file(OLT_INFO, 512), crc[16], kind[16] = "", more[128];
+	struct stat s;
+	int fd;
+
+	if (strcmp(r->method, "GET")) {
+		say(&c->out, 405, "method not allowed");
+	} else if (session_of(r) < 0) {
+		say(&c->out, 401, "login required");
+	} else if ((fd = open(in_root(OLT_IMAGE), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)) < 0 || fstat(fd, &s) || !s.st_size) {
+		if (fd >= 0)
+			close(fd);
+		say(&c->out, 404, "no image of the OLT");
+	} else {
+		if (!line_value(t, "crc", ' ', crc, sizeof(crc)) || strspn(crc, "0123456789abcdef") != 8 || crc[8])
+			snprintf(crc, sizeof(crc), "unknown");
+		snprintf(more, sizeof(more), "Content-Disposition: attachment; filename=\"olt-image-%s.%s\"\r\nCache-Control: no-store\r\n", crc,
+			 line_value(t, "kind", ' ', kind, sizeof(kind)) && (!strcmp(kind, "xml") || !strcmp(kind, "voip")) ? "xml" : !strcmp(kind, "text") ? "txt" : "bin");
+		answer(&c->out, 200, "application/octet-stream", more, NULL, (size_t)s.st_size);
+		c->down = fd;
+		c->rest = (size_t)s.st_size;
+	}
+	free(t);
+}
+
+/* The next part. False: all of it is out, or it cannot be read */
+static bool next_part(struct conn *c)
+{
+	static char b[16384];
+	ssize_t n;
+
+	if (c->down <= 0 || !c->rest)
+		return false;
+	n = read(c->down, b, c->rest < sizeof(b) ? c->rest : sizeof(b));
+	if (n <= 0)
+		return false;
+	c->rest -= (size_t)n;
+	c->out.n = c->sent = 0;
+	put_bytes(&c->out, b, (size_t)n);
+	return !c->out.failed;
+}
+
+static void olt_image_delete(struct out *o)
+{
+	char *t = read_file(OLT_INFO, 512), v[32];
+	bool comes = line_value(t, "state", ' ', v, sizeof(v)) && !strcmp(v, "receiving");
+
+	free(t);
+	if (comes) {
+		say(o, 409, "download by the OLT in progress");
+		return;
+	}
+	unlink(in_root(OLT_IMAGE));
+	unlink(in_root(OLT_INFO));
+	say(o, 200, NULL);
 }
 
 /* The check or the write goes on when this program ends. GET /api/flash tells how it is */
@@ -592,6 +665,8 @@ static void image_start(struct conn *c, struct request *r)
 		unlink(in_root(FIRMWARE));
 		if (statvfs(in_root("/var/tmp"), &v) || (unsigned long long)v.f_bavail * v.f_frsize < r->length + (512 << 10))
 			code = 500, no = "not enough memory";
+		else if (!root_dir[0] && available_kb() < (long)(r->length >> 10) + (3 << 10))
+			code = 500, no = access(in_root(OLT_IMAGE), F_OK) ? "not enough memory" : "not enough memory, delete the image of the OLT";
 	}
 	if (!no) {
 		c->up = open(in_root(FIRMWARE), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
@@ -701,6 +776,8 @@ static void api(struct out *o, struct request *r)
 			}
 		} else if (!strcmp(what, "reboot")) {
 			restart(o);
+		} else if (!strcmp(what, "olt-image/delete")) {
+			olt_image_delete(o);
 		} else if (!strcmp(what, "flash/write")) {
 			firmware_write(o);
 		} else if (!strcmp(what, "flash/switch")) {
@@ -864,7 +941,9 @@ static void handle(struct conn *c)
 		image_start(c, &r);
 		if (c->up > 0)
 			image_bytes(c, r.body, r.here);
-	} else if (!strncmp(r.path, "/api/", 5))
+	} else if (!strcmp(r.path, "/api/olt-image"))
+		olt_image_send(c, &r);
+	else if (!strncmp(r.path, "/api/", 5))
 		api(&c->out, &r);
 	else if (strcmp(r.method, "GET"))
 		say(&c->out, 405, "method not allowed");
@@ -877,6 +956,8 @@ static void drop(struct conn *c)
 {
 	close(c->fd);
 	free(c->out.p);
+	if (c->down > 0)
+		close(c->down);
 	if (c->up > 0) {	/* not all of the image came */
 		close(c->up);
 		unlink(in_root(FIRMWARE));
@@ -975,7 +1056,7 @@ int web_main(int argc, char **argv)
 					c->sent += (size_t)got;
 					c->since = now();
 				}
-				if ((got < 0 && errno != EAGAIN && errno != EINTR) || c->sent == c->out.n)
+				if ((got < 0 && errno != EAGAIN && errno != EINTR) || (c->sent == c->out.n && !next_part(c)))
 					drop(c);
 				continue;
 			}

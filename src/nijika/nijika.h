@@ -83,6 +83,10 @@ bool pado_parse(const unsigned char *p, size_t n, const unsigned char *uniq, cha
 
 /* ---- flash.c ---- */
 #define FIRMWARE "/var/tmp/firmware.image"
+/* The image that the OLT sent, from omcid */
+#define OLT_IMAGE "/var/olt/image"
+#define OLT_INFO "/var/olt/info"
+void olt_image_json(struct out *o);
 void flash_json(struct out *o);
 int flash_print(void);
 const char *flash_refused(void);	/* why no image can be written now. NULL: it can */

@@ -331,6 +331,7 @@ int main(int argc, char **argv)
 		return o;
 	}
 
+	image_init();
 	device = open(path, O_RDWR | O_CLOEXEC);
 	if (device < 0) {
 		note("%s: %s", path, strerror(errno));

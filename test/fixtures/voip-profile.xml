@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?><VoIPProfileSigned xmlns="http://voip.example/schema" xmlns:vp="http://voip.example/schema">
+<!-- Made up for the preview: the elements of a VoIPProfile that an OLT sent, with other values -->
+<CIGVoIPProfile><ProfileFormat>2</ProfileFormat>
+<ClientSpecific><SIPProtocolDataSet><RegistrarURI/><RegistrarRoute/><OutboundProxy>dhcp</OutboundProxy><TransportProtocol><port>5060</port></TransportProtocol><register_period>3600</register_period></SIPProtocolDataSet>
+<MediaDataSet><codec>PCMA/8000</codec><codec>PCMU/8000</codec><local-ports>50000</local-ports><enable_t38>yes</enable_t38></MediaDataSet></ClientSpecific>
+<SubscriberData><UNIID>513</UNIID><IdentityDataSet><AddressOfRecord>+15550100@ims.example</AddressOfRecord><Realm/><username>+15550100@ims.example</username><Password>123456</Password></IdentityDataSet><ServicesDataSet><DigitMap>x.T|*xx</DigitMap></ServicesDataSet></SubscriberData>
+<SubscriberData><UNIID>514</UNIID><IdentityDataSet><AddressOfRecord>@ims.example</AddressOfRecord><Realm/><username/><Password/></IdentityDataSet></SubscriberData></CIGVoIPProfile>
+<VoIPProfile><ClientSpecific><SIPProtocolDataSet><registrarUri>ims.example</registrarUri><RegistrarRoute>dhcp</RegistrarRoute><OutboundProxy>dhcp</OutboundProxy><DomainName>ims.example</DomainName><TransportProtocol><port>5060</port></TransportProtocol><register_period>3600</register_period></SIPProtocolDataSet>
+<MediaDataSet><codec>PCMA/8000</codec><codec>G729/8000</codec><local-ports>50000-50100</local-ports><enable_t38>yes</enable_t38></MediaDataSet></ClientSpecific>
+<SubscriberData><UNIID>513</UNIID><IdentityDataSet><AddressOfRecord>+15550100@ims.example</AddressOfRecord><Realm/><username>+15550100@ims.example</username><Password>123456</Password><ContactURIUser>+15550100</ContactURIUser></IdentityDataSet><ServicesDataSet><DigitMap>x.T|*xx</DigitMap></ServicesDataSet></SubscriberData></VoIPProfile>
+<VoIPProfileSignature>00000000000000000000000000000000</VoIPProfileSignature></VoIPProfileSigned>

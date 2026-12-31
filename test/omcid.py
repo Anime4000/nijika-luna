@@ -273,6 +273,27 @@ a = run([message(GET, 370, 0, b16(0x8000)), message(GET, 350, 0, b16(0x8000))], 
 check('a private class that is known, too', all(body(x)[:3] != b'\0\0\0' or body(x)[1:3] != b'\0\0' for x in a) and 'class not known' not in run.log)
 a = run([message(25, 256)], 'OMCI_REBOOT=on\n')
 check('reboot when allowed', body(a[0])[0] == 0 and 'reboot by the OLT' in run.log)
+a = run([message(25, 256), message(25, 7)], 'OMCI_REBOOT=ack\n')
+check('reboot acknowledged only', [body(x)[0] for x in a] == [0, 2] and 'reboot by the OLT' not in run.log)
+image = [message(19, 7, 1, b'\x1f' + b16(0, 31)), message(20, 7, 1), message(21, 7, 1), message(22, 7, 1), message(23, 7, 1)]
+check('OLT_SW_DOWNLOAD=reject: each step is refused', [body(x)[0] for x in run(image, 'OLT_SW_DOWNLOAD=reject\n')] == [2] * 5)
+
+# ---- cards and private classes, whatever ONT it is
+slots = lambda settings: {(c, i) for c, i in upload(settings) if c in (5, 6, 53, 141, 329, 340) or (c == 264 and i >> 8 != 1)}
+check('OMCI_VEIP=off: an HGU without VEIP', not {(329, 0x601), (340, 0x601), (5, 0x106)} & slots('OMCI_VEIP=off\n') and (53, 0x201) in slots('OMCI_VEIP=off\n'))
+check('OMCI_VEIP=on: an SFU with VEIP', {(329, 0x601), (5, 0x106)} <= slots('ONT_PRESET=eg8010gv6\nOMCI_VEIP=on\n'))
+check('OMCI_VEIP=auto is the default', slots('OMCI_VEIP=auto\n') == slots('') and (329, 0x601) in slots(''))
+s = slots('OMCI_VEIP_SLOT_ID=14\nOMCI_POTS_SLOT_ID=9\n')
+check('slots of VEIP and phones', {(329, 0xe01), (340, 0xe01), (264, 0xe01), (5, 0x10e), (6, 0x10e), (53, 0x901), (53, 0x902), (141, 0x901), (5, 0x109)} <= s and
+      not {(329, 0x601), (5, 0x106), (5, 0x102)} & s)
+check('slots that are not usable: the default', slots('OMCI_VEIP_SLOT_ID=255\n') == slots('OMCI_VEIP_SLOT_ID=128\nOMCI_POTS_SLOT_ID=1\n') == slots(''))
+s = slots('OMCI_VEIP_SLOT_ID=2\nOMCI_POTS_SLOT_ID=2\n')
+check('VEIP and phones never in one slot', {(329, 0x201), (53, 0x301)} <= s and 'is the VEIP' in run.log)
+check('OMCI_PRIVATE_ME=off: none', own_mib('OMCI_PRIVATE_ME=off\n') == set() and own_mib('') != set())
+z = 'ONT_PRESET=f670l\n'
+one = min(k for k in upload(z) if 240 <= k[0] < 256)
+a = run([message(RESET), message(DELETE, *one), message(GET, *one, b16(0x8000)), message(GET, 2, 0, b16(0x8000)), message(RESET), message(GET, *one, b16(0x8000))], z)
+check('ZTE: a private entity can be deleted, and is back after a reset', [body(x)[0] for x in a[1:3]] == [0, 5] and body(a[3])[3] == 1 and body(a[5])[0] == 0)
 
 # ---- a bridge brings its parts
 a = run([message(CREATE, 45, 1), message(CREATE, 47, 0x101, b16(1)), message(GET, 46, 1, b16(0x4000)),
@@ -318,6 +339,70 @@ check('image: active and committed in the MIB only', body(a[-1])[3:6] == b'\1\1\
       'not written' in run.log)
 a = run(steps(crc(data) ^ 1))
 check('image: wrong CRC', body(a[3])[0] == 1 and body(a[4])[3:6] == b'\0\0\0' and body(a[5])[0] == 3)
+# ---- the copy of it for the user
+def kept():
+    try:
+        with open(PROC + '/info') as f:
+            i = dict(l.split() for l in f)
+    except FileNotFoundError:
+        return None, None
+    try:
+        with open(PROC + '/image', 'rb') as f:
+            return i, f.read()
+    except FileNotFoundError:
+        return i, None
+
+
+def memory(kb):
+    with open(PROC + '/meminfo', 'w') as f:
+        f.write(f'MemTotal:       26744 kB\nMemAvailable:   {kb} kB\n')
+
+
+memory(17000)
+a = run(steps(crc(data)))
+i, copy = kept()
+check('image: a copy, exact', [body(x)[0] for x in a] == [0] * len(a) and copy == data and i['state'] == 'complete' and
+      i['stored'] == '1' and i['crc'] == f'{crc(data):08x}' and i['size'] == str(len(data)))
+check('image: only root reads the copy', os.stat(PROC + '/image').st_mode & 0o777 == 0o600 and not os.path.exists(PROC + '/part'))
+run(steps(crc(data) ^ 1))
+i, copy = kept()
+check('image: no copy of a wrong one, and the one before is gone', copy is None and i['state'] == i['reason'] == 'invalid')
+run([steps(crc(data))[0], message(RESET)])
+check('image: not complete', kept()[1] is None and kept()[0]['state'] == 'incomplete')
+run(steps(crc(data)), 'OLT_SW_DOWNLOAD=reject\n')
+check('image: rejected, nothing changes', kept()[0]['state'] == 'incomplete')
+memory(5000)
+a = run(steps(crc(data)))
+i, copy = kept()
+check('image: no memory, the OLT gets the same answers', [body(x)[0] for x in a] == [0] * len(a) and copy is None and
+      (i['state'], i['stored'], i['reason']) == ('complete', '0', 'memory'))
+memory(17000)
+# The OLT sends a window again: its last answer was lost, or a section was
+s = steps(crc(data))
+w = s[1:33]
+run([s[0], *w, *w, *s[33:]])
+check('image: a window that comes twice', kept()[1] == data)
+a = run([s[0], *w[:5], *w[6:], *w, *s[33:]])
+check('image: a window with a gap is refused and sent again', [body(x)[0] for x in a[:3]] == [0, 1, 0] and kept()[1] == data)
+run([s[0], *w[:9], *w[8:], *s[33:]])
+check('image: a section that comes twice', kept()[1] == data)
+run([s[0], *w[:20], *w, *s[33:]])
+check('image: a window that starts again', kept()[1] == data)
+big = bytes(range(251)) * 9
+run([extended(19, 7, 1, b'\2' + len(big).to_bytes(4, 'big') + b'\1' + b16(1))] + [extended(20, 7, 1, bytes([k]) + big[k * 1000:k * 1000 + 1000]) for k in range(3)] +
+    [extended(21, 7, 1, crc(big).to_bytes(4, 'big') + len(big).to_bytes(4, 'big') + b'\1' + b16(1))])
+check('image: extended format, a copy', kept()[1] == big)
+check('image: the kind of a firmware', kept()[0]['kind'] == 'other')
+plain, one = data, None
+for data, kind in ((b'<?xml version="1.0"?><VoIPProfileSigned>' + b'x' * 1200, 'voip'), (b'<?xml version="1.0"?><a/>', 'xml'), (b'<?x', 'text'), (b'server=a\r\n\tb=c', 'text'), (b'server=a\0', 'other')):
+    parts = [data[i:i + 31].ljust(31, b'\0') for i in range(0, len(data), 31)]
+    total = len(data).to_bytes(4, 'big')
+    run(steps(crc(data)))
+    check(f'image: the kind of {kind}', kept()[1] == data and kept()[0]['kind'] == kind)
+data = plain
+parts = [data[i:i + 31].ljust(31, b'\0') for i in range(0, len(data), 31)]
+total = len(data).to_bytes(4, 'big')
+os.remove(PROC + '/meminfo')
 check('image: never over the running one', body(run([message(19, 7, 0, b'\x1f' + total)])[0])[0] == 3)
 
 # ---- recorded sessions. The lab OLT asks for the private class 65530
@@ -414,6 +499,28 @@ def treat(remove, pri=15, vid=0):
 
 rules = lambda *a, **k: [l[5:] for l in bridge(service(*a, **k)) if l.startswith('rule')]
 drop = row(14, 4096, treat(3))
+
+# ---- a UNI that the OLT locks, and a VEIP in another slot
+lock = lambda v: message(SET, 11, 0x101, b16(0x0800) + bytes([v]))
+lan = service([500], uni=(2, 0x101, 1))
+count_rules = lambda b: sum(l.startswith('rule') for l in b)
+full = count_rules(bridge(lan))
+check('UNI lock: ignored by default', full > 0 and count_rules(bridge(lan + [lock(1)])) == full)
+check('UNI lock: no service, and back after an unlock', count_rules(bridge(lan + [lock(1)], 'OMCI_UNI_LOCK=on\n')) == 0 and 'locked by the OLT' in run.log and
+      count_rules(bridge(lan + [lock(1), lock(0)], 'OMCI_UNI_LOCK=on\n')) == full)
+check('UNI lock: the VEIP keeps its service', count_rules(bridge(service([500]) + [lock(1)], 'OMCI_UNI_LOCK=on\n')) == count_rules(bridge(service([500]))) > 0)
+check('the bridge finds the VEIP in its slot', bridge(service([500], uni=(10, 0xe01, 11)), 'OMCI_VEIP_SLOT_ID=14\n') == bridge(service([500])))
+
+# ---- the Alloc-ID of a T-CONT that the OLT did not set
+alloc_ids(300, 301, 302)
+ask = [message(GET, 262, 0x8000 + i, b16(0x8000)) for i in range(4)]
+ids = lambda a: [n16(body(x), 3) for x in a[-4:]]
+setting = 'OMCI_TCONT_ALLOC_UNSET=ploam\n'
+check('unset Alloc-ID: 0x00ff', ids(run(ask)) == [255] * 4)
+check('unset Alloc-ID: that of PLOAM', ids(run(ask, setting)) == [300, 301, 302, 255])
+check('unset Alloc-ID: one that the OLT set is taken', ids(run([message(SET, 262, 0x8001, b16(0x8000, 300))] + ask, setting)) == [301, 300, 302, 255])
+check('unset Alloc-ID: in an upload', [get(upload(setting), 262, 0x8000 + i)[:2] for i in (0, 3)] == [b16(300), b16(255)])
+check('unset Alloc-ID: the bridge is the same', bridge(recorded('lab'), setting) == bridge(recorded('lab')))
 r = rules([500], table=[row(10 - 2, 7, treat(1, 8, 500)), row(15, 4096, treat(3))])
 check(f'a VID is changed and changed back {r}', r[:2] == [
     'up tag yes vid 7 pri -1 set 500/-1 flow 0', 'down tag yes vid 500 pri -1 set 7/-1'])

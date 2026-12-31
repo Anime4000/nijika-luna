@@ -5,7 +5,7 @@
  *
  * me.c   the classes and their attributes       mib.c  the instances and their values
  * msg.c  the messages                           onu.c  what this ONU is and has
- * plan.c the bridge that the MIB describes
+ * plan.c the bridge that the MIB describes       image.c an image that the OLT sends
  * main.c the device, the log, the replay for tests
  */
 #ifndef OMCID_H
@@ -82,7 +82,11 @@ struct ont {		/* one line of presets/ont.tsv */
 };
 extern const struct ont onts[];
 extern const struct ont *ont;
-extern bool reboot_allowed;
+/* What a Reboot of the OLT and an image of it get */
+extern enum reboot_answer { REBOOT_REFUSED, REBOOT_DONE, REBOOT_ANSWERED } reboot_answer;
+extern bool image_refused;
+extern bool private_classes;		/* false: the ONT has none of its vendor */
+extern u16 veip_id;			/* slot and port 1 */
 bool onu_setup(const char *settings);	/* false: the settings name no known ONT */
 void onu_pppoe_vlan(const char *settings);
 void onu_build(void);			/* the entities of the ONU, after a MIB reset */
@@ -109,6 +113,9 @@ extern int vlan_mark_count;
 extern struct filter_op { u16 id; u8 op; } filter_ops[12];	/* class 84: another operation than that of the OLT */
 extern int filter_op_count;
 extern int uni_port;	/* the LAN port that is the host port, 0: the first one with a service */
+extern bool uni_lock;	/* a PPTP that the OLT locks has no service */
+extern bool alloc_ploam;	/* a T-CONT that the OLT never set reports its Alloc-ID of PLOAM */
+void tcont_report(struct me *m, int attr, u8 *value);	/* of a Get or an upload, not in the MIB */
 extern bool pptp_first;	/* of PPTP and VEIP, when both have a rule for a frame */
 bool plan_make(struct nj_bridge *b);
 void plan_print(FILE *f, const struct nj_bridge *b);
@@ -123,6 +130,13 @@ u32 crc32_be(u32 crc, const u8 *p, size_t n);
 void omci_stats(FILE *f);		/* what the OLT asked, and the classes that are not known */
 extern u32 omci_dropped;		/* wrong length, format or CRC */
 extern u32 mib_changes;			/* counts each accepted Create, Set, Delete and reset */
+
+/* ---- image.c: the image of the OLT, a copy in RAM for the user ---- */
+void image_init(void);
+void image_begin(u32 bytes);
+void image_data(const u8 *p, size_t n);
+void image_finish(bool right, u32 crc);
+void image_stop(void);
 
 /* ---- main.c ---- */
 void note(const char *format, ...) __attribute__((format(printf, 1, 2)));

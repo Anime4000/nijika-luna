@@ -199,6 +199,7 @@ async function start() {
   if (!s.signed_in) { signIn(); return; }
   frame(true);
   note('password', s.no_password && 'Root password is not set.', 'warn', el('a', { href: '#password' }, 'Set password'));
+  note('olt', s.olt_image && 'Software download received from the OLT. Not installed.', '', el('a', { href: '#firmware' }, 'Download'));
   if (s.confirm_seconds) trial(s.confirm_seconds);
   api('status').then(showState).catch(() => {});
   open();

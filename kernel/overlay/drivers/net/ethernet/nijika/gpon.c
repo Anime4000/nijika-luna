@@ -3,7 +3,8 @@
 // Written for Nijika Luna. The timers, the order of the service and the check of the laser
 // follow https://github.com/AndreZiviani/odi-oss, commit
 // 6aa8212479e2f3312003a5075f4791d95570694a, odi_gpon.c, odi_board.c, odi_ddm.c and
-// odi_gpon_ctr.c in kernel/extra/drivers/net/ethernet/odi (GPL-2.0-or-later).
+// odi_gpon_ctr.c in kernel/extra/drivers/net/ethernet/odi (GPL-2.0-or-later). The kept O7 and the
+// Dying_Gasp follow odi_gpon.c and odi_gpon_hw.c of commit a56b4e73.
 /*
  * gpon.c -- start and stop of the PON, the laser, the interrupt, the timers, and the state
  * for the userspace. Facts: docs/hw/gpon.md.
@@ -31,6 +32,7 @@
 #include <linux/spinlock.h>
 #include <linux/string.h>
 #include <linux/timer.h>
+#include <linux/umh.h>
 #include <linux/workqueue.h>
 #include <asm/mach-rtl9602c/irq.h>
 #include <asm/mach-rtl9602c/regs.h>
@@ -105,6 +107,12 @@ static u8 rei_number;
 static u32 alarms;
 static u64 state_since;
 static bool wanted;			/* the setting. on is the state. */
+/* Settings, read at a start of the PON or at a reboot */
+static bool laser_unverified, dying_gasp, keep_disable, mcast_drop;
+/* The OLT disabled this ONU and has not enabled it since. The userspace writes it before the
+ * start, and a program of it keeps it on the flash (held_saved: what that program knows).
+ */
+static bool held, held_saved;
 static u32 no_frames_since;
 static bool rx_is_off;
 static unsigned int relock_tries, relock_done, relock_count;
@@ -140,12 +148,34 @@ static u32 now_ms(void)
 	return jiffies_to_msecs(jiffies - INITIAL_JIFFIES);
 }
 
+static void save_held(void)
+{
+	static char *envp[] = { "PATH=/sbin:/bin:/usr/sbin:/usr/bin", NULL };
+	char *argv[] = { "/usr/libexec/nijika/gpon-hold", NULL, NULL };
+	unsigned long flags;
+	bool now, change;
+
+	spin_lock_irqsave(&lock, flags);
+	now = held;
+	change = held != held_saved;
+	held_saved = now;
+	spin_unlock_irqrestore(&lock, flags);
+	if (!change)
+		return;
+	argv[1] = now ? "1" : "0";
+	pr_info("nijika-gpon: %s\n", now ? "disabled by the OLT, kept until the OLT enables this ONU" :
+		"enabled by the OLT");
+	if (call_usermodehelper(argv[0], argv, envp, UMH_WAIT_EXEC))
+		pr_warn("nijika-gpon: the disabled state is not stored\n");
+}
+
 static void log_work_fn(struct work_struct *w)
 {
 	struct event e;
 	unsigned long flags;
 	unsigned int done;
 
+	save_held();
 	spin_lock_irqsave(&lock, flags);
 	done = relock_done;
 	relock_done = 0;
@@ -172,6 +202,11 @@ static void note_change(enum nj_gpon_state from, const char *cause)
 {
 	if (fsm.state == from)
 		return;
+	/* Only the OLT leads into O7, and out of it to O2. A stop leads to O1. */
+	if (fsm.state == NJ_GPON_STATE_O7 && keep_disable)
+		held = true;
+	else if (from == NJ_GPON_STATE_O7 && fsm.state == NJ_GPON_STATE_O2)
+		held = false;
 	state_stay++;
 	events[events_in++ % ARRAY_SIZE(events)] = (struct event){
 		.ms = now_ms(), .from = from, .to = fsm.state, .onu_id = fsm.onu_id,
@@ -676,6 +711,10 @@ static int prepare_module(void)
 	play(module_steps, ARRAY_SIZE(module_steps), true);
 	ret = read_laser_id();
 	laser_id = ret;
+	if (ret != LASER_ID && laser_unverified) {
+		pr_warn("nijika-gpon: laser driver not verified (%d), started by BOSA_LASER_UNVERIFIED\n", ret);
+		return 0;
+	}
 	if (ret < 0) {
 		pr_err("nijika-gpon: no answer from the laser driver (%d), PON stays off\n", ret);
 		return ret;
@@ -717,6 +756,8 @@ static int start(void)
 			goto out;
 		}
 		nj_switch_limits();
+		if (mcast_drop)
+			nj_gpon_hw_drop_multicast();
 		nj_switch_write(NJ_GPON_PONMAC_IRQ_ENABLE_OFF, MAC_IRQ_ON);
 		mac_started = true;
 		mac_starts++;
@@ -727,8 +768,9 @@ static int start(void)
 	}
 	write_serial();
 	on = true;
-	nj_gpon_verb_activate(&fsm);
-	laser_light();
+	nj_gpon_verb_activate(&fsm, held);
+	if (!held)
+		laser_light();
 	note_change(before, "start");
 	check_line();
 	set_timers();
@@ -865,6 +907,11 @@ static const struct kernel_param_ops password_ops = { .set = password_param_set 
 module_param_cb(on, &on_ops, NULL, 0644);
 module_param_cb(serial, &serial_ops, NULL, 0200);
 module_param_cb(password, &password_ops, NULL, 0200);
+module_param(laser_unverified, bool, 0600);
+module_param(dying_gasp, bool, 0600);
+module_param(keep_disable, bool, 0600);
+module_param(mcast_drop, bool, 0600);
+module_param(held, bool, 0600);
 
 /* ---- state, for root only */
 
@@ -890,6 +937,7 @@ static int show_state(struct seq_file *s, void *unused)
 		   laser_on);
 	if (laser_id >= 0)
 		seq_printf(s, "laser_driver 0x%02x\n", laser_id);
+	seq_printf(s, "held %d\n", held);
 	if (serial_set)
 		seq_printf(s, "serial %.4s%4phN\n", f.serial_number, f.serial_number + 4);
 	seq_printf(s, "password %s\n", password_set ? "set" : "none");
@@ -1011,7 +1059,37 @@ static int laser_off_notify(struct notifier_block *nb, unsigned long action, voi
 	laser_off();
 	return NOTIFY_DONE;
 }
-static struct notifier_block reboot_nb = { .notifier_call = laser_off_notify };
+
+/* Dying_Gasp (G.984.3 9.2.4.3): at least three times, each with a time to leave. Only here: one
+ * without a restart after it makes an OLT activate the ONU again, as ODI OSS reports.
+ */
+static void send_dying_gasp(void)
+{
+	struct nj_gpon_ploam msg;
+	unsigned long flags;
+	int i, ret = 0;
+
+	for (i = 0; !ret && i < 3; i++) {
+		spin_lock_irqsave(&lock, flags);
+		ret = -ENOTCONN;
+		if (on && (fsm.state == NJ_GPON_STATE_O4 || fsm.state == NJ_GPON_STATE_O5)) {
+			nj_gpon_encode_dying_gasp(fsm.onu_id, &msg);
+			ret = nj_gpon_hw_push_us_ploam(&msg);
+		}
+		spin_unlock_irqrestore(&lock, flags);
+		if (!ret)
+			ret = nj_gpon_hw_us_ploam_left(50000);
+	}
+	pr_info("nijika-gpon: Dying_Gasp sent %d times\n", ret ? i - 1 : i);
+}
+
+static int reboot_notify(struct notifier_block *nb, unsigned long action, void *data)
+{
+	if (dying_gasp)
+		send_dying_gasp();
+	return laser_off_notify(nb, action, data);
+}
+static struct notifier_block reboot_nb = { .notifier_call = reboot_notify };
 static struct notifier_block panic_nb = { .notifier_call = laser_off_notify };
 
 static int __init gpon_init(void)

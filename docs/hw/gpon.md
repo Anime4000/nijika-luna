@@ -22,14 +22,16 @@ A PON is shared. A laser that lights outside its time slot stops all ONUs of the
 - The laser is switched on only when the laser driver chip is known: ID 0x6a, a GN25L95 that
   loads its calibration by itself. With another ID, or with no answer, the laser stays off and
   the MAC is not started.
+  `BOSA_LASER_UNVERIFIED=on` leaves this check out. It is for a test on a PON without other ONUs.
 - An HSGQ stick had this ID with the earlier firmware of the user (rtl9601-nijika-luna, README,
   2026-11-13). There was no fibre then: neither light nor O5 were checked.
 - The module has pages with the calibration of the laser. Write nothing to the module except the
   page select, byte 127 of address 0x51.
 - A row that stays in the table of Alloc-IDs after a deactivation can answer a grant that
   belongs to another ONU. Remove all rows when the ONU-ID is lost.
-- In state O7 the laser line goes to off. G.984.3 wants O7 to last over a restart. This firmware
-  does not keep it yet: after a restart the OLT has to send the message again.
+- In state O7 the laser line goes to off. G.984.3 wants O7 to last over a restart. `GPON_KEEP_DISABLE=on` does it: the file
+  `/etc/config/nijika/gpon_held` is there from the disable of the OLT to its enable, and a start with it goes to O7
+  without light. Default off: after a restart the OLT has to send the message again.
 - The PON starts at the end of the boot. `PON=off` in the settings keeps it off. A stop, a reboot and a
   panic switch the laser off.
 
@@ -424,8 +426,19 @@ The same M110 and lab OLT, image `37e18a0`, 2026-12-26. Dark for 5 to 17 s each 
 | `/proc/nijika_pon_counters` | sums of the counters |
 | `/proc/nijika_pon_ploam` | the last 64 messages. The same one again in the same stay in a state is counted. The key and the password are not shown |
 
-Keys in `/etc/config/nijika/settings`: `PON` (`on`, default off), `GPON_SN`, `GPON_PLOAM_PASSWD`.
-Without the last two, the values of the stock firmware on the unit are used. The files in `/proc`
+Keys in `/etc/config/nijika/settings`: `PON` (`on`, default off), `GPON_SN`, `GPON_PLOAM_PASSWD`, and for a start of the unit
+with `on`, all off by default:
+
+| Key | Parameter | Meaning |
+|---|---|---|
+| `BOSA_LASER_UNVERIFIED` | `laser_unverified` | the laser goes on with a laser driver other than the GN25L95, or with none that answers |
+| `GPON_KEEP_DISABLE` | `keep_disable`, `held` | O7 lasts over a restart |
+| `GPON_DYING_GASP` | `dying_gasp` | Dying_Gasp (G.984.3 9.2.4.3) three times before a reboot, in O4 and O5. Not at a power cut |
+| `GPON_MCAST_DROP` | `mcast_drop` | bit 0 of 0x704080 to 0 (status `odi`): the filter passes only listed groups, and its table is empty. Unicast and broadcast have bits of their own |
+
+Tested with the register model only, not on a unit.
+
+Without `GPON_SN` and `GPON_PLOAM_PASSWD` the values of the stock firmware on the unit are used. The files in `/proc`
 are for root only: the state has the serial number, and so has one message of the list.
 
 ## Open, to check on a unit

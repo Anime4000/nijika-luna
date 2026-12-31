@@ -135,7 +135,7 @@ struct class *class_next(const struct class *c)
 	size_t i = c ? (size_t)(c - classes) + 1 : 0;
 
 	for (; i < CLASSES; i++)
-		if (!classes[i].vendor || !strcmp(classes[i].vendor, ont->vendor))
+		if (!classes[i].vendor || (private_classes && !strcmp(classes[i].vendor, ont->vendor)))
 			return &classes[i];
 	return NULL;
 }

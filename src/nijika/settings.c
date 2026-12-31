@@ -77,7 +77,24 @@ const struct setting settings[] = {
 	{ "OMCI_OLT", 'c', "auto|huawei|other", 0, 0, COST_REBOOT, "OLT vendor. Huawei: report Huawei private ME" },
 	{ "VLAN_PBIT", 'b', "", 0, 0, COST_SERVICE, "Upstream P-bit per VLAN, VLAN:P-bit, comma separated, max. 8. Not listed: automatic" },
 	{ "OMCI_FWDOP", 'f', "", 0, 0, COST_SERVICE, "Override of the ME 84 forward operation in the bridge" },
-	{ "OMCI_REBOOT", 'c', "off|on", 0, 0, COST_NONE, "Accept reboot request from the OLT" },
+	{ "OMCI_REBOOT", 'c', "off|on|ack", 0, 0, COST_NONE, "Reboot request from the OLT. Acknowledge only: reply OK without a reboot" },
+	{ "OLT_SW_DOWNLOAD", 'c', "accept|reject", 0, 0, COST_NONE,
+	  "Software download from the OLT. Accept: reply OK, the image is discarded. The flash is never written" },
+	{ "OMCI_UNI_LOCK", 'c', "off|on", 0, 0, COST_SERVICE,
+	  "Stop the services of the PPTP UNI while it is locked by the OLT (ME 11). LAN link and management stay up" },
+	{ "OMCI_TCONT_ALLOC_UNSET", 'c', "unassigned|ploam", 0, 0, COST_NONE,
+	  "Alloc-ID reported for a T-CONT not set by the OLT (ME 262). Unassigned: 0x00FF, G.988. PLOAM: Alloc-ID assigned by PLOAM" },
+	{ "OMCI_VEIP", 'c', "auto|on|off", 0, 0, COST_REBOOT, "Report a VEIP. Auto: as in ONT Identity" },
+	{ "OMCI_VEIP_SLOT_ID", 'n', "", 2, 255, COST_REBOOT, "2-254, not 128. Empty or 255: slot 6" },
+	{ "OMCI_PRIVATE_ME", 'c', "on|off", 0, 0, COST_REBOOT, "Report the private ME of the ONT vendor" },
+	{ "OMCI_POTS_SLOT_ID", 'n', "", 2, 254, COST_REBOOT, "2-254, not 128. Empty: slot 2. Used if the ONT reports POTS ports" },
+	{ "GPON_KEEP_DISABLE", 'c', "off|on", 0, 0, COST_REBOOT,
+	  "Keep ONU state O7 after a reboot, until the OLT enables the ONU (G.984.3). To leave O7 without the OLT: disable and reboot" },
+	{ "GPON_DYING_GASP", 'c', "off|on", 0, 0, COST_REBOOT, "Send Dying_Gasp to the OLT before a reboot. Not sent on power loss" },
+	{ "GPON_MCAST_DROP", 'c', "off|on", 0, 0, COST_REBOOT,
+	  "Discard all downstream multicast (IPv4, IPv6), IPTV included. Broadcast is forwarded" },
+	{ "BOSA_LASER_UNVERIFIED", 'c', "off|on", 0, 0, COST_REBOOT,
+	  "Enable the laser if the laser driver is not a GN25L95. WARNING: a laser that is not calibrated can interrupt all ONUs of the PON port" },
 	{ "GPON_SN", 'g', "", 12, 12, COST_REBOOT,
 	  "4 letters and 8 hex digits. Empty: factory value" },
 	{ "GPON_PLOAM_PASSWD", 't', "", 1, 20, COST_REBOOT,
@@ -394,6 +411,8 @@ const char *setting_error(const struct setting *s, const char *v)
 	case 'n':
 		if (n > 6 || strspn(v, "0123456789") != n || (n > 1 && v[0] == '0'))
 			return "invalid number";
+		if (strstr(s->key, "_SLOT_ID") && atoi(v) == 128)
+			return "slot 128 is the ANI";
 		return atoi(v) < s->low || atoi(v) > s->high ? "out of range" : NULL;
 	case 'm':
 		/* Not a group address, and not all zero */

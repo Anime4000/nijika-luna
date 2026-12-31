@@ -39,13 +39,16 @@ static struct { u16 class, id, mask; size_t len; u8 data[8192]; } table;
 static struct { u8 req[OMCI_MAX], rsp[OMCI_MAX]; size_t req_len, rsp_len; } last[4];
 static unsigned int last_at;
 
-/* An image of the OLT: checked and thrown away. It never gets near the flash. */
+/* An image of the OLT: checked, and kept in RAM by image.c. It never gets near the flash. The sections of
+ * a window count when the last one of them, which wants an answer, comes: the OLT sends the whole window
+ * again when one is missing or the answer is lost.
+ */
 static struct {
-	bool on;
+	bool on, gap;
 	u16 id;
 	u32 size, got, crc;
-	u8 window, tail[31];
-	unsigned int sections;
+	u8 window, next, data[32 * EXT_LEN], end[OMCI_MAX];
+	size_t held, end_len;
 } image;
 
 u32 crc32_be(u32 crc, const u8 *p, size_t n)
@@ -162,6 +165,7 @@ static void upload(bool ext)
 				mask = 0;
 			}
 			memcpy(values + n, mib_val(m, a), c->size[a]);
+			tcont_report(m, a, values + n);
 			n += c->size[a];
 			mask |= ATTR_BIT(a);
 		}
@@ -203,6 +207,7 @@ static void do_get(struct me *m, struct call *k)
 			failed |= ATTR_BIT(a);	/* no room: the OLT asks again for these */
 		} else {
 			memcpy(values + n, mib_val(m, a), c->size[a]);
+			tcont_report(m, a, values + n);
 			n += c->size[a];
 			got |= ATTR_BIT(a);
 		}
@@ -359,7 +364,48 @@ static size_t do_test(const u8 *msg, u8 *out, u8 *r)
 	return OMCI_LEN;
 }
 
-static void do_image(int type, u16 id, struct call *k)
+static u8 do_section(const u8 *msg, size_t len, const u8 *in, size_t n)
+{
+	bool end = msg[2] & WANT_ANSWER;
+	u8 number = in[0];
+
+	/* The last answer was lost: this window is in already */
+	if (end && len == image.end_len && !memcmp(msg, image.end, len)) {
+		image.held = 0;
+		image.gap = false;
+		image.next = (u8)(number + 1);
+		return OK;
+	}
+	if (!number) {
+		image.held = 0;
+		image.next = 0;
+		image.gap = false;
+	}
+	if (number > image.next || (number == image.next && image.held + n > sizeof(image.data))) {
+		image.gap = true;
+	} else if (number == image.next && !image.gap) {
+		memcpy(image.data + image.held, in + 1, n);
+		image.held += n;
+		image.next++;
+	}
+	if (!end)
+		return OK;
+	n = image.held < image.size - image.got ? image.held : image.size - image.got;	/* the last one is filled up */
+	image.held = 0;
+	if (image.gap) {
+		image.next = 0;
+		image.gap = false;
+		return FAILED;
+	}
+	image.crc = crc32_be(image.crc, image.data, n);
+	image.got += (u32)n;
+	image_data(image.data, n);
+	memcpy(image.end, msg, len);
+	image.end_len = len;
+	return OK;
+}
+
+static void do_image(const u8 *msg, size_t len, int type, u16 id, struct call *k)
 {
 	struct me *m = mib_find(7, id), *other;
 	const u8 *in = k->in;
@@ -389,7 +435,12 @@ static void do_image(int type, u16 id, struct call *k)
 			out[0] = BAD_PARAMETER;
 			return;
 		}
+		if (image.on)
+			image_stop();
 		image.on = true;
+		image.gap = false;
+		image.next = 0;
+		image.held = image.end_len = 0;
 		image.id = id;
 		image.size = get32(in + 1);
 		image.got = 0;
@@ -397,16 +448,14 @@ static void do_image(int type, u16 id, struct call *k)
 		image.window = in[0] > 31 ? 31 : in[0];
 		out[1] = image.window;
 		mib_num(m, 4, 0);
-		note("image of the OLT: %u bytes. It is checked and not written", image.size);
+		image_begin(image.size);
 		break;
-	case SW_SECTION:	/* number, data. In the baseline format the last one is filled up */
+	case SW_SECTION:	/* number, data */
 		if (!image.on || image.id != id) {
 			out[0] = FAILED;
 			break;
 		}
-		n = image.size - image.got < part ? image.size - image.got : part;
-		image.crc = crc32_be(image.crc, in + 1, n);
-		image.got += n;
+		out[0] = do_section(msg, len, in, part);
 		out[1] = in[0];
 		break;
 	case SW_END:	/* CRC, size */
@@ -421,7 +470,9 @@ static void do_image(int type, u16 id, struct call *k)
 			     image.size);
 		} else {
 			mib_num(m, 4, 1);
+			note("image of the OLT: complete, not written to the flash");
 		}
+		image_finish(!out[0], ~image.crc);
 		image.on = false;
 		break;
 	case SW_ACTIVATE:
@@ -596,6 +647,8 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 		onu_build();
 		records_drop();
 		table.mask = 0;
+		if (image.on)
+			image_stop();
 		image.on = false;
 		memset(last, 0, sizeof(last));
 		mib_changes++;
@@ -630,7 +683,10 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 			do_create(c, id, &k);
 		break;
 	case DELETE:
-		if (m && c->by != BY_OLT) {
+		/* A ZTE OLT deletes private entities that it found in the upload, and takes a refusal as a failed
+		 * configuration (openwrt-rtl960xc, commit bcca3365). They are back after a reset.
+		 */
+		if (m && c->by != BY_OLT && !c->vendor) {
 			out[0] = NOT_SUPPORTED;
 		} else if (m) {
 			mib_delete(m);
@@ -666,16 +722,16 @@ void omci_input(const u8 *msg, size_t len, send_fn *send)
 			tested = do_test(msg, out, result);
 		break;
 	case SW_START: case SW_SECTION: case SW_END: case SW_ACTIVATE: case SW_COMMIT:
-		if (c && c->id == 7)
-			do_image(type, id, &k);
+		if (c && c->id == 7 && !image_refused)
+			do_image(msg, len, type, id, &k);
 		else
 			out[0] = NOT_SUPPORTED;
 		break;
 	case TIME:	/* second byte: 0 is success too */
 		break;
 	case REBOOT:
-		reboot = c && c->id == 256 && reboot_allowed;
-		out[0] = reboot ? OK : NOT_SUPPORTED;
+		reboot = c && c->id == 256 && reboot_answer == REBOOT_DONE;
+		out[0] = c && c->id == 256 && reboot_answer != REBOOT_REFUSED ? OK : NOT_SUPPORTED;
 		break;
 	default:
 		out[0] = NOT_SUPPORTED;

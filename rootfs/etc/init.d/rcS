@@ -18,6 +18,9 @@ mount -t tmpfs -o size=8m,mode=755 tmpfs /var
 mkdir -p /var/tmp /var/run/pppd /var/log /var/etc /var/config
 mkdir -m 700 /var/ppp	# accounts, never on the flash
 chmod 1777 /var/tmp
+# An image that the OLT sends to its ONT, for the user. It takes RAM only while there is one
+mkdir -m 700 /var/olt
+mount -t tmpfs -o size=12m,mode=700,nosuid,nodev,noexec tmpfs /var/olt
 
 # The settings, on a partition that the stock firmware uses too. All files of this
 # firmware are in the directory nijika. Without the partition they are in RAM.
@@ -88,6 +91,22 @@ if [ -d $param ]; then
 	[ -z "$v" ] || echo "$v" 2>/dev/null >$param/serial || log "GPON_SN is not usable"
 	v=$(value GPON_PLOAM_PASSWD lastgood.xml)
 	[ -z "$v" ] || echo "$v" 2>/dev/null >$param/password || log "GPON_PLOAM_PASSWD is not usable"
+	flag() { # flag <key> <parameter>
+		grep -qx "$1=on" $conf/settings 2>/dev/null || return 1
+		echo 1 >$param/"$2"
+	}
+	flag BOSA_LASER_UNVERIFIED laser_unverified && log "BOSA_LASER_UNVERIFIED: the laser driver is not checked"
+	flag GPON_DYING_GASP dying_gasp
+	flag GPON_MCAST_DROP mcast_drop
+	# The OLT disabled this ONU before the restart: it stays dark until the OLT enables it
+	if flag GPON_KEEP_DISABLE keep_disable; then
+		if [ -e $conf/gpon_held ]; then
+			echo 1 >$param/held
+			log "GPON_KEEP_DISABLE: disabled by the OLT, the laser stays off"
+		fi
+	else
+		rm -f $conf/gpon_held
+	fi
 fi
 
 # The host port gets the MAC address of the unit, or LAN_MAC, and the management address. A kernel

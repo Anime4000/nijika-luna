@@ -5,6 +5,7 @@
 # ./build.sh preview: the MIPS webd of the image under qemu, with recorded data, on
 # http://127.0.0.1:8080 (PORT=). No password, and nothing is started or scanned. Ctrl-C ends it.
 # BRIDGE=1: Half-Bridge disabled. NO_FIBRE=1: ONU state O1. SESSION=lab: the lab OLT, no VLAN.
+# OLT_FILE=<file>: a file that the OLT sent, for example test/fixtures/voip-profile.xml
 set -e
 cd "$(dirname "$0")/.."
 port=${PORT:-8080}
@@ -19,6 +20,13 @@ sh test/web_root.sh "$t" "${SESSION:-unifi}" qemu-mips-static build/omcid.elf
 	printf 'on 1\nstate O1\nstate_seconds 62\nlos 1\n' >"$t/proc/nijika_pon"
 	printf 'temperature_mc 41000\nsupply_uv 3248300\nbias_ua 0\ntx_nw 0\nrx_nw 0\n' >"$t/proc/nijika_optics"
 	rm -f "$t"/var/run/omcid.* "$t"/var/run/halfbridge/* "$t"/var/run/nijika/*
+}
+[ -z "${OLT_FILE:-}" ] || {
+	mkdir -p "$t/var/olt"
+	cp "$OLT_FILE" "$t/var/olt/image"
+	kind=other
+	if grep -q '<VoIPProfile' "$OLT_FILE"; then kind=voip; elif head -c 5 "$OLT_FILE" | grep -q '<?xml'; then kind=xml; elif LC_ALL=C grep -Iq . "$OLT_FILE"; then kind=text; fi
+	printf 'state complete\nstored 1\nreason -\nkind %s\nsize %s\ncrc 1234abcd\nat %s\n' "$kind" "$(wc -c <"$OLT_FILE")" "$(($(cut -d. -f1 /proc/uptime) - 200))" >"$t/var/olt/info"
 }
 # The counters go on, as on a running unit: made up, about 160 Mbit/s for this ONU and 9 percent of
 # the PON

@@ -19,8 +19,8 @@
 
 const struct nj_gpon_fsm_ops *nj_gpon_hw_ops(void);
 void nj_gpon_hw_reset(void);
-/* O1, then O2. The line sample corrects it when there is no light. */
-void nj_gpon_verb_activate(struct nj_gpon_fsm *fsm);
+/* O1, then O2. The line sample corrects it when there is no light. held: O7, and only the OLT ends it */
+void nj_gpon_verb_activate(struct nj_gpon_fsm *fsm, bool held);
 /* Straight to O1, all rows cleared */
 void nj_gpon_verb_deactivate(struct nj_gpon_fsm *fsm);
 
@@ -52,6 +52,11 @@ void nj_gpon_hw_eqd_rewrite(uint32_t eqd_bits);
 void nj_gpon_hw_note_ber_interval(uint32_t interval_frames);
 uint32_t nj_gpon_hw_get_ber_interval_frames(void);
 void nj_gpon_hw_send_us_ploam(const struct nj_gpon_ploam *msg);
+/* The same with a result, -EBUSY: the queue is full. And the wait until the queue is empty, without the lock */
+int nj_gpon_hw_push_us_ploam(const struct nj_gpon_ploam *msg);
+int nj_gpon_hw_us_ploam_left(unsigned int wait_us);
+/* All multicast of the PON is dropped. Unicast and broadcast pass */
+void nj_gpon_hw_drop_multicast(void);
 /* Bytes of type 3 preamble before and after ranging (G.984.3 9.2.3.20) */
 void nj_gpon_hw_ext_burst_length(uint8_t pre_ranged_preamble_bytes,
 				 uint8_t post_o5_preamble_bytes);

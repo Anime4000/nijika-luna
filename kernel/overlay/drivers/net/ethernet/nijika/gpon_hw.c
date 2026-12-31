@@ -799,7 +799,7 @@ int nj_gpon_hw_alloc_id_assign(uint16_t alloc_id)
  * O2, the key in use to 0, the interrupts of the framers bit by bit. The first activation
  * plays a recorded table before it (gpon.c).
  */
-void nj_gpon_verb_activate(struct nj_gpon_fsm *fsm)
+void nj_gpon_verb_activate(struct nj_gpon_fsm *fsm, bool held)
 {
 	static const unsigned int ds_mask_bits[] = { 10U, 9U, 8U, 3U, 2U, 1U, 0U };
 	static const unsigned int us_mask_bits[] = { 2U, 7U, 5U };
@@ -807,7 +807,13 @@ void nj_gpon_verb_activate(struct nj_gpon_fsm *fsm)
 	uint32_t reg;
 
 	nj_gpon_fsm_handle_event(fsm, &nj_gpon_hw_ops_table, NULL, NJ_GPON_EVENT_ACTIVATE, NULL);
-	nj_gpon_fsm_handle_event(fsm, &nj_gpon_hw_ops_table, NULL, NJ_GPON_EVENT_LOS_CLEAR, NULL);
+	if (held) {
+		/* The interrupts below still go on, so the message of the OLT that ends it is heard. */
+		hw_set_state(NULL, NJ_GPON_STATE_O7);
+		fsm->state = NJ_GPON_STATE_O7;
+	} else {
+		nj_gpon_fsm_handle_event(fsm, &nj_gpon_hw_ops_table, NULL, NJ_GPON_EVENT_LOS_CLEAR, NULL);
+	}
 
 	{
 		uint8_t zero_key[16];
@@ -977,6 +983,27 @@ uint32_t nj_gpon_hw_get_ber_interval_frames(void)
 void nj_gpon_hw_send_us_ploam(const struct nj_gpon_ploam *msg)
 {
 	hw_send_us_ploam(NULL, msg);
+}
+
+int nj_gpon_hw_push_us_ploam(const struct nj_gpon_ploam *msg)
+{
+	return hw_push_us_ploam(msg);
+}
+
+/* One message leaves with each grant for PLOAM that the OLT gives. */
+int nj_gpon_hw_us_ploam_left(unsigned int wait_us)
+{
+	return nj_switch_wait(NJ_GPON_USF_PLOAM_TX_CTL_OFF, NJ_GPON_USF_PLOAM_TX_CTL_URGENT_EMPTY,
+			      NJ_GPON_USF_PLOAM_TX_CTL_URGENT_EMPTY, 100, wait_us, NULL);
+}
+
+/* Bit 0 of the filter: its table, which is empty, has the groups to drop. Without the bit it has
+ * the groups to pass. The recorded start sets it.
+ */
+#define DS_MULTICAST_FILTER	0x704080
+void nj_gpon_hw_drop_multicast(void)
+{
+	nj_switch_update(DS_MULTICAST_FILTER, BIT(0), 0);
 }
 
 /* Extended_Burst_Length (G.984.3 clause 9.2.3.20) content: the type 3
