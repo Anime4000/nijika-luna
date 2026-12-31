@@ -7,7 +7,7 @@ import { time } from './status.js';
 
 const LABEL = { HALF_BRIDGE: 'Enable', PPPOE_VLAN: 'VLAN ID', PPPOE_USER: 'User Name', PPPOE_PASSWORD: 'Password', PPPOE_MTU: 'MTU', PPPOE_IGNORE_MAX_PAYLOAD: 'Ignore PPP-Max-Payload',
   PPPOE_PADT: 'PADT Before Connect', HALF_BRIDGE_IPV6: 'IPv6 Prefix Delegation', HALF_BRIDGE_DNS: 'DNS Server', HALF_BRIDGE_SUBNET: 'Routed IPv4 Prefix',
-  HALF_BRIDGE_LEASE: 'Lease Time', HALF_BRIDGE_RECONF: 'Use Reconfigure', OFFLOAD: 'Hardware Forwarding',
+  HALF_BRIDGE_DHCP_MTU: 'DHCP Option 26 (MTU)', HALF_BRIDGE_LEASE: 'Lease Time', HALF_BRIDGE_RECONF: 'Use Reconfigure', OFFLOAD: 'Hardware Forwarding',
   LAN_MAC: 'UNI MAC Address', LAN_IP: 'IP Address', LAN_MASK: 'Subnet Mask', NEIGHBOR: 'Neighbor Discovery (MNDP, LLDP)', LAN_GATEWAY: 'Default Gateway', LAN_DNS: 'DNS Server', NTP: 'NTP Client', NTP_SERVER: 'NTP Server', TIMEZONE: 'Time Zone', TELNET: 'Telnet', HOST_EEPROM: 'Host-side EEPROM', HOST_MODE: 'SerDes', HOST_PAUSE: 'Flow Control (Tx)',
   ONT_VENDOR: 'Vendor ID', ONT_MODEL: 'ONU Model', ONT_SWVER1: 'Software Version 1', ONT_SWVER2: 'Software Version 2', ONT_HWVER: 'Hardware Version',
   ONT_OMCC: 'OMCC Version', ONT_TRAFFIC: 'Traffic Management', UNI_PORT: 'UNI Port', UNI_FIRST: 'UNI Precedence', OMCI_REBOOT: 'OMCI Reboot', OLT_SW_DOWNLOAD: 'Software Download', OMCI_UNI_LOCK: 'UNI Lock', OMCI_TCONT_ALLOC_UNSET: 'Unset Alloc-ID', OMCI_VEIP: 'VEIP', OMCI_VEIP_SLOT_ID: 'VEIP Slot ID', OMCI_PRIVATE_ME: 'Private ME', OMCI_POTS_SLOT_ID: 'POTS Slot ID',
@@ -18,7 +18,7 @@ const ME = { GPON_SN: 'ME 256, 3', LOID: 'ME 256, 10', LOID_PASSWD: 'ME 256, 11'
   ONT_HWVER: 'ME 256, 2', ONT_OMCC: 'ME 257, 2', ONT_TRAFFIC: 'ME 256, 4', ONT_LAN: 'ME 5, 1', UNI_PORT: 'ME 11, 47', UNI_FIRST: 'ME 329, 11, 84' };
 const omcc = v => `0x${(+v).toString(16).toUpperCase()} (${v})`;
 const TRAFFIC = { 0: 'Priority Controlled', 1: 'Rate Controlled', 2: 'Rate & Priority Controlled' };
-const NAME = { HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_PORT: { auto: 'Auto', 1: 'LAN1', 2: 'LAN2', 3: 'LAN3', 4: 'LAN4' }, OMCI_OLT: { auto: 'Auto', huawei: 'Huawei', other: 'Other' }, OMCI_REBOOT: { off: 'Reject', on: 'Accept', ack: 'Acknowledge only' }, OLT_SW_DOWNLOAD: { accept: 'Accept, keep a copy in RAM', reject: 'Reject' },
+const NAME = { HALF_BRIDGE: { on: 'Yes', off: 'No' }, HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_PORT: { auto: 'Auto', 1: 'LAN1', 2: 'LAN2', 3: 'LAN3', 4: 'LAN4' }, OMCI_OLT: { auto: 'Auto', huawei: 'Huawei', other: 'Other' }, OMCI_REBOOT: { off: 'Reject', on: 'Accept', ack: 'Acknowledge only' }, OLT_SW_DOWNLOAD: { accept: 'Accept, keep a copy in RAM', reject: 'Reject' },
   OMCI_TCONT_ALLOC_UNSET: { unassigned: 'Unassigned (0x00FF)', ploam: 'PLOAM' }, OMCI_VEIP: { auto: 'Auto' }, UNI_FIRST: { veip: 'VEIP (VEIP > PPTP > ME 84)', pptp: 'PPTP (PPTP > VEIP > ME 84)' },
   PPPOE_MTU: { 1500: '1500 (fallback 1492)', 1492: '1492' }, PPPOE_IGNORE_MAX_PAYLOAD: { off: 'Disable', ipv4: 'IPv4', both: 'IPv4 + IPv6' }, HALF_BRIDGE_LEASE: { 300: '5 min', 600: '10 min', 1800: '30 min', 3600: '1 h' }, ONT_TRAFFIC: TRAFFIC,
   ONT_LAN: { 1: '1 ETH', 2: '2 ETH', 3: '3 ETH', 4: '4 ETH' }, ONT_POTS: { 0: 'No POTS', 1: '1 POTS', 2: '2 POTS' }, ONT_VEIP: { on: 'VEIP', off: 'No VEIP' } };
@@ -56,7 +56,7 @@ export async function halfBridge(page) {
   const all = (...keys) => keys.map(k => field(by[k], k === 'PPPOE_VLAN' ? { after: tags } : k === 'HALF_BRIDGE_SUBNET' ? { placeholder: 'A.B.C.D/29' } : {}));
   page.append(...head('PPPoE Half-Bridge', 'This page is used to configure the PPPoE Half-Bridge. The device terminates PPPoE and assigns the WAN IP address to the router by DHCP.'),
     card('PPPoE Settings', all('HALF_BRIDGE', 'PPPOE_VLAN', 'PPPOE_USER', 'PPPOE_PASSWORD', 'PPPOE_MTU', 'PPPOE_IGNORE_MAX_PAYLOAD', 'PPPOE_PADT')),
-    card('Router Settings', all('HALF_BRIDGE_SUBNET', 'HALF_BRIDGE_LEASE', 'HALF_BRIDGE_RECONF', 'HALF_BRIDGE_DNS', 'HALF_BRIDGE_IPV6', 'OFFLOAD')),
+    card('Router Settings', all('HALF_BRIDGE_SUBNET', 'HALF_BRIDGE_LEASE', 'HALF_BRIDGE_DHCP_MTU', 'HALF_BRIDGE_RECONF', 'HALF_BRIDGE_DNS', 'HALF_BRIDGE_IPV6', 'OFFLOAD')),
     el('p', { class: 'mute' }, `Management address when enabled: ${by.LAN_IP.value}, 198.51.100.1. `, el('a', { href: '#session' }, 'Status')),
     el('p', { class: 'mute' }, 'PPPoE Half-Bridge, Open PON Foundation'));
 }

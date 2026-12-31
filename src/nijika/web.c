@@ -933,6 +933,21 @@ static int parse(char *in, size_t got, struct request *r)
 	return r->host ? 200 : 400;
 }
 
+/* The browser at the near end of an SSH tunnel: 127.0.0.1 or localhost, with any port. No other site can have
+ * these names, and a change still needs the same origin with its port */
+static bool tunnel_host(const char *h)
+{
+	size_t n = strcspn(h, ":");
+
+	if (!(n == 9 && (!strncmp(h, "127.0.0.1", n) || !strncasecmp(h, "localhost", n))))
+		return false;
+	if (!h[n])
+		return true;
+	h += n + 1;
+	n = strspn(h, "0123456789");
+	return n && n <= 5 && !h[n];
+}
+
 /* A name of another site that points to this unit must not reach it */
 static bool our_host(const char *h)
 {
@@ -956,7 +971,7 @@ static bool our_host(const char *h)
 	for (i = 0; i < own_n; i++)
 		if (!strcasecmp(h, own[i].text))
 			return true;
-	return false;
+	return tunnel_host(h);
 }
 
 static void handle(struct conn *c)

@@ -8,6 +8,7 @@
   from the PON or from `ppp0` gets no answer. `WEB=off` in the settings disables it.
 - Also on the IPv6 link-local address of `eth0`, port 80, see "Access by the MAC address". SSH and Telnet have no IPv6.
 - `Host` must be one of these addresses. IPv6 as `[address]`, in any form. A zone (`%25eth0`) is ignored.
+  `127.0.0.1` and `localhost` with any port are accepted too, for an SSH tunnel: `ssh -L 8000:192.168.1.1:80 root@192.168.1.1`, then `http://127.0.0.1:8000`.
 - POST needs `Origin` with the same host and the header `X-Nijika`. Body: `application/x-www-form-urlencoded`,
   at most 8 KB with the head.
 - Session: cookie `nijika`, `HttpOnly`, `SameSite=Strict`, 30 minutes without a request, 4 at most.

@@ -30,6 +30,8 @@ const struct setting settings[] = {
 	  "DNS servers for the router, space separated. Empty: ISP DNS" },
 	{ "HALF_BRIDGE_SUBNET", 'p', "", 24, 30, COST_INTERNET,
 	  "Routed IPv4 prefix of the ISP, A.B.C.D/24-30. One /32 for each router. Forwarding by CPU" },
+	{ "HALF_BRIDGE_DHCP_MTU", 'c', "on|off", 0, 0, COST_INTERNET,
+	  "Send the session MTU to the router by DHCP option 26 if it is below 1500. Disable: the router keeps its own MTU" },
 	{ "HALF_BRIDGE_LEASE", 'c', "300|600|1800|3600", 0, 0, COST_INTERNET, "DHCP lease time" },
 	{ "HALF_BRIDGE_RECONF", 'c', "off|on", 0, 0, COST_INTERNET,
 	  "DHCPv4 FORCERENEW and DHCPv6 Reconfigure on address change. Router: allow-reconfigure" },

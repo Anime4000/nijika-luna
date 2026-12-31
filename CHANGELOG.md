@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed: the web UI through an SSH tunnel (`ssh -L 8000:192.168.1.1:80`) answered "invalid host". `127.0.0.1` and `localhost` are accepted now, with any
+  port. The session and the origin check are as before.
+- PPPoE Half-Bridge: new setting DHCP Option 26 (MTU), `HALF_BRIDGE_DHCP_MTU`, on by default as before. Disabled, the router does not get the MTU of a
+  session below 1500 and keeps its own.
+- PPPoE Half-Bridge: the values of "Enable" are Yes and No.
 - **Maxis: Internet works in bridge mode**, on the line of a beta tester with an M110 and `7fcf60a` (`dev`). The OLT gives VLAN 621, 821, 822 and 823 on
   LAN1 and LAN2 and 209 on the VEIP, and the default settings are enough. UNI Precedence works, as the tester reports. Not checked: VoIP, IPTV and
   the Half-Bridge. `docs/hw/omci.md`, "Session on a Maxis line".

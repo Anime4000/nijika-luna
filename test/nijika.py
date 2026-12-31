@@ -366,6 +366,13 @@ check('signed in', a[0] == 200 and 'HttpOnly' in a[1] and 'SameSite=Strict' in a
 check('no password: told after it', data(ask('/api/session', cookie=cookie))['no_password'] is True)
 check('a request in small pieces', ask('/api/status', cookie=cookie, slow=True)[0] == 200)
 check('no other name for this unit', ask('/api/status', cookie=cookie, head={'Host': 'evil.example'})[0] == 403)
+for host, code in (('127.0.0.1', 200), ('127.0.0.1:8000', 200), ('localhost:8000', 200), ('LocalHost', 200), ('localhost.evil.example', 403), ('127.0.0.1.evil.example:80', 403),
+                   ('127.0.0.10:80', 403), ('127.0.0.2:80', 403), ('localhost:', 403), ('localhost:80a', 403), ('localhost:123456', 403), ('localhost:80:80', 403), ('evil@localhost', 403)):
+    check('SSH tunnel, Host is ' + host, ask('/api/status', cookie=cookie, head={'Host': host})[0] == code)
+far = {'Host': 'localhost:8000', 'Origin': 'http://localhost:8000'}
+check('SSH tunnel: a change needs the same origin, with its port', all(ask('/api/settings', {'OFFLOAD': 'off'}, cookie, far | {'Origin': o})[0] == 403 for o in
+      ('http://localhost:9000', 'http://localhost', 'http://127.0.0.1:8000', 'http://evil.example')) and 'OFFLOAD' not in settings() and
+      ask('/api/settings', {'OFFLOAD': 'bad'}, cookie, far)[0] == 400)
 if SIX:
     for name, host, code in (('its address', SIX, 200), ('another form of it', f'[0:0:0:0:0:0:0:1]:{PORT}', 200), ('a zone', f'[::1%25lo]:{PORT}', 200),
                              ('no port', '[::1]', 403), ('another port', '[::1]:1', 403), ('another address', f'[::2]:{PORT}', 403),

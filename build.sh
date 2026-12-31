@@ -475,7 +475,7 @@ do_rootfs() {
 	ln -s /var/run "$r/run"
 	# pppoe-half-bridge, not changed
 	a=build/halfbridge/package
-	install -m 755 build/nbdhcpd.elf "$r/usr/libexec/halfbridge/nbdhcpd"
+	install -m 755 build/nbdhcpd.elf "$r/usr/libexec/halfbridge/nbdhcpd.bin" # nbdhcpd is a script of rootfs/
 	install -m 755 build/nbdhcp6d.elf "$r/usr/libexec/halfbridge/nbdhcp6d"
 	install -m 755 $a/halfbridge-c/files/usr/libexec/halfbridge/run-c "$r/usr/libexec/halfbridge/"
 	mkdir -p "$r/usr/share/halfbridge/platform"
@@ -509,7 +509,7 @@ do_rootfs() {
 		echo "iptables=$IPTABLES_VERSION"
 		echo "halfbridge=$HALFBRIDGE_VERSION"
 		echo "toolchain=$TOOLCHAIN_VERSION"; } >"$r/etc/nijika-release"
-	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,nijika,pppd,pppoe-ctl,dhcp6c,iptables} "$r"/usr/libexec/halfbridge/nbdhcp{,6}d; do
+	for f in "$r/bin/busybox" "$r"/sbin/{dropbear,omcid,nijika,pppd,pppoe-ctl,dhcp6c,iptables} "$r"/usr/libexec/halfbridge/nbdhcp{d.bin,6d}; do
 		! "${CROSS}readelf" -l "$f" | grep -q INTERP || die "$f is not static"
 	done
 	rm -f build/rootfs.img

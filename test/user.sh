@@ -275,6 +275,17 @@ hb_commands() { # each program that the scripts of that project need for IPv4
 }
 check "Half-Bridge: the programs are there, the DHCP server starts" hb_commands
 
+hb_mtu() { # DHCP option 26: the last -m counts in the server
+	shell 'mount -t tmpfs none /var && mkdir -p /var/config/nijika
+		sed "s#^exec [^ ]*#echo#" /usr/libexec/halfbridge/nbdhcpd >/var/x; [ -x /usr/libexec/halfbridge/nbdhcpd.bin ] || exit 1
+		for v in "" on off; do
+			[ -z "$v" ] || echo "HALF_BRIDGE_DHCP_MTU=$v" >/var/config/nijika/settings
+			[ "$v" = off ] && want=" -m 0" || want=
+			[ "$(sh /var/x -i eth0 -m 1492)" = "-i eth0 -m 1492$want" ] || { sh /var/x -i eth0 -m 1492; exit 1; }
+		done'
+}
+check "Half-Bridge: the MTU by DHCP option 26 can be turned off" hb_mtu
+
 hb_rules() { # each match and target of the rules for the port is in this ip6tables and iptables
 	shell 'PATH=/usr/libexec/halfbridge:$PATH; . /usr/share/halfbridge/lib.sh; hb_config; HB_FW=iptables
 		hb_chain() { shift 4; for r in "$@"; do echo "$r"; done; }

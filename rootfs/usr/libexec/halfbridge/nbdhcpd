@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: 2026 Anime4000, ryukura (https://github.com/ryukora)
+#
+# Starts the DHCP server of pppoe-half-bridge. run-c gives it the MTU of a session below 1500 for option 26.
+# With HALF_BRIDGE_DHCP_MTU=off a last "-m 0" takes the option out of the answers.
+if grep -qx 'HALF_BRIDGE_DHCP_MTU=off' /etc/config/nijika/settings 2>/dev/null; then set -- "$@" -m 0; fi
+exec /usr/libexec/halfbridge/nbdhcpd.bin "$@"

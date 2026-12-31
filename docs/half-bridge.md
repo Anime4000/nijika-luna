@@ -45,6 +45,7 @@ that a password is set, never the password.
 | `HALF_BRIDGE_IPV6` | `off`: no IPv6, see `half-bridge-ipv6.md` | in `pppoe` and `dhcp6c` |
 | `OFFLOAD` | `off`: the CPU routes. Else the switch does, with 1500 and with 1492 bytes. With `HALF_BRIDGE_SUBNET` always the CPU: the engine has a route for one address, and its default route would send packets for the prefix back to the ISP | in `offload` |
 | `HALF_BRIDGE_SUBNET` | routed IPv4 prefix, /24 to /30. Each router gets one /32 of it | pppoe-half-bridge |
+| `HALF_BRIDGE_DHCP_MTU` | `off`: no MTU in the DHCP answers. Default `on`: option 26 with the MTU of the session when that is below 1500, else none. The MSS rule and the MTU in the router advertisement of IPv6 stay in both cases. A router can ignore the option, as RouterOS does | in `nbdhcpd`, a script before the server of pppoe-half-bridge |
 | `HALF_BRIDGE_LEASE` | 300, 600, 1800 or 3600 s | pppoe-half-bridge |
 | `HALF_BRIDGE_RECONF` | `on`: FORCERENEW and DHCPv6 Reconfigure after a new address | pppoe-half-bridge |
 | `HOST_PAUSE` | `on`: a full switch asks the host to wait. Not only for this role. No effect in the lab, `hw/bridge.md`, "Bursts up" | in `rcS` |
