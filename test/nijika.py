@@ -5,6 +5,7 @@
 
 For the build of this PC with the sanitizers and -DNIJIKA_TEST, and for the MIPS one in qemu.
 """
+import atexit
 import json
 import os
 import random
@@ -293,6 +294,7 @@ with socket.socket() as p:
 ME = f'127.0.0.1:{PORT}'
 err = open(tmp.name + '/err', 'w+', encoding='utf-8')
 webd = subprocess.Popen(NIJIKA + ['webd', '-R', R, '-l', ME, '-w', R + '/www'], stderr=err)
+atexit.register(webd.kill)    # also when this script fails: the caller waits for the end of its output
 os.makedirs(R + '/www', exist_ok=True)
 with open(R + '/www/index.html.gz', 'wb') as f:
     f.write(TEST)

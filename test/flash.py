@@ -5,6 +5,7 @@
 
 The flash is the files of flash_files.py. With NIJIKA_TEST=--test-build the program can stop
 after each step of a write, as at a power cut."""
+import atexit
 import json
 import os
 import shutil
@@ -167,6 +168,7 @@ with socket.socket() as s:
     PORT = s.getsockname()[1]
 ME = f'127.0.0.1:{PORT}'
 webd = subprocess.Popen(NIJIKA + ['webd', '-R', R, '-l', ME, '-w', R + '/www'])
+atexit.register(webd.kill)    # also when this script fails: the caller waits for the end of its output
 cookie = ''
 
 
