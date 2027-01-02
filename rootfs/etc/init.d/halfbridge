@@ -7,4 +7,7 @@
 export PATH=/usr/libexec/halfbridge:/sbin:/bin:/usr/sbin:/usr/bin HB_DIR=/var/run/halfbridge
 until [ -S /dev/log ]; do sleep 1; done
 grep -qx 'HALF_BRIDGE=on' /etc/config/nijika/settings 2>/dev/null || exec sleep 3600
+# A router that takes the whole Internet as its own network asks by ARP for each new address, and this unit
+# answers for it (proxy ARP). By default Linux waits up to 0.8 s with each such answer.
+echo 0 >/proc/sys/net/ipv4/neigh/eth0/proxy_delay || logger -t halfbridge "the delay of proxy ARP stays"
 exec run-c run

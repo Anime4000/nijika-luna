@@ -193,6 +193,13 @@ X
 	return 1
 }
 check "the management address changes and comes back, SSH and web follow" lan_change
+# Without pon0 run-c waits, so nothing else of the role starts here
+check "Half-Bridge: proxy ARP answers without a delay" remote '
+	d=/proc/sys/net/ipv4/neigh/eth0/proxy_delay s=/etc/config/nijika/settings
+	[ "$(cat $d)" = 80 ] || { echo "before: $(cat $d)"; exit 1; }
+	echo HALF_BRIDGE=on >>$s; /etc/init.d/halfbridge >/dev/null 2>&1 & p=$!
+	sleep 3; kill $p; sed -i "/^HALF_BRIDGE=/d" /etc/config/nijika/settings
+	[ "$(cat /proc/sys/net/ipv4/neigh/eth0/proxy_delay)" = 0 ]'
 check "web listens on the management address and the IPv6 link-local one only" remote '
 	[ "$(netstat -tln | grep -c ":80 ")" = 2 ] && netstat -tln | grep -q "192.168.1.1:80 " &&
 	[ "$(awk "\$4 == \"0A\" { print \$2 }" /proc/net/tcp6)" = FE80000000000000505400FFFE123456:0050 ]'

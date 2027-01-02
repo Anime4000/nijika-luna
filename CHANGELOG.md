@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- PPPoE Half-Bridge: proxy ARP answers the router at once. Before, a router that asks by ARP for each address of the Internet waited up to 0.8 s for
+  the first packet to a new one, and longer with many at once. A router that uses the gateway 198.51.100.1 sees no change. `docs/half-bridge.md`,
+  "Services". Tested on the PC only.
 - `oem`: **System > Developer Options** enables the pages ONT Identity and Flash Layout and the OMCI, GPON, P-bit and Telnet settings, as in `dev`. The user has to
   take the full responsibility first. The agreement is recorded with date and version in the U-Boot environment (`nijika_devopt`), so a factory reset or an
   update never clears it. Telnet runs while they are enabled only. The laser setting and SSH with the key only are not affected. `docs/build.md`, "Variants". Tested on the PC only.

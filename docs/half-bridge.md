@@ -95,6 +95,18 @@ init starts three services. Without `HALF_BRIDGE=on` they do nothing.
 - The management address answers on the host port for its own subnet only. A rule sends that subnet to
   the main table. Without it the unit would answer ARP for the other hosts there.
 - The table is 270, not 2700: `ip` of busybox takes tables up to 1023.
+- **Proxy ARP answers without a delay** (`proxy_delay` of `eth0` is 0, the default of Linux is up to 0.8 s). A router that has its
+  default route on the interface and not through 198.51.100.1 asks by ARP for each new address. Time of the first TCP connection to
+  such addresses, 2027-01-02, two network namespaces on a PC, not a unit:
+
+  | Default route of the router | 1 address | 20 at once, slowest | 150 at once, slowest |
+  |---|---|---|---|
+  | through 198.51.100.1 | 0 ms | 1 ms | 1 ms |
+  | on the interface, delay as by default | 310 ms | 780 ms | 2773 ms |
+  | on the interface, delay 0 | 0 ms | 1 ms | 1 ms |
+
+  Reason for the change: a tester with a UDM SE reports that new sites fail at first and load after some refreshes, with 1492 and with
+  1500 bytes, while downloads are at full rate. Not known: if the UDM routes this way, and if this was the cause.
 
 Checked on the M110 on 2026-12-27, all programs in the RAM, kernel started by `--ram`:
 
