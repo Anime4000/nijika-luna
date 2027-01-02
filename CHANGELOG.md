@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- PPPoE Half-Bridge: **the default MTU is 1492**, no longer 1500 with a fallback. 1500 (RFC 4638) is a setting, `PPPOE_MTU=1500`. A unit without this
+  setting changes to 1492 with the update. "Ignore PPP-Max-Payload" has an effect only with MTU 1500, so set 1500 again where it is used. On the page it is
+  not available with 1492, and the selection of 1492 sets it back to Disable.
 - PPPoE Half-Bridge: proxy ARP answers the router at once. Before, a router that asks by ARP for each address of the Internet waited up to 0.8 s for
   the first packet to a new one, and longer with many at once. A router that uses the gateway 198.51.100.1 sees no change. `docs/half-bridge.md`,
   "Services". Tested on the PC only.

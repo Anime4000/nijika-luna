@@ -25,7 +25,7 @@ OLT == other VLANs == PON port -> rules of the bridge, as before -> host port, w
 | Router | `nbdhcpd` of pppoe-half-bridge, not changed, with an adapter `nijika-luna` there |
 | Address | the PPPoE address leaves `ppp0`, 198.51.100.1 takes its place on `ppp0` and on the host port, and a table of its own routes the address |
 | Firewall, MSS | iptables (legacy), as the Realtek adapter of pppoe-half-bridge |
-| MTU | 1500 with the PPP-Max-Payload tag first, 1492 when the server does not answer it. `pon0` 1508 |
+| MTU | 1492. With `PPPOE_MTU=1500`: 1500 with the PPP-Max-Payload tag first, 1492 when the server does not answer it. `pon0` 1508 |
 
 ## Settings
 
@@ -40,8 +40,8 @@ that a password is set, never the password.
 | `PPPOE_PRIO` | priority of its tag, 0 to 7, default 0 | not built |
 | `PPPOE_USER`, `PPPOE_PASSWORD` | account | in `pppoe` |
 | `PPPOE_PADT` | `off`: do not end the old session | in `pppoe` |
-| `PPPOE_MTU` | `1492`: do not ask for 1500 | in `pppoe` |
-| `PPPOE_IGNORE_MAX_PAYLOAD` | `ipv4`, `both`: MTU 1500, whatever the server gives in PPP-Max-Payload and in its MRU. Default `off`. The server can still send at most its own size down. `ipv4` keeps IPv6 at 1492, in the MSS and in the router advertisement. `both` is for a server that sends 1500 bytes | in `pppoe`, `ip-up` |
+| `PPPOE_MTU` | `1492`, the default since 2027-01-02: do not ask for 1500. `1500`: ask for it, back to 1492 when the server or the way does not allow it | in `pppoe` |
+| `PPPOE_IGNORE_MAX_PAYLOAD` | Only with `PPPOE_MTU=1500`. `ipv4`, `both`: MTU 1500, whatever the server gives in PPP-Max-Payload and in its MRU. Default `off`. The server can still send at most its own size down. `ipv4` keeps IPv6 at 1492, in the MSS and in the router advertisement. `both` is for a server that sends 1500 bytes | in `pppoe`, `ip-up` |
 | `HALF_BRIDGE_IPV6` | `off`: no IPv6, see `half-bridge-ipv6.md` | in `pppoe` and `dhcp6c` |
 | `OFFLOAD` | `off`: the CPU routes. Else the switch does, with 1500 and with 1492 bytes. With `HALF_BRIDGE_SUBNET` always the CPU: the engine has a route for one address, and its default route would send packets for the prefix back to the ISP | in `offload` |
 | `HALF_BRIDGE_SUBNET` | routed IPv4 prefix, /24 to /30. Each router gets one /32 of it | pppoe-half-bridge |

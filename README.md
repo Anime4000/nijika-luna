@@ -27,7 +27,7 @@ No vendor binaries.
 | GPON | ONU state O1-O5, ranging, automatic recovery after LOS. Authentication by serial number, PLOAM password (SLID) and LOID |
 | OMCI | VEIP and PPTP bridge, LAN1-LAN4, VLAN filter and VLAN tagging operation, Huawei, ZTE and Skyworth private ME, OMCI Fake OK |
 | ONT Identity | 68 presets or custom values. Default: Huawei HG8240H5 |
-| PPPoE Half-Bridge | PPPoE termination on the device, WAN IP address to the router by DHCP, IPv6 prefix delegation, MTU 1500 (RFC 4638), hardware forwarding |
+| PPPoE Half-Bridge | PPPoE termination on the device, WAN IP address to the router by DHCP, IPv6 prefix delegation, MTU 1492 or 1500 (RFC 4638), hardware forwarding |
 | PPPoE Discovery | PADI on each VLAN. The active session is not affected |
 | LAN Port | 1000BASE-X, HiSGMII and 2500BASE-X. Automatic SerDes mode detection or fixed mode |
 | LAN Discovery | MNDP and LLDP. The IP address is shown in WinBox and in LLDP neighbor lists |

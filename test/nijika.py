@@ -137,6 +137,7 @@ check('custom: the model is that of the settings', json.loads(cli('json', 'statu
 check('custom: a value that is not set is that of the default ONT', cli('get', 'ONT_SWVER1') == 'V5R019C00S105\n' and '* custom' in cli('ont'))
 j = json.loads(cli('json', 'settings'))['onts']
 check('the ONTs', len(j) > 60 and j[0]['name'] == 'hg8240h5' and j[0]['omcc'] == 176 and j[0]['pots'] == 2 and len({o['name'] for o in j}) == len(j))
+check('the MTU of PPPoE is 1492 without a setting', cli('get', 'PPPOE_MTU').strip() == '1492')
 check('back to the default', cli('set', 'PPPOE_VLAN') and 'PPPOE_VLAN' not in settings())
 check('odd characters stay as they are', cli('set', 'PPPOE_PASSWORD', 'a"$(x)`\\ =&%') and 'PPPOE_PASSWORD=a"$(x)`\\ =&%\n' in settings())
 with open(R + '/etc/config/nijika/settings', encoding='utf-8') as x:

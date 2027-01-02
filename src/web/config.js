@@ -20,7 +20,7 @@ const omcc = v => `0x${(+v).toString(16).toUpperCase()} (${v})`;
 const TRAFFIC = { 0: 'Priority Controlled', 1: 'Rate Controlled', 2: 'Rate & Priority Controlled' };
 const NAME = { HALF_BRIDGE: { on: 'Yes', off: 'No' }, HOST_MODE: { auto: 'Auto', 1: '1000BASE-X, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 8: 'HiSGMII, 2.5G, locked' }, UNI_PORT: { auto: 'Auto', 1: 'LAN1', 2: 'LAN2', 3: 'LAN3', 4: 'LAN4' }, OMCI_OLT: { auto: 'Auto', huawei: 'Huawei', other: 'Other' }, OMCI_REBOOT: { off: 'Reject', on: 'Accept', ack: 'Acknowledge only' }, OLT_SW_DOWNLOAD: { accept: 'Accept, keep a copy in RAM', reject: 'Reject' },
   OMCI_TCONT_ALLOC_UNSET: { unassigned: 'Unassigned (0x00FF)', ploam: 'PLOAM' }, OMCI_VEIP: { auto: 'Auto' }, UNI_FIRST: { veip: 'VEIP (VEIP > PPTP > ME 84)', pptp: 'PPTP (PPTP > VEIP > ME 84)' },
-  PPPOE_MTU: { 1500: '1500 (fallback 1492)', 1492: '1492' }, PPPOE_IGNORE_MAX_PAYLOAD: { off: 'Disable', ipv4: 'IPv4', both: 'IPv4 + IPv6' }, HALF_BRIDGE_LEASE: { 300: '5 min', 600: '10 min', 1800: '30 min', 3600: '1 h' }, ONT_TRAFFIC: TRAFFIC,
+  PPPOE_MTU: { 1492: '1492', 1500: '1500 (fallback 1492)' }, PPPOE_IGNORE_MAX_PAYLOAD: { off: 'Disable', ipv4: 'IPv4', both: 'IPv4 + IPv6' }, HALF_BRIDGE_LEASE: { 300: '5 min', 600: '10 min', 1800: '30 min', 3600: '1 h' }, ONT_TRAFFIC: TRAFFIC,
   ONT_LAN: { 1: '1 ETH', 2: '2 ETH', 3: '3 ETH', 4: '4 ETH' }, ONT_POTS: { 0: 'No POTS', 1: '1 POTS', 2: '2 POTS' }, ONT_VEIP: { on: 'VEIP', off: 'No VEIP' } };
 const nameOf = (key, v) => key === 'ONT_OMCC' ? omcc(v) : NAME[key]?.[v] || { on: 'Enable', off: 'Disable' }[v] || v;
 
@@ -59,6 +59,11 @@ export async function halfBridge(page) {
     card('Router Settings', all('HALF_BRIDGE_SUBNET', 'HALF_BRIDGE_LEASE', 'HALF_BRIDGE_DHCP_MTU', 'HALF_BRIDGE_RECONF', 'HALF_BRIDGE_DNS', 'HALF_BRIDGE_IPV6', 'OFFLOAD')),
     el('p', { class: 'mute' }, `Management address when enabled: ${by.LAN_IP.value}, 198.51.100.1. `, el('a', { href: '#session' }, 'Status')),
     el('p', { class: 'mute' }, 'PPPoE Half-Bridge, Open PON Foundation'));
+  /* It has an effect with MTU 1500 only */
+  const mtu = page.querySelector('#f-PPPOE_MTU'), ignore = page.querySelector('#f-PPPOE_IGNORE_MAX_PAYLOAD');
+  const usable = () => { ignore.disabled = mtu.value !== '1500'; };
+  mtu.addEventListener('input', () => { usable(); if (ignore.disabled) put(ignore, 'off'); });
+  usable();
 }
 
 const EEPROM = { on: 'Active', off: 'Disabled', waiting: 'Waiting for module', failed: 'Failed' };

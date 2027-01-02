@@ -18,7 +18,7 @@ const struct setting settings[] = {
 	{ "PPPOE_VLAN", 'n', "", 1, 4094, COST_INTERNET, "VLAN ID of the PPPoE WAN, 1-4094" },
 	{ "PPPOE_USER", 't', "", 1, 128, COST_INTERNET, "PPPoE user name" },
 	{ "PPPOE_PASSWORD", 's', "", 1, 128, COST_INTERNET, "PPPoE password" },
-	{ "PPPOE_MTU", 'c', "1500|1492", 0, 0, COST_INTERNET,
+	{ "PPPOE_MTU", 'c', "1492|1500", 0, 0, COST_INTERNET,
 	  "1500: RFC 4638, fallback to 1492" },
 	{ "PPPOE_IGNORE_MAX_PAYLOAD", 'c', "off|ipv4|both", 0, 0, COST_INTERNET,
 	  "MTU 1500 regardless of the PPP-Max-Payload and MRU of the server. MTU setting must be 1500. IPv4: IPv6 uses MTU 1492. "

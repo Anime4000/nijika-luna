@@ -85,10 +85,10 @@ ip link set "pon0.$vlan" mtu 1508 up
 
 quote() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
 options() {
-	# 1500 when the server allows it. ip-up tests the way with a full frame: when that is
-	# lost, it makes the file mtu_1492.
-	mtu=1500
-	[ "$(value PPPOE_MTU)" != 1492 ] && [ ! -e $run/mtu_1492 ] || mtu=1492
+	# 1500 only with PPPOE_MTU=1500, and when the server allows it. ip-up tests the way with a full
+	# frame: when that is lost, it makes the file mtu_1492.
+	mtu=1492
+	[ "$(value PPPOE_MTU)" != 1500 ] || [ -e $run/mtu_1492 ] || mtu=1500
 	# 1500 is the default of PPP, so pppd asks for it only with send-mru
 	more=""
 	[ $mtu != 1500 ] || more=send-mru

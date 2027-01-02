@@ -358,12 +358,15 @@ mtu_1500() { # the options of a session, and what ip-up does with a server that 
 		conf=/var/config/nijika/settings run=/var/run/nijika vlan=500 user=a ipv6=""
 		eval "$(sed -n "/^value()/p; /^quote()/p; /^options() {/,/^}/p" /etc/init.d/pppoe)"
 		got() { options; grep -E "^(mtu|mru|send-mru|ignore-peer-mru)" /var/ppp/options | tr "\n" " "; }
-		: >$conf
+		for v in "" PPPOE_MTU=1492 PPPOE_IGNORE_MAX_PAYLOAD=both; do echo "$v" >$conf
+		[ "$(got)" = "mtu 1492 mru 1492 " ] || { echo "$v"; got; exit 1; }; done
+		echo PPPOE_MTU=1500 >$conf
 		[ "$(got)" = "mtu 1500 mru 1500 send-mru " ] || { got; exit 1; }
-		for v in ipv4 both on; do echo PPPOE_IGNORE_MAX_PAYLOAD=$v >$conf
+		: >$run/mtu_1492
+		[ "$(got)" = "mtu 1492 mru 1492 " ] || { echo "after a lost frame"; got; exit 1; }
+		rm $run/mtu_1492
+		for v in ipv4 both on; do printf "PPPOE_MTU=1500\nPPPOE_IGNORE_MAX_PAYLOAD=$v\n" >$conf
 		[ "$(got)" = "mtu 1500 mru 1500 send-mru ignore-peer-mru " ] || { got; exit 1; }; done
-		echo PPPOE_MTU=1492 >>$conf
-		[ "$(got)" = "mtu 1492 mru 1492 " ] || { got; exit 1; }
 		pppd nodetach send-mru ignore-peer-mru dryrun notty noauth >out 2>&1
 		grep -q "unrecognized" out && { cat out; exit 1; }
 		sed "s#/proc/net/pppoe#/var/x/pppoe#; s#/sys/class/net/.ppp/mtu#/var/x/mtu#; s#/etc/config/#/var/config/#; s#^last=.*#last=/var/x/last#; /^export PATH/d" \
@@ -387,7 +390,7 @@ mtu_1500() { # the options of a session, and what ip-up does with a server that 
 		echo 1492 >mtu; echo PPPOE_IGNORE_MAX_PAYLOAD=ipv4 >$conf; try 512 >/dev/null
 		grep MTU6 $run/session && exit 1; true'
 }
-check "PPPoE: options for MTU 1500, and the check of the way" mtu_1500
+check "PPPoE: MTU 1492 by default, 1500 as a setting, and the check of the way" mtu_1500
 
 frames() { # RFC 2516 and RFC 1661. No answer: the exit code is 1
 	shell 'a=$(pppoe-ctl padt - 02:00:00:00:00:09 0000000D)

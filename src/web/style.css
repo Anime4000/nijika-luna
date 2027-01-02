@@ -36,7 +36,7 @@ nav .drop a:hover, nav .drop a[aria-current] { background: var(--soft); color: v
 button, .pill, input, select { font: inherit; border: 1px solid var(--line); border-radius: 9px; background: var(--raise); color: inherit; padding: 5px 12px; }
 button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
-button:disabled { opacity: .55; cursor: default; }
+button:disabled, select:disabled { opacity: .55; cursor: default; }
 button.main { background: var(--accent); border-color: var(--accent); color: var(--card); font-weight: 600; }
 button.danger { color: var(--bad); }
 .icon { padding: 5px 10px; }
