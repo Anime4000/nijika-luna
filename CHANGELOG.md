@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Device Status, card ONT: the row Private ME, with the vendor of the ONT and the private classes that it reports to this OLT. The `oem` image has no
+  page for it. An OLT of another vendor gets class 350 only from a Huawei ONT.
+- Fixed: the badge of a VLAN on Device Status, and `nijika vlan`, had PPTP or VEIP also when that UNI has the VLAN from the multicast GEM port only, as
+  VLAN 209 on a Maxis line. The badge follows the type of the bridge port, so it is right without class 171 too.
 - Fixed: the web UI through an SSH tunnel (`ssh -L 8000:192.168.1.1:80`) answered "invalid host". `127.0.0.1` and `localhost` are accepted now, with any
   port. The session and the origin check are as before.
 - PPPoE Half-Bridge: new setting DHCP Option 26 (MTU), `HALF_BRIDGE_DHCP_MTU`, on by default as before. Disabled, the router does not get the MTU of a

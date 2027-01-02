@@ -546,6 +546,7 @@ static void count(u16 class, bool entity, bool known, bool fake, int type, u8 re
 void omci_stats(FILE *f)
 {
 	static const char *const how[] = { "known", "fake", "refused" };
+	const struct class *p;
 	const struct seen *s;
 	int i;
 
@@ -559,6 +560,12 @@ void omci_stats(FILE *f)
 
 		fprintf(f, "me %u %s %u %u %u %s\n", s->class, how[s->how], s->n, s->failed, s->result, c ? c->name : "-");
 	}
+	/* The private classes that an upload has now */
+	fprintf(f, "private %s %s", ont->vendor, private_classes ? "on" : "off");
+	for (p = NULL; (p = class_next(p));)
+		if (p->vendor && *p->ids && !onu_hidden(p))
+			fprintf(f, " %u", p->id);
+	fputc('\n', f);
 }
 
 void omci_input(const u8 *msg, size_t len, send_fn *send)

@@ -17,8 +17,8 @@ mkdir -p "$to/usr/libexec/nijika"
 cp image/fwu.sh "$to/usr/libexec/nijika/"
 printf 'root::0:0:99999:7:::\n' >"$to/etc/shadow"
 echo "variant=${VARIANT:-dev}" >>"$to/etc/nijika-release"
-printf 'HALF_BRIDGE=%s\nPPPOE_VLAN=500\nPPPOE_USER=user@isp.example\nPPPOE_PASSWORD=not-a-real-one\nONT_PRESET=dpn-fx3060v\n' \
-	"${HALF_BRIDGE:-on}" >"$to/etc/config/nijika/settings"
+printf 'HALF_BRIDGE=%s\nPPPOE_VLAN=500\nPPPOE_USER=user@isp.example\nPPPOE_PASSWORD=not-a-real-one\nONT_PRESET=%s\n' \
+	"${HALF_BRIDGE:-on}" "${ONT_PRESET:-dpn-fx3060v}" >"$to/etc/config/nijika/settings"
 "$@" -r -b -s "$to/etc/config/nijika/settings" -p "$to/proc" -m "$to/var/run/omcid.mib" -q "$to/var/run/omcid.stats" \
 	<"test/fixtures/omci-$session.txt" 2>/dev/null | grep -vE '^[0-9a-f]{96}$' >"$to/var/run/omcid.bridge" || true
 # The leases of the router end some time after now: the files have the time of the PC

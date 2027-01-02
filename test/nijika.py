@@ -48,9 +48,9 @@ def settings():
         return f.read()
 
 
-def unit(session):
+def unit(session, ont='dpn-fx3060v'):
     shutil.rmtree(R, ignore_errors=True)
-    subprocess.run(['sh', here + '/web_root.sh', R, session, *OMCID], check=True)
+    subprocess.run(['sh', here + '/web_root.sh', R, session, *OMCID], check=True, env=os.environ | {'ONT_PRESET': ont})
 
 
 unit('unifi')
@@ -150,6 +150,39 @@ with open(R + '/etc/config/nijika/settings', 'w', encoding='utf-8') as x:
     x.write(before)
 check('Ignore PPP-Max-Payload: three values, and the old one', seen == ['ipv4', 'ipv4', 'both', 'off'], seen)
 check('no secret comes out', 'a"$(x)' not in cli('settings') + cli('get', 'PPPOE_PASSWORD') + cli('json', 'settings'))
+def unis():
+    return {v['vid']: ' '.join(v['unis']) for v in json.loads(cli('json', 'vlans'))['vlans']}
+
+
+def without_rules():
+    # No extended VLAN class (171) from the OLT, the filter of class 84 only
+    with open(R + '/var/run/omcid.mib', encoding='ascii') as x:
+        t, skip = [], False
+        for l in x:
+            skip = l.startswith('171/') or (skip and l.startswith(' '))
+            t += [] if skip else [l]
+    with open(R + '/var/run/omcid.mib', 'w', encoding='ascii') as x:
+        x.writelines(t)
+    return unis()
+
+
+private = lambda: json.loads(cli('json', 'vlans'))['private_me']
+unit('unifi')
+known = {209: 'PPTP VEIP', 400: 'VEIP', 500: 'PPTP VEIP'}
+check('the UNI of each VLAN, with class 171 and without', unis() == known and without_rules() == known, unis())
+check('private classes: none of this vendor', private() == {'vendor': 'DLNK', 'enabled': True, 'classes': []}, private())
+unit('maxis', 'hg8240h5')
+known = {209: 'VEIP', 400: 'VEIP', 500: 'VEIP', 621: 'PPTP', 821: 'PPTP'}
+check('a VLAN that a UNI has by the multicast GEM port only', unis() == known and without_rules() == known and ' 209  VEIP\n' in cli('vlan') and ' 621  PPTP\n' in cli('vlan'), unis())
+check('private classes: a Huawei ONT at another OLT', private() == {'vendor': 'HWTC', 'enabled': True, 'classes': [350]}, private())
+unit('time', 'f670l')
+check('a line without class 171', unis() == {140: 'PPTP', 499: 'PPTP'}, unis())
+check('private classes of ZTE', private()['vendor'] == 'ZTEG' and {247, 65282} & set(private()['classes']) and 350 not in private()['classes'], private())
+for line, want in (('private HWTC off\n', {'vendor': 'HWTC', 'enabled': False, 'classes': []}), ('', None), ('private \n', None), ('private "<b> on 350\n', None),
+                   ('private HWTC on 350 x 353\n', {'vendor': 'HWTC', 'enabled': True, 'classes': [350]}), ('private HWTC on' + ' 65535' * 300 + '\n', ...)):
+    with open(R + '/var/run/omcid.stats', 'w', encoding='ascii') as x:
+        x.write('requests 1\n' + line)
+    check('private classes: ' + repr(line[:24]), private() == want or (want is ... and private()['classes'][0] == 65535), private())
 unit('lab')
 check('a line without VLANs', cli('vlan') == 'No VLAN configured by OLT, all VLANs are forwarded\n' and json.loads(cli('json', 'vlans'))['have'])
 def tries():

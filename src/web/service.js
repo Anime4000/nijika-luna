@@ -105,6 +105,13 @@ const bits = n => [0, 1, 2, 3, 4, 5, 6, 7].filter(b => n >> b & 1);
 const VENDOR = { ALCL: 'Nokia (ALCL)', HWTC: 'Huawei (HWTC)', ZTEG: 'ZTE (ZTEG)', FHTT: 'FiberHome (FHTT)' };
 const RATE = { 1: 1000, 3: 1000, 4: 2500, 6: 2500, 7: 1000 };
 export const vendor = v => VENDOR[v] || v || '-';
+/* The private classes that the ONT reports: each one below 65280, and the range of those above */
+export function privateMe(p) {
+  if (!p) return null;
+  const low = p.classes.filter(c => c < 65280), high = p.classes.filter(c => c >= 65280);
+  const text = [low.length ? span(low) : null, high.length > 1 ? `${high[0]}-${high.at(-1)}` : high[0]].filter(Boolean).join(', ');
+  return !p.enabled ? 'Disabled' : text ? `${vendor(p.vendor)}: ${text}` : 'None';
+}
 
 /* A rule of the switch as omcid prints it: up tag yes vid 500 pri -1 keep flow 3 */
 export function ruleText(r) {

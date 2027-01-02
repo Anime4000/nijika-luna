@@ -39,7 +39,7 @@ For a program that has to reach a unit with an unknown or wrong IP address. The 
 | POST `/api/logout` | yes | |
 | GET `/api/status` | yes | see below |
 | GET `/api/halfbridge` | yes | `half_bridge` as in the status, `subnet`, `addresses`, `lease_time`, `reconfigure`, `part`, `leases`, `prefixes` |
-| GET `/api/vlans` | yes | VLANs, their UNI and GEM ports, `lan` (the LAN port that is the host port), rules of the switch, result of the discovery |
+| GET `/api/vlans` | yes | VLANs (`unis`: the kinds of UNI, `PPTP` or `VEIP`, after the type of the bridge port, not after class 171), their GEM ports, `private_me` (ONT vendor and the private classes that an upload has now, null when not known), `lan` (the LAN port that is the host port), rules of the switch, result of the discovery |
 | GET `/api/route` | yes | `routes`: the routing table of the device, `[network, length, gateway, interface]` |
 | GET `/api/hood` | yes | for "Under the Hood": `pon`, `counters`, `host`, `nic` (the `/proc` files of the drivers, no serial number), `bridge` (queues `[queue, T-CONT, weight]`, up `[flow, GEM, queue]`, down `[row, GEM, type]`), `irqs`, `module` (SFF-8472, limits as high and low alarm, high and low warning), `omci` (requests by type and class, `answer`: `known`, `fake`, `refused`) |
 | GET `/api/mib` | yes | OMCI entities as `[class, id, [attributes], [[attribute, row], ...], set]`, values in hex. `set`: the attributes that the OLT wrote with a Set, bit 15 is attribute 1 |

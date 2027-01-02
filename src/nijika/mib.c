@@ -346,6 +346,84 @@ static void ways_json(struct out *o, unsigned int vid)
 	put(o, "]");
 }
 
+static bool gem_up(unsigned int iw)
+{
+	const struct ent *w = find(IW, iw), *g = w ? find(GEM, num(w, 1)) : NULL;
+
+	return g && num(g, 3) != 2;
+}
+
+/* Whether a port to the PON has a GEM port upstream. The one for multicast has none */
+static bool port_up(const struct ent *port)
+{
+	const struct ent *m = num(port, 3) == 3 ? find(MAPPER, num(port, 4)) : NULL;
+	int i;
+
+	for (i = 0; m && i < 8; i++)
+		if (gem_up(num(m, 2 + i)))
+			return true;
+	return num(port, 3) == 5 && gem_up(num(port, 4));
+}
+
+/* The kinds of UNI that have a VLAN, after the type of their bridge port. The filter of the port to the PON
+ * decides, or without one the rules of the UNI. A UNI that has the VLAN by the multicast GEM port only counts
+ * when there is no other one */
+static void unis(unsigned int vid, bool *pptp, bool *veip)
+{
+	bool all[2] = { false, false }, up[2] = { false, false };
+	int i, k;
+
+	for (i = 0; i < count; i++) {
+		const struct ent *u = &ents[i];
+
+		if (u->class != PORT || !is_uni(u))
+			continue;
+		for (k = 0; k < count; k++) {
+			const struct ent *a = &ents[k], *f;
+
+			if (a->class != PORT || is_uni(a) || num(a, 1) != num(u, 1))
+				continue;
+			f = find(FILTER, a->id);
+			if (f ? !in_filter(f, vid) : !in_rules(u, vid))
+				continue;
+			all[num(u, 3) != 1] = true;
+			up[num(u, 3) != 1] |= port_up(a);
+		}
+	}
+	*pptp = up[0] || (!up[1] && all[0]);
+	*veip = up[1] || (!up[0] && all[1]);
+}
+
+/* The private classes that omcid reports: "private HWTC on 350 353". Null: omcid did not say */
+static void private_json(struct out *o)
+{
+	char *t = read_file("/var/run/omcid.stats", 16384), v[512], vendor[5], state[4];
+	const char *p;
+	char *end;
+	int at = 0;
+	bool first = true;
+
+	put(o, "\"private_me\":");
+	if (!line_value(t, "private", ' ', v, sizeof(v)) || sscanf(v, "%4[A-Za-z0-9] %3[a-z]%n", vendor, state, &at) != 2) {
+		put(o, "null,");
+		free(t);
+		return;
+	}
+	put(o, "{");
+	put_key(o, "vendor", vendor);
+	put(o, ",\"enabled\":%s,\"classes\":[", strcmp(state, "on") ? "false" : "true");
+	for (p = v + at; *p; p = end) {
+		unsigned long id = strtoul(p, &end, 10);
+
+		if (end == p)
+			break;
+		put(o, "%s%lu", first ? "" : ",", id);
+		first = false;
+	}
+	put(o, "]},");
+	free(t);
+}
+
 void vlans_json(struct out *o)
 {
 	uint16_t v[64];
@@ -359,7 +437,11 @@ void vlans_json(struct out *o)
 		at[0] = 0;
 	put(o, "{\"have\":%s,\"half_bridge_vlan\":%s,\"vlans\":[", count ? "true" : "false", at[0] ? at : "null");
 	for (i = 0; i < n; i++) {
-		put(o, "%s{\"vid\":%u,\"ways\":", i ? "," : "", v[i]);
+		bool pptp, veip;
+
+		unis(v[i], &pptp, &veip);
+		put(o, "%s{\"vid\":%u,\"unis\":[%s%s%s],\"ways\":", i ? "," : "", v[i], pptp ? "\"PPTP\"" : "",
+		    pptp && veip ? "," : "", veip ? "\"VEIP\"" : "");
 		ways_json(o, v[i]);
 		put(o, "}");
 	}
@@ -410,6 +492,7 @@ void vlans_json(struct out *o)
 	vendor[4] = 0;
 	put_key(o, "olt", olt ? vendor : NULL);
 	put(o, ",");
+	private_json(o);
 	put(o, "\"all_pass\":%s,\"scan_vlans\":[", all_pass() ? "true" : "false");
 	n = mib_scan_vlans(v, 64);
 	for (i = 0; i < n; i++)
@@ -423,29 +506,14 @@ void vlans_json(struct out *o)
 void vlans_print(void)
 {
 	uint16_t v[64];
-	int i, j, n = mib_vlans(v, 64);
+	int i, n = mib_vlans(v, 64);
 
 	if (!n)
 		puts(all_pass() ? "No VLAN configured by OLT, all VLANs are forwarded" : "No VLAN configured by OLT");
 	for (i = 0; i < n; i++) {
-		bool pptp = false, veip = false;
+		bool pptp, veip;
 
-		for (j = 0; j < count; j++) {
-			const struct ent *u = &ents[j];
-			int k;
-
-			if (u->class != PORT || !is_uni(u))
-				continue;
-			for (k = 0; k < count; k++) {
-				const struct ent *a = &ents[k], *f;
-
-				if (a->class != PORT || is_uni(a) || num(a, 1) != num(u, 1))
-					continue;
-				f = find(FILTER, a->id);
-				if (f ? in_filter(f, v[i]) : in_rules(u, v[i]))
-					*(num(u, 3) == 1 ? &pptp : &veip) = true;
-			}
-		}
+		unis(v[i], &pptp, &veip);
 		printf("%4u  %s%s%s\n", v[i], pptp ? "PPTP" : "", pptp && veip ? " " : "", veip ? "VEIP" : pptp ? "" : "-");
 	}
 }

@@ -3,7 +3,7 @@
 /* Status > Device Status, System > System Log. The cards follow the Device page of rtl9601-nijika-ui and
  * the status page of Peter-PON */
 import { api, card, el, every, head, rows, showState } from './app.js';
-import { vendor as VENDORS } from './service.js';
+import { privateMe, vendor as VENDORS } from './service.js';
 import { drawStick, lightBar } from './stick.js';
 
 export const MODES = { 1: '1000BASE-X, 1G', 3: 'SGMII, 1G', 4: 'HiSGMII, 2.5G', 6: '2500BASE-X, 2.5G', 7: 'SGMII forced, 1G' };
@@ -68,7 +68,7 @@ export async function overview(page) {
     el('div', { class: 'cards even' },
       card('SFP', list('d', [['host', 'Hostname'], ['board', 'Board'], ['cpu', 'Architecture'], ['fw', 'Firmware Version'], ['kernel', 'Kernel Version'], ['slot', 'Active Image'],
         ['up', 'Uptime'], ['time', 'System Time'], ['load', 'Load Average'], ['mem', 'Memory Usage']]), el('div', { class: 'bar' }, memory)),
-      card('ONT', list('o', [['ip', 'IP Address'], ['mask', 'Subnet Mask'], ['mac', 'MAC Address'], ['lan', 'Interface Speed'], ['sn', 'SN'], ['model', 'ONU Model'], ['olt', 'OLT']]),
+      card('ONT', list('o', [['ip', 'IP Address'], ['mask', 'Subnet Mask'], ['mac', 'MAC Address'], ['lan', 'Interface Speed'], ['sn', 'SN'], ['model', 'ONU Model'], ['olt', 'OLT'], ['private', 'Private ME']]),
         el('p', { class: 'ends' }, el('span', {}, 'VLAN'), el('span', {}, 'Provisioned by OLT')), vlans)),
     card('PON', el('div', { class: 'pon' }, stick.s, el('div', { class: 'stats' }, stat('state', 'ONU State', 'Up'), stat('rx', 'Rx Power', '1490 nm, downstream', light.el), stat('tx', 'Tx Power', '1310 nm, upstream'),
       stat('temp', 'Temperature', 'Module / SoC'), stat('traffic', 'Traffic', 'PON port counters'), stat('err', 'BIP / FEC Errors', 'BIP bits / uncorrected code words'))),
@@ -111,7 +111,9 @@ export async function overview(page) {
       const j = await api('vlans');
       lined = j.have && p.state === 'O5';
       set('oolt', j.olt ? VENDORS(j.olt) : null);
-      vlans.replaceChildren(...(j.vlans.length ? j.vlans.map(v => el('a', { class: 'vlan', href: '#vlan' }, el('strong', {}, v.vid), el('span', {}, [...new Set(v.ways.map(w => w.uni))].sort().map(u => el('span', { class: 'chip ' + (u === 'PPTP' ? 'on' : 'good') }, u))))) : [el('p', { class: 'mute' }, j.all_pass ? 'No VLAN configured by OLT. All VLANs are forwarded.' : 'No VLAN configured by OLT.')]));
+      set('oprivate', privateMe(j.private_me));
+      cell.oprivate.title = j.private_me?.classes.join(', ') || '';
+      vlans.replaceChildren(...(j.vlans.length ? j.vlans.map(v => el('a', { class: 'vlan', href: '#vlan' }, el('strong', {}, v.vid), el('span', {}, v.unis.map(u => el('span', { class: 'chip ' + (u === 'PPTP' ? 'on' : 'good') }, u))))) : [el('p', { class: 'mute' }, j.all_pass ? 'No VLAN configured by OLT. All VLANs are forwarded.' : 'No VLAN configured by OLT.')]));
     }
   };
   await read();
