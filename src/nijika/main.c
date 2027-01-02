@@ -24,7 +24,7 @@ static int usage(void)
 	     "  flash update <file> Verify an image and write it to the other slot\n"
 	     "  flash switch        Boot the other slot once\n"
 	     "  flash commit        Set the running slot as default\n"
-	     "  json <object>       JSON output: status, vlans, mib, settings, halfbridge, flash, hood, route");
+	     "  json <object>       JSON output: status, vlans, mib, settings, halfbridge, flash, hood, route, developer");
 	return 2;
 }
 
@@ -73,6 +73,8 @@ static int json(const char *what)
 		half_bridge_json(&o);
 	else if (!strcmp(what, "flash"))
 		flash_json(&o);
+	else if (!strcmp(what, "developer"))
+		developer_json(&o);
 	else if (!strcmp(what, "route"))
 		routes_json(&o);
 	else if (!strcmp(what, "hood") && (mib_load() || true))	/* omcid writes its statistics with the MIB */

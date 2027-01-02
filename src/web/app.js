@@ -11,6 +11,7 @@ import * as ponlog from './logger.js';
 import * as halfbridge from './halfbridge.js';
 import * as about from './about.js';
 import * as download from './download.js';
+import * as developer from './developer.js';
 
 export const $ = id => document.getElementById(id);
 
@@ -57,7 +58,7 @@ const PAGES = {
     qos: ['QoS Mapper', service.qos], session: ['PPPoE Half-Bridge', halfbridge.status] },
   Network: { host: ['LAN Port', config.host], route: ['Route', config.route], halfbridge: ['PPPoE Half-Bridge', config.halfBridge] },
   GPON: { auth: ['ONT Authentication', config.auth], ont: ['ONT Identity', config.ont], logger: ['PON Logger', ponlog.logger], oltdownload: ['OLT Download', download.page] },
-  System: { flash: ['Flash Layout', flash.layout], firmware: ['Firmware Update', flash.firmware], time: ['Time / NTP', config.clock], advanced: ['Advanced', config.advanced], password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License / Notice', about.license] },
+  System: { flash: ['Flash Layout', flash.layout], firmware: ['Firmware Update', flash.firmware], time: ['Time / NTP', config.clock], advanced: ['Advanced', config.advanced], developer: ['Developer Options', developer.page], password: ['Password / Reboot', config.system], log: ['System Log', status.log], about: ['About', about.about], license: ['License / Notice', about.license] },
 };
 
 /* Not in the menu: opened from another page */
@@ -119,9 +120,17 @@ export function showState(s) {
 }
 
 /* ---- menu and pages */
-let stop, shown = 0;
+let stop, shown = 0, oem = false, limited = false, here = [];
+/* The image for a release has fewer pages without the Developer Options */
+const hides = name => name === 'developer' ? !oem : limited && (name === 'ont' || name === 'flash');
+function mark() {
+  document.querySelectorAll('nav > div').forEach(d => d.classList.toggle('here', d.dataset.group === here[0]));
+  document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + here[1] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+}
+function see(s) { oem = s.oem; limited = s.oem && !s.developer; menu(); mark(); }
+export const limits = async () => see(await api('session'));
 function find(name) {
-  for (const [group, pages] of Object.entries(PAGES)) if (Object.hasOwn(pages, name)) return [group, ...pages[name]];
+  for (const [group, pages] of Object.entries(PAGES)) if (Object.hasOwn(pages, name) && !hides(name)) return [group, ...pages[name]];
   return Object.hasOwn(INNER, name) ? INNER[name] : ['Status', ...PAGES.Status.overview];
 }
 
@@ -133,7 +142,7 @@ function menu() {
       const was = d.classList.contains('open');
       closeMenus();
       if (!was) { d.classList.add('open'); ev.currentTarget.setAttribute('aria-expanded', 'true'); }
-    } }, group + ' \u25be'), el('div', { class: 'drop' }, Object.entries(pages).map(([name, [title]]) => el('a', { href: '#' + name }, title))));
+    } }, group + ' \u25be'), el('div', { class: 'drop' }, Object.entries(pages).filter(([name]) => !hides(name)).map(([name, [title]]) => el('a', { href: '#' + name }, title))));
     d.dataset.group = group;
     return d;
   }));
@@ -148,8 +157,8 @@ export async function open() {
   document.querySelectorAll('dialog').forEach(d => d.close());
   $('menu').classList.remove('open');
   $('burger').setAttribute('aria-expanded', 'false');
-  document.querySelectorAll('nav > div').forEach(d => d.classList.toggle('here', d.dataset.group === group));
-  document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  here = [group, name];
+  mark();
   document.title = title + ' - Nijika Luna';
   const page = el('div');
   try {
@@ -199,7 +208,7 @@ async function start() {
   document.querySelector('#credits .version').textContent = s.version ? ' \u00b7 ' + s.version : '';
   if (!s.signed_in) { signIn(); return; }
   frame(true);
-  if (s.oem) { delete PAGES.GPON.ont; delete PAGES.System.flash; menu(); }
+  see(s);
   note('password', s.no_password ? 'Root password is not set.' : s.default_password && 'Default password in use.', 'warn', el('a', { href: '#password' }, 'Set password'));
   if (s.confirm_seconds) trial(s.confirm_seconds);
   api('status').then(showState).catch(() => {});

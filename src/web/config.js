@@ -268,8 +268,8 @@ export async function advanced(page) {
   page.append(...head('Advanced', 'This page is used to configure the OMCI and GPON compatibility, the upstream P-bit and the LAN discovery.'),
     card('OMCI', ...['OMCI_FAKE_OK', 'OMCI_OLT', 'OMCI_REBOOT', 'OLT_SW_DOWNLOAD', 'OMCI_UNI_LOCK', 'OMCI_TCONT_ALLOC_UNSET'].map(k => field(by[k]))),
     card('OMCI Cards', field(by.OMCI_VEIP), field(by.OMCI_VEIP_SLOT_ID, { placeholder: '6' }), field(by.OMCI_PRIVATE_ME), field(by.OMCI_POTS_SLOT_ID, { placeholder: '2' })),
-    card('GPON', field(by.GPON_KEEP_DISABLE), field(by.GPON_DYING_GASP), field(by.GPON_MCAST_DROP), field(by.BOSA_LASER_UNVERIFIED)),
+    card('GPON', field(by.GPON_KEEP_DISABLE), field(by.GPON_DYING_GASP), field(by.GPON_MCAST_DROP), by.BOSA_LASER_UNVERIFIED && field(by.BOSA_LASER_UNVERIFIED)),
     upstreamPbit(by.VLAN_PBIT, j),
     forwardOperation(by.OMCI_FWDOP, new Mib(m.entities)),
-    card('LAN Discovery', field(by.NEIGHBOR)), card('Remote Access', field(by.TELNET)));
+    card('LAN Discovery', field(by.NEIGHBOR)), ...(by.TELNET ? [card('Remote Access', field(by.TELNET))] : []));
 }

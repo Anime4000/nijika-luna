@@ -57,6 +57,9 @@ void ont_print(void);
 void ont_name(char *to, size_t room);	/* the model that omcid reports */
 void half_bridge_json(struct out *o);	/* leases and prefixes of the router */
 bool image_oem(void);	/* the variant of the image: fewer settings on the pages */
+bool developer_on(void);	/* oem with the Developer Options: the pages have nearly all of them */
+const char *developer_set(bool on, bool agree);	/* NULL: done */
+void developer_json(struct out *o);
 bool setting_on_pages(const struct setting *s);
 void settings_json(struct out *o, bool pages);
 extern const char *const cost_name[];
@@ -96,6 +99,8 @@ bool flash_busy(void);
 int flash_job(const char *file, bool write);	/* checks the file, or writes it too. Its exit status */
 const char *flash_switch(void);		/* the other slot at the next start. NULL: done */
 const char *flash_commit(void);		/* the running slot at each start */
+bool agreement_read(char *to, size_t room);	/* to the Developer Options. False: none */
+const char *agreement_record(void);	/* NULL: it is there */
 int nv_main(int argc, char **argv);
 
 /* ---- logger.c ---- */

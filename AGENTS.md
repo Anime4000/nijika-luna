@@ -125,7 +125,7 @@ When uncertain whether a change would overwrite original work, STOP and request 
 AI agents MUST, when the check of section 1 does not return `true`:
 
 1. Not build the variant `dev`, and not look for, request or recreate the private repository nijika-luna-dev or its content.
-2. Not make an `oem` image that lacks one of its protections: board check, password, SSH with a key only, settings that the web server refuses.
+2. Not make an `oem` image that lacks one of its protections: board check, password, SSH with a key only, settings that the web server refuses. The Developer Options must need the recorded agreement of the user, and must not open Telnet, the laser setting or SSH.
 3. Offer the variant `oem` with an own key (`OEM_KEY`) instead.
 
 For all:

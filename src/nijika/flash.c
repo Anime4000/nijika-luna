@@ -8,8 +8,9 @@
  * same. Facts: docs/hw/flash.md. This writes to the copy that is not in use, reads it back, and only
  * then takes the mark of the other one away. So one good copy is there at each moment.
  *
- * Only two keys can be written: sw_tryactive, the slot of the next start only, and sw_commit, the
- * slot of all later ones, which can only be the running one.
+ * Only three keys can be written: sw_tryactive, the slot of the next start only, sw_commit, the
+ * slot of all later ones, which can only be the running one, and nijika_devopt, the agreement of
+ * the user to the Developer Options, one time.
  *
  * The image is written by fwu.sh of this system. Nothing of an uploaded file is executed here.
  */
@@ -484,6 +485,41 @@ const char *flash_commit(void)
 		error = "no valid image in the running slot";
 	else if (env_used < 0 || env_slot("sw_commit") != run)
 		error = env_set("sw_commit", run ? "1" : "0");
+	close(fd);
+	return error;
+}
+
+/* "2027-01-02,nijika-r161-270102-0123abc": when, and with which version. Outside of the settings, so
+ * it is still there when those are gone */
+#define AGREED "nijika_devopt"
+
+bool agreement_read(char *to, size_t room)
+{
+	env_load();
+	return env_get(AGREED, to, room) && to[0];
+}
+
+const char *agreement_record(void)
+{
+	char *t = read_file("/etc/nijika-release", 2048), v[64], text[96], day[16] = "unknown";
+	const char *error = NULL;
+	time_t now = time(NULL);
+	struct tm tm;
+	int fd = take(true);
+
+	if (!line_value(t, "version", '=', v, sizeof(v)) || v[strspn(v, "abcdefghijklmnopqrstuvwxyz0123456789-.")])
+		snprintf(v, sizeof(v), "unknown");
+	free(t);
+	if (fd < 0)
+		return "flash operation in progress";
+	/* Before the first answer of an NTP server the clock is in 1970 */
+	if (now > 1767225600 && gmtime_r(&now, &tm))
+		strftime(day, sizeof(day), "%Y-%m-%d", &tm);
+	env_load();
+	if (env_used < 0 || !env_get(AGREED, text, sizeof(text))) {
+		snprintf(text, sizeof(text), "%s,%s", day, v);
+		error = env_set(AGREED, text);
+	}
 	close(fd);
 	return error;
 }

@@ -34,7 +34,7 @@ For a program that has to reach a unit with an unknown or wrong IP address. The 
 
 | Request | Session | Content |
 |---|---|---|
-| GET `/api/session` | no | `signed_in`, `hostname`, `version`, `no_password` and `default_password` (null without a session), `oem` (the variant of the image), `confirm_seconds` |
+| GET `/api/session` | no | `signed_in`, `hostname`, `version`, `no_password` and `default_password` (null without a session), `oem` (the variant of the image), `developer` (Developer Options enabled, false without a session), `confirm_seconds` |
 | POST `/api/login` | no | `username` (only `root`), `password` |
 | POST `/api/logout` | yes | |
 | GET `/api/status` | yes | see below |
@@ -52,6 +52,8 @@ For a program that has to reach a unit with an unknown or wrong IP address. The 
 | GET `/api/olt-image` | yes | the image that the OLT sent, as a file. 404 without a copy |
 | GET `/api/olt-image/state` | yes | `state` (`receiving`, `complete`, `invalid`, `incomplete`), `stored`, `reason` (no copy: `memory`, `write`, `invalid`, `incomplete`), `kind` (`voip`: a VoIP profile, `xml`, `text`, `other`), `size`, `crc`, `age` (s). null: the OLT sent none since the start |
 | POST `/api/olt-image/delete` | yes | 409 while the OLT sends |
+| GET `/api/developer` | yes | `available` (false in `dev`), `enabled`, `agreed`: null or `date` (null: the clock was not set) and `version` of the firmware |
+| POST `/api/developer` | yes | `enabled` `on` or `off`. The first time `on` needs `agree=yes`: it is recorded in the U-Boot environment first, and only then enabled. 409 without it |
 | POST `/api/reboot` | yes | |
 
 An error is `{"error": "..."}` with 400, 401, 403, 404, 405, 409, 413, 429 or 500.

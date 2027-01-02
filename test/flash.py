@@ -229,6 +229,17 @@ with open(R + '/etc/nijika-release', encoding='ascii') as x:
 with open(R + '/etc/nijika-release', 'w', encoding='ascii') as x:
     x.write(re.sub('variant=.*\n', '', release) + 'variant=oem\n')
 check('auto_commit is true for oem', state()['auto_commit'] is True)
+fine = {}
+for i in (1, 2):
+    with open(f'{R}/dev/mtd{i}', 'rb') as x:
+        fine[i] = x.read()
+    with open(f'{R}/dev/mtd{i}', 'r+b') as x:
+        x.write(b'\0' * 64)
+a = ask('POST', '/api/developer', b'enabled=on&agree=yes')
+check('Developer Options: an environment that is not valid is not written', a[0] == 409 and b'environment invalid' in a[1] and b'"enabled":false' in ask('GET', '/api/developer')[1], a)
+for i in (1, 2):
+    with open(f'{R}/dev/mtd{i}', 'wb') as x:
+        x.write(fine[i])
 with open(R + '/etc/nijika-release', 'w', encoding='ascii') as x:
     x.write(release)
 check('partitions', [(p['name'], p['size']) for p in j['partitions']] == ff.PARTS and j['partitions'][-1]['offset'] + 0x274000 == 8 << 20)

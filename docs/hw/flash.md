@@ -83,6 +83,7 @@ timing register at offset 0x0, which must stay as it is.
   `docs/kb/rtl9601-uboot-env.md`.
 - `src/nijika/flash.c` writes the copy that is not in use with mark 1, reads it back, then writes 0 to the mark of the
   other one, which needs no erase. So one good copy is there at each moment.
+- `nijika_devopt` is a key of this firmware: the agreement to the Developer Options (`docs/build.md`, "Variants"). Written one time.
 - `sw_tryactive`: 2 is none. Any value but 0 and 2 starts slot 1.
 - `verified` on the M110, 2026-12-27, `log/flashrun-3282a52-20261227.txt`: format of both copies, 76 keys, `env2` in use. After
   a write by `flash.c` U-Boot loaded `env`, started slot 0 one time and set `sw_tryactive` back to 2. Erase of a slot by the own

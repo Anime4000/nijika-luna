@@ -520,9 +520,9 @@ static void session_state(struct out *o, bool in)
 	put(&j, ",");
 	put_key(&j, "version", line_value(r, "version", '=', v, sizeof(v)) ? v : NULL);
 	/* Before the sign-in nobody learns that there is no password */
-	put(&j, ",\"no_password\":%s,\"default_password\":%s,\"oem\":%s,\"confirm_seconds\":%lld}", in ? no_password() ? "true" : "false" : "null",
+	put(&j, ",\"no_password\":%s,\"default_password\":%s,\"oem\":%s,\"developer\":%s,\"confirm_seconds\":%lld}", in ? no_password() ? "true" : "false" : "null",
 	    in ? default_password() ? "true" : "false" : "null", image_oem() ? "true" : "false",
-	    in && trial_until > now() ? trial_until - now() : 0);
+	    in && developer_on() ? "true" : "false", in && trial_until > now() ? trial_until - now() : 0);
 	free(h);
 	free(r);
 	answer_json(o, 200, &j);
@@ -803,6 +803,19 @@ static void api(struct out *o, struct request *r)
 				say(o, 409, no);
 			else
 				restart(o);
+		} else if (!strcmp(what, "developer")) {
+			const char *on = field(f, n, "enabled"), *agree = field(f, n, "agree"), *no;
+
+			if (!on || (strcmp(on, "on") && strcmp(on, "off"))) {
+				say(o, 400, "invalid value");
+				return;
+			}
+			/* The settings before a trial can come back, and this one with them */
+			no = trial_until ? "configuration not confirmed" : uploading() ? "upload in progress" :
+				developer_set(!strcmp(on, "on"), agree && !strcmp(agree, "yes"));
+			if (!no)
+				syslog(LOG_WARNING, "Developer Options %s", strcmp(on, "on") ? "disabled" : "enabled, responsibility of the user");
+			say(o, no ? 409 : 200, no);
 		} else if (!strcmp(what, "flash/commit")) {
 			const char *no = flash_commit();
 
@@ -845,6 +858,8 @@ static void api(struct out *o, struct request *r)
 		routes_json(&j);
 	} else if (!strcmp(what, "olt-image/state")) {
 		olt_image_json(&j);
+	} else if (!strcmp(what, "developer")) {
+		developer_json(&j);
 	} else if (!strcmp(what, "flash")) {
 		flash_json(&j);
 	} else if (!strcmp(what, "log")) {

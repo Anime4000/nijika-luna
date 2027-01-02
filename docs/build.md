@@ -41,7 +41,7 @@ Without them it prints `SKIP`, and the level fails.
 | SSH | the key `image/oem.pub` only, or that of `OEM_KEY`. Without a key: no SSH | password, or none with an empty one, and keys of the user |
 | Telnet | none | setting |
 | Commit after an update | by itself, after 60 s of operation | by the user |
-| Pages | without ONT Identity and Flash Layout. Advanced: LAN Discovery only | all |
+| Pages | without ONT Identity and Flash Layout. Advanced: LAN Discovery only. All but Telnet and the laser setting with the Developer Options | all |
 | `BOSA_LASER_UNVERIFIED` | no effect | setting |
 | Needs | nothing | the private repository nijika-luna-dev, beside this one or at `NIJIKA_DEV` |
 
@@ -51,6 +51,11 @@ Without them it prints `SKIP`, and the level fails.
   is committed after 60 s in a row with the watchdog service, the same web server process on port 80 (not with `WEB=off`) and no kernel fault. The PON does not
   count. A start that hangs, or a power cycle before that, goes back to the slot before. A system in the RAM and a boot test commit nothing.
 - The web server refuses the settings that the pages of `oem` do not have. `nijika set` on the command line has all of them.
+- **Developer Options** (`oem`, System > Developer Options): the pages ONT Identity and Flash Layout, and the OMCI, GPON and P-bit settings of Advanced. The
+  user has to take the responsibility first. That is recorded one time as `nijika_devopt=<date>,<version>` in the U-Boot environment, which neither the
+  settings nor an update touch. Read it with `nv getenv nijika_devopt`. The switch itself is `DEVELOPER_OPTIONS` in the settings and has no effect
+  without the record. To disable it hides the pages, and changed settings stay in effect. Telnet, `BOSA_LASER_UNVERIFIED`, SSH with the key only, the
+  board check and the automatic commit are the same with it.
 - The variant is no protection against another image: an image has no signature, so Firmware Update takes a `dev` image as well, and the
   boot loader starts any valid one.
 

@@ -81,6 +81,7 @@ The release image is the build variant `oem`:
 - It runs on Nijika sticks with hardware revision V2.0 only. The flasher and the boot check `nijika_hw` in the U-Boot environment. On another board the PON stays off and the other slot is booted.
 - **SSH accepts one key only, that of the maintainer (`image/oem.pub`).** The person with that key has root access from the LAN side of the device. SSH is closed from the PON and from the PPPoE session. There is no SSH password login and no Telnet.
 - The web UI has no ONT Identity, no Flash Layout, and only LAN Discovery on the page Advanced. The web server refuses these settings too.
+- System > Developer Options enables these pages and settings, except Telnet and the laser setting. The user must accept the full responsibility. **The agreement is recorded permanently in the U-Boot environment of the device.** A factory reset or a firmware update does not clear it.
 - After a firmware update the new slot is booted once as trial and committed automatically after 60 s of operation. After a failed boot the previous slot is booted.
 - The serial console has a login with the root password.
 

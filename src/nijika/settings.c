@@ -103,6 +103,7 @@ const struct setting settings[] = {
 	  "PLOAM password or SLID: 1-10 ASCII characters or 20 HEX digits, detected automatically. Empty: factory value" },
 	{ "LOID", 't', "", 1, 24, COST_REBOOT, "Logical ONU ID, max. 24 characters" },
 	{ "LOID_PASSWD", 't', "", 1, 12, COST_REBOOT, "Logical password, max. 12 characters" },
+	{ "DEVELOPER_OPTIONS", 'c', "off|on", 0, 0, COST_NONE, "Release image: all pages. No effect without the agreement on the page Developer Options" },
 	{ NULL }
 };
 
@@ -137,7 +138,8 @@ void ont_name(char *to, size_t room)
 }
 
 /* In an image for a release the ONT that is reported, the OMCI behaviour, the laser and Telnet are not for the user
- * of the pages. "nijika set" over SSH has them all.
+ * of the pages. "nijika set" over SSH has them all. The Developer Options open the first two. The laser and Telnet
+ * stay closed: the start scripts of that image do not look at these settings either.
  */
 bool image_oem(void)
 {
@@ -148,16 +150,83 @@ bool image_oem(void)
 	return oem;
 }
 
-bool setting_on_pages(const struct setting *s)
+/* Reads the flash one time only: the agreement comes by this program, or it is there from the start */
+static int agreed = -1;
+
+static bool is_agreed(void)
 {
-	static const char *const not[] = { "ONT_", "UNI_", "OMCI_", "OLT_", "VLAN_PBIT", "GPON_KEEP_DISABLE", "GPON_DYING_GASP",
-		"GPON_MCAST_DROP", "BOSA_", "TELNET" };
+	char v[96];
+
+	if (agreed < 0)
+		agreed = agreement_read(v, sizeof(v));
+	return agreed;
+}
+
+bool developer_on(void)
+{
+	char v[8];
+
+	return image_oem() && setting_get("DEVELOPER_OPTIONS", v, sizeof(v)) && !strcmp(v, "on") && is_agreed();
+}
+
+const char *developer_set(bool on, bool agree)
+{
+	const struct change c = { setting_find("DEVELOPER_OPTIONS"), on ? "on" : "" };
+	const char *error;
+
+	if (!image_oem())
+		return "not available in this firmware";
+	if (on && !is_agreed()) {
+		if (!agree)
+			return "agreement required";
+		error = agreement_record();
+		if (error)
+			return error;
+		agreed = 1;
+	}
+	return settings_save(&c, 1);
+}
+
+void developer_json(struct out *o)
+{
+	char v[96] = "", *version;
+	bool have = agreement_read(v, sizeof(v));
+
+	put(o, "{\"available\":%s,\"enabled\":%s,\"agreed\":", image_oem() ? "true" : "false", developer_on() ? "true" : "false");
+	if (have) {
+		version = strchr(v, ',');
+		if (version)
+			*version++ = 0;
+		put(o, "{");
+		put_key(o, "date", strlen(v) == 10 ? v : NULL);
+		put(o, ",");
+		put_key(o, "version", version && *version ? version : NULL);
+		put(o, "}}");
+	} else {
+		put(o, "null}");
+	}
+}
+
+static bool one_of(const char *key, const char *const list[], size_t n)
+{
 	size_t i;
 
-	for (i = 0; i < sizeof(not) / sizeof(not[0]); i++)
-		if (!strncmp(s->key, not[i], strlen(not[i])))
-			return !image_oem();
-	return true;
+	for (i = 0; i < n; i++)
+		if (!strncmp(key, list[i], strlen(list[i])))
+			return true;
+	return false;
+}
+
+bool setting_on_pages(const struct setting *s)
+{
+	static const char *const never[] = { "BOSA_", "TELNET" }, *const developer[] = { "ONT_", "UNI_", "OMCI_", "OLT_", "VLAN_PBIT",
+		"GPON_KEEP_DISABLE", "GPON_DYING_GASP", "GPON_MCAST_DROP" };
+
+	if (!strcmp(s->key, "DEVELOPER_OPTIONS"))	/* it has a page and a call of its own */
+		return false;
+	if (one_of(s->key, never, sizeof(never) / sizeof(never[0])))
+		return !image_oem();
+	return !one_of(s->key, developer, sizeof(developer) / sizeof(developer[0])) || !image_oem() || developer_on();
 }
 
 const struct setting *setting_find(const char *key)

@@ -443,8 +443,51 @@ for key, value in (('BOSA_LASER_UNVERIFIED', 'on'), ('TELNET', 'on'), ('ONT_PRES
     a = ask('/api/settings', {'OFFLOAD': 'off', key: value}, cookie)
     check('oem: the server refuses ' + key, a[0] == 400 and 'not available' in a[2].decode() and settings() == before, a)
 check('oem: the command line has all', cli('set', 'OMCI_REBOOT', 'on') and 'OMCI_REBOOT=on\n' in settings() and cli('set', 'OMCI_REBOOT') is not None and
-      {x['key'] for x in json.loads(cli('json', 'settings'))['settings']} == every_key)
+      {x['key'] for x in json.loads(cli('json', 'settings'))['settings']} == every_key | {'DEVELOPER_OPTIONS'})
+
+# ---- Developer Options: the agreement is in the U-Boot environment, the switch in the settings
+def developer(form=None, **more):
+    a = ask('/api/developer', form, cookie, **more)
+    return (a[0], data(a)) if form is not None else data(a)
+
+
+def agreement():
+    return cli('nv', 'getenv', 'nijika_devopt').strip()
+
+
+def shows():
+    return data(ask('/api/session', cookie=cookie))['developer'], set(LOCKED) & on_pages()
+
+
+CLOSED, OPEN = (False, set()), (True, set(LOCKED) - {'BOSA_LASER_UNVERIFIED', 'TELNET'})
+before, uboot = settings(), cli('nv', 'getenv', 'sw_commit')
+check('Developer Options: off at first', developer() == {'available': True, 'enabled': False, 'agreed': None} and shows() == CLOSED and agreement() == '')
+check('Developer Options: a session is needed', ask('/api/developer')[0] == 401 and ask('/api/developer', {'enabled': 'on', 'agree': 'yes'})[0] == 401)
+for name, form, code in (('no agreement', {'enabled': 'on'}, 409), ('another answer', {'enabled': 'on', 'agree': 'on'}, 409), ('an empty one', {'enabled': 'on', 'agree': ''}, 409),
+                         ('no value', {'agree': 'yes'}, 400), ('a wrong value', {'enabled': '1', 'agree': 'yes'}, 400)):
+    check('Developer Options: refused, ' + name, developer(form)[0] == code and agreement() == '' and settings() == before and shows() == CLOSED)
+check('Developer Options: refused, another origin', ask('/api/developer', {'enabled': 'on', 'agree': 'yes'}, cookie, {'Origin': 'http://evil.example'})[0] == 403 and agreement() == '')
+check('Developer Options: not by the settings of the pages', ask('/api/settings', {'DEVELOPER_OPTIONS': 'on'}, cookie)[0] == 400 and settings() == before)
+cli('set', 'DEVELOPER_OPTIONS', 'on')
+check('Developer Options: the setting alone has no effect', shows() == CLOSED and not developer()['enabled'])
+cli('set', 'DEVELOPER_OPTIONS')
+check('Developer Options: on', developer({'enabled': 'on', 'agree': 'yes'})[0] == 200 and shows() == OPEN and developer()['enabled'], shows())
+first = agreement()
+check('Developer Options: date and version are recorded', re.fullmatch(r'nijika_devopt=20\d\d-\d\d-\d\d,nijika-r00-000000-preview', first) and cli('nv', 'getenv', 'sw_commit') == uboot and
+      developer()['agreed'] == {'date': first[14:24], 'version': 'nijika-r00-000000-preview'}, first)
+check('Developer Options: a setting can be saved', ask('/api/settings', {'OMCI_REBOOT': 'ack'}, cookie)[0] == 200 and 'OMCI_REBOOT=ack\n' in settings())
+for key in ('BOSA_LASER_UNVERIFIED', 'TELNET'):
+    check('Developer Options: still refused, ' + key, ask('/api/settings', {key: 'on'}, cookie)[0] == 400 and key not in settings())
+check('Developer Options: off again, the settings stay', developer({'enabled': 'off'})[0] == 200 and shows() == CLOSED and 'OMCI_REBOOT=ack\n' in settings() and 'DEVELOPER' not in settings() and
+      ask('/api/settings', {'OMCI_REBOOT': 'on'}, cookie)[0] == 400 and agreement() == first)
+os.remove(R + '/etc/config/nijika/settings')	# all settings are gone
+check('Developer Options: the agreement is still there without the settings', developer() == {'available': True, 'enabled': False, 'agreed': {'date': first[14:24], 'version': 'nijika-r00-000000-preview'}} and
+      developer({'enabled': 'on'})[0] == 200 and shows() == OPEN and agreement() == first)
+developer({'enabled': 'off'})
+with open(R + '/etc/config/nijika/settings', 'w', encoding='utf-8') as x:
+    x.write(before)
 release('dev')
+check('Developer Options: not in dev', developer({'enabled': 'on', 'agree': 'yes'})[0] == 409 and developer()['available'] is False and shows()[1] == set(LOCKED))
 for name in ('shadow', 'shadow.default'):
     shutil.copy(R + '/etc/' + name, tmp.name + '/' + name) if os.path.exists(R + '/etc/' + name) else None
 with open(R + '/etc/shadow', encoding='ascii') as x:

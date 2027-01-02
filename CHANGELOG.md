@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `oem`: **System > Developer Options** enables the pages ONT Identity and Flash Layout and the OMCI, GPON and P-bit settings, as in `dev`. The user has to
+  take the full responsibility first. The agreement is recorded with date and version in the U-Boot environment (`nijika_devopt`), so a factory reset or an
+  update never clears it. Telnet, the laser setting and SSH with the key only are not affected. `docs/build.md`, "Variants". Tested on the PC only.
 - Device Status, card ONT: the row Private ME, with the vendor of the ONT and the private classes that it reports to this OLT. The `oem` image has no
   page for it. An OLT of another vendor gets class 350 only from a Huawei ONT.
 - Fixed: the badge of a VLAN on Device Status, and `nijika vlan`, had PPTP or VEIP also when that UNI has the VLAN from the multicast GEM port only, as
