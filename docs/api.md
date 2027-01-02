@@ -129,7 +129,7 @@ it come back. The CLI has no trial.
 - The clock starts in 1970. Before the first step the client moves the times in the files of the Half-Bridge, so no lease and no prefix looks as ended.
   Checked on an M110 with r122 on the line of Unifi: a step of 56 years, 90 of 90 pings on IPv4 and on IPv6 meanwhile.
 - `LAN_GATEWAY`, `LAN_ROUTES`, `LAN_DNS` are for the unit itself. A change is a trial, as the management address.
-- Telnet is off. `TELNET=on`: on the management address only, not on 198.51.100.1.
+- Telnet is off. `TELNET=on`: on the management address only, not on 198.51.100.1. In the variant `oem` with the Developer Options only.
 
 ## PPPoE discovery
 

@@ -805,6 +805,7 @@ static void api(struct out *o, struct request *r)
 				restart(o);
 		} else if (!strcmp(what, "developer")) {
 			const char *on = field(f, n, "enabled"), *agree = field(f, n, "agree"), *no;
+			char v[8];
 
 			if (!on || (strcmp(on, "on") && strcmp(on, "off"))) {
 				say(o, 400, "invalid value");
@@ -816,6 +817,13 @@ static void api(struct out *o, struct request *r)
 			if (!no)
 				syslog(LOG_WARNING, "Developer Options %s", strcmp(on, "on") ? "disabled" : "enabled, responsibility of the user");
 			say(o, no ? 409 : 200, no);
+			/* Telnet of this image runs with them only */
+			if (!no && setting_get("TELNET", v, sizeof(v)) && !strcmp(v, "on") && detach()) {
+				const struct change c = { setting_find("TELNET"), v };
+
+				settings_apply(&c, 1);
+				_exit(0);
+			}
 		} else if (!strcmp(what, "flash/commit")) {
 			const char *no = flash_commit();
 

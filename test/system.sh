@@ -203,8 +203,9 @@ by_mac() { python3 test/link_local.py "$t/pc" "$t/wire" test-1234; }
 check "web API by the MAC address alone: MNDP, neighbour, login, a setting" by_mac
 check "IPv6: nothing of a router advertisement stays" remote '
 	[ "$(grep -vc " lo$" /proc/net/if_inet6)" = 1 ] && ! ip -6 route | grep -q "^default\|2001:"'
-if [ "$oem" ]; then check "Telnet stays off, also when it is set" remote '
-	nijika set TELNET on >/dev/null; sleep 3; ! pidof telnetd; r=$?; nijika set TELNET off >/dev/null; exit $r'
+if [ "$oem" ]; then check "Telnet stays off without the agreement, also when it is set with the Developer Options" remote '
+	nijika set DEVELOPER_OPTIONS on >/dev/null; nijika set TELNET on >/dev/null; sleep 3; ! pidof telnetd; r=$?
+	nijika set TELNET off >/dev/null; nijika set DEVELOPER_OPTIONS >/dev/null; exit $r'
 else check "Telnet is off, and on the management address only when it is on" remote '
 	! netstat -ltn 2>/dev/null | grep -q ":23 " && ! pidof telnetd && nijika set TELNET on >/dev/null && sleep 3 &&
 	pidof telnetd >/dev/null && tr "\0" " " </proc/$(pidof telnetd | cut -d" " -f1)/cmdline | grep -q -- "-b 192.168.1.1:23 " &&

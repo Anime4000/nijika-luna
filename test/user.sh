@@ -275,6 +275,18 @@ hb_commands() { # each program that the scripts of that project need for IPv4
 }
 check "Half-Bridge: the programs are there, the DHCP server starts" hb_commands
 
+telnet_oem() { # the service starts telnetd with TELNET=on, in the variant oem with the Developer Options only
+	shell 'mount -t tmpfs none /var && mkdir -p /var/config/nijika /var/bin
+		echo "echo \"{\\\"enabled\\\":\$(cat /var/on)}\"" >/var/bin/nijika; chmod 755 /var/bin/nijika
+		sed -e "s#^export PATH=#export PATH=/var/bin:#" -e "s#/etc/nijika-release#/var/release#" -e "s#exec sleep 3600#{ echo closed; exit; }#" \
+			-e "s#^until .*##" -e "s#^exec telnetd.*#echo open#" /etc/init.d/telnet >/var/x
+		for c in "dev on false open" "dev off false closed" "oem on false closed" "oem on true open" "oem off true closed"; do
+			set -- $c; echo "variant=$1" >/var/release; echo "TELNET=$2" >/var/config/nijika/settings; echo "$3" >/var/on
+			[ "$(sh /var/x)" = "$4" ] || { echo "$c: $(sh /var/x)"; exit 1; }
+		done'
+}
+check "Telnet: in the variant oem only with the Developer Options" telnet_oem
+
 hb_mtu() { # DHCP option 26: the last -m counts in the server
 	shell 'mount -t tmpfs none /var && mkdir -p /var/config/nijika
 		sed "s#^exec [^ ]*#echo#" /usr/libexec/halfbridge/nbdhcpd >/var/x; [ -x /usr/libexec/halfbridge/nbdhcpd.bin ] || exit 1

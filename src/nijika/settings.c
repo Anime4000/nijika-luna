@@ -138,8 +138,8 @@ void ont_name(char *to, size_t room)
 }
 
 /* In an image for a release the ONT that is reported, the OMCI behaviour, the laser and Telnet are not for the user
- * of the pages. "nijika set" over SSH has them all. The Developer Options open the first two. The laser and Telnet
- * stay closed: the start scripts of that image do not look at these settings either.
+ * of the pages. "nijika set" over SSH has them all. The Developer Options open them, but not the laser: the start
+ * script of that image does not look at its setting either. That of Telnet asks for the Developer Options.
  */
 bool image_oem(void)
 {
@@ -219,12 +219,12 @@ static bool one_of(const char *key, const char *const list[], size_t n)
 
 bool setting_on_pages(const struct setting *s)
 {
-	static const char *const never[] = { "BOSA_", "TELNET" }, *const developer[] = { "ONT_", "UNI_", "OMCI_", "OLT_", "VLAN_PBIT",
-		"GPON_KEEP_DISABLE", "GPON_DYING_GASP", "GPON_MCAST_DROP" };
+	static const char *const developer[] = { "ONT_", "UNI_", "OMCI_", "OLT_", "VLAN_PBIT",
+		"GPON_KEEP_DISABLE", "GPON_DYING_GASP", "GPON_MCAST_DROP", "TELNET" };
 
 	if (!strcmp(s->key, "DEVELOPER_OPTIONS"))	/* it has a page and a call of its own */
 		return false;
-	if (one_of(s->key, never, sizeof(never) / sizeof(never[0])))
+	if (!strncmp(s->key, "BOSA_", 5))
 		return !image_oem();
 	return !one_of(s->key, developer, sizeof(developer) / sizeof(developer[0])) || !image_oem() || developer_on();
 }

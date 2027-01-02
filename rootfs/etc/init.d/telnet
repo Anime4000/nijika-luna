@@ -4,8 +4,11 @@
 #
 # Telnet, on the management address only and only with TELNET=on: the password goes over the wire as text.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
-! grep -qx 'variant=oem' /etc/nijika-release || exec sleep 3600	# root only with the key, by SSH
 grep -qx 'TELNET=on' /etc/config/nijika/settings 2>/dev/null || exec sleep 3600
+# The image for a release: only with the Developer Options, which need the recorded agreement of the user
+if grep -qx 'variant=oem' /etc/nijika-release; then
+	nijika json developer | grep -q '"enabled":true' || exec sleep 3600
+fi
 addr=$(/usr/libexec/nijika/lan)
 addr=${addr%/*}
 until ip addr show | grep -q "inet $addr/"; do sleep 5; done

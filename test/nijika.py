@@ -459,7 +459,7 @@ def shows():
     return data(ask('/api/session', cookie=cookie))['developer'], set(LOCKED) & on_pages()
 
 
-CLOSED, OPEN = (False, set()), (True, set(LOCKED) - {'BOSA_LASER_UNVERIFIED', 'TELNET'})
+CLOSED, OPEN = (False, set()), (True, set(LOCKED) - {'BOSA_LASER_UNVERIFIED'})
 before, uboot = settings(), cli('nv', 'getenv', 'sw_commit')
 check('Developer Options: off at first', developer() == {'available': True, 'enabled': False, 'agreed': None} and shows() == CLOSED and agreement() == '')
 check('Developer Options: a session is needed', ask('/api/developer')[0] == 401 and ask('/api/developer', {'enabled': 'on', 'agree': 'yes'})[0] == 401)
@@ -476,10 +476,10 @@ first = agreement()
 check('Developer Options: date and version are recorded', re.fullmatch(r'nijika_devopt=20\d\d-\d\d-\d\d,nijika-r00-000000-preview', first) and cli('nv', 'getenv', 'sw_commit') == uboot and
       developer()['agreed'] == {'date': first[14:24], 'version': 'nijika-r00-000000-preview'}, first)
 check('Developer Options: a setting can be saved', ask('/api/settings', {'OMCI_REBOOT': 'ack'}, cookie)[0] == 200 and 'OMCI_REBOOT=ack\n' in settings())
-for key in ('BOSA_LASER_UNVERIFIED', 'TELNET'):
-    check('Developer Options: still refused, ' + key, ask('/api/settings', {key: 'on'}, cookie)[0] == 400 and key not in settings())
+check('Developer Options: still refused, the laser', ask('/api/settings', {'BOSA_LASER_UNVERIFIED': 'on'}, cookie)[0] == 400 and 'BOSA' not in settings())
+check('Developer Options: Telnet', ask('/api/settings', {'TELNET': 'on'}, cookie)[0] == 200 and 'TELNET=on\n' in settings() and '"enabled":true' in cli('json', 'developer'))
 check('Developer Options: off again, the settings stay', developer({'enabled': 'off'})[0] == 200 and shows() == CLOSED and 'OMCI_REBOOT=ack\n' in settings() and 'DEVELOPER' not in settings() and
-      ask('/api/settings', {'OMCI_REBOOT': 'on'}, cookie)[0] == 400 and agreement() == first)
+      ask('/api/settings', {'OMCI_REBOOT': 'on'}, cookie)[0] == 400 and ask('/api/settings', {'TELNET': 'on'}, cookie)[0] == 400 and agreement() == first and '"enabled":false' in cli('json', 'developer'))
 os.remove(R + '/etc/config/nijika/settings')	# all settings are gone
 check('Developer Options: the agreement is still there without the settings', developer() == {'available': True, 'enabled': False, 'agreed': {'date': first[14:24], 'version': 'nijika-r00-000000-preview'}} and
       developer({'enabled': 'on'})[0] == 200 and shows() == OPEN and agreement() == first)
